@@ -1,0 +1,70 @@
+/**
+ * The hosted service's "beta" label and its registry entry (WP-26): the docs pages about the
+ * hosted service and `server.json` say "beta" exactly while the plugin's definition does
+ * (`remoteMcp.beta`), so the label comes off in one change and these tests name every place that
+ * change touches; and the registry check refuses each way `server.json` can drift.
+ */
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { fromRoot } from "../lib/repo.ts";
+import { PLUGIN } from "../plugins/definition.ts";
+import { REGISTRY_NAME, registryProblems } from "../registry/check.ts";
+
+/** The pages about the hosted service: itself, sharing to it, remote servers, the quickstart. */
+const PAGES = ["hosted.md", "how-to/share-outside.md", "remote-servers.md", "quickstart.md"];
+
+describe("the hosted service's beta label", () => {
+  const beta = PLUGIN.features.remoteMcp.enabled && PLUGIN.features.remoteMcp.beta;
+  for (const page of PAGES) {
+    it(`${page} says "beta" exactly while remoteMcp.beta is on`, () => {
+      const text = readFileSync(fromRoot("apps", "docs", "src", "content", "docs", page), "utf8");
+      expect(/\bbeta\b/i.test(text)).toBe(beta);
+    });
+  }
+});
+
+/** A copy of what the registry check reads, with `server.json` changed by `edit`. */
+function root(edit: (server: Record<string, unknown>) => void): string {
+  const dir = mkdtempSync(join(tmpdir(), "registry-"));
+  cpSync(fromRoot("tools", "registry", "schemas"), join(dir, "tools", "registry", "schemas"), {
+    recursive: true,
+  });
+  cpSync(fromRoot("packages", "cli", "package.json"), join(dir, "packages", "cli", "package.json"));
+  const server = JSON.parse(readFileSync(fromRoot("server.json"), "utf8")) as Record<
+    string,
+    unknown
+  >;
+  edit(server);
+  writeFileSync(join(dir, "server.json"), JSON.stringify(server));
+  return dir;
+}
+
+describe("server.json, the MCP Registry's entry", () => {
+  it("holds as committed", () => {
+    expect(registryProblems()).toEqual([]);
+  });
+
+  it("is refused when its name, version, package or remote drift", () => {
+    expect(registryProblems(root((s) => (s["name"] = "io.github.someone/mostra")))).toEqual(
+      expect.arrayContaining([expect.stringContaining(`want ${REGISTRY_NAME}`)]),
+    );
+    expect(registryProblems(root((s) => (s["version"] = "0.0.1")))).toEqual(
+      expect.arrayContaining([expect.stringContaining("versions.ts sync")]),
+    );
+    expect(
+      registryProblems(
+        root((s) => (s["remotes"] = [{ type: "sse", url: "https://example.com/sse" }])),
+      ),
+    ).toEqual(expect.arrayContaining([expect.stringContaining("the plugin's remote MCP server")]));
+    expect(
+      registryProblems(
+        root((s) => (s["description"] = "Pages your agent writes and people answer.")),
+      ),
+    ).toEqual(expect.arrayContaining([expect.stringContaining("beta")]));
+    expect(registryProblems(root((s) => (s["description"] = "x".repeat(101))))).toEqual(
+      expect.arrayContaining([expect.stringContaining("registry's schema")]),
+    );
+  });
+});

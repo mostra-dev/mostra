@@ -3,7 +3,7 @@ title: Remote servers and the relay
 description: How a page stays up and keeps taking answers while the computer that made it sleeps, and where its code and secrets run.
 ---
 
-A page published on your computer lives there: when the computer sleeps, the page is gone until it wakes. A remote server keeps a copy that people can open and answer at any hour. Mostra's server is open source, the same one Mostra's [hosted service](/hosted) runs, and you can [run your own](/self-hosting).
+A page published on your computer lives there: when the computer sleeps, the page is gone until it wakes. A remote server keeps a copy that people can open and answer at any hour. Mostra's server is open source, the same one Mostra's [hosted service](/hosted) runs (in beta), and you can [run your own](/self-hosting).
 
 ## What lives where
 

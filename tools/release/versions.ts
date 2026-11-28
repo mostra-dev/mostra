@@ -299,6 +299,23 @@ export function apply(version: string, root: string = ROOT): void {
       .replace(SKILL_METADATA_VERSION, `$1${version}$2`);
     if (pinned !== text) writeFileSync(file, pinned);
   }
+  setServerJsonVersion(root, version);
+}
+
+/**
+ * The MCP Registry's entry (`server.json`, WP-26) names the release it describes, and its npm
+ * package the CLI at that release: both move with the group.
+ */
+function setServerJsonVersion(root: string, version: string): void {
+  const path = join(root, "server.json");
+  if (!existsSync(path)) return;
+  const server = JSON.parse(readFileSync(path, "utf8")) as {
+    version: string;
+    packages?: { registryType: string; version?: string }[];
+  };
+  server.version = version;
+  for (const pkg of server.packages ?? []) if (pkg.registryType === "npm") pkg.version = version;
+  writeFileSync(path, `${JSON.stringify(server, null, 2)}\n`);
 }
 
 /**

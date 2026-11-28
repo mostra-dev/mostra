@@ -44,6 +44,13 @@ export interface RemoteMcpFeature {
    * one from a plugin that connects to a remote server, and OpenAI's shows it.
    */
   readonly privacyPolicyUrl?: string;
+  /**
+   * Whether the hosted service at `url` is in beta: until its paid plans are generally available
+   * (WP-26). The one switch for the label: the registry's listing (`tools/registry/check.ts`) and
+   * the docs pages about the hosted service (`apps/docs/test/beta.test.ts`) say "beta" exactly
+   * while it is on, so taking it off lists every place the label comes off.
+   */
+  readonly beta: boolean;
 }
 
 /**
@@ -114,8 +121,8 @@ export const PLUGIN: PluginDefinition = {
   longDescription:
     "Mostra is the agent artifact runtime. Your agent writes an ordinary React page (questions, a choice between options, a plan to approve, a report, a dashboard), checks it in a headless browser, and publishes it on your machine behind a private link. People answer in the page; their answers are saved as they type and come back to the agent as results.",
   author: { name: "Mostra", url: "https://github.com/mostra-dev" },
-  homepage: "https://github.com/mostra-dev/mostra",
-  documentationUrl: "https://github.com/mostra-dev/mostra/blob/main/skills/mostra/SKILL.md",
+  homepage: "https://docs.mostradev.com",
+  documentationUrl: "https://docs.mostradev.com/guide",
   supportUrl: "https://github.com/mostra-dev/mostra/issues",
   repository: "https://github.com/mostra-dev/mostra-plugin",
   repositorySlug: "mostra-dev/mostra-plugin",
@@ -144,6 +151,7 @@ export const PLUGIN: PluginDefinition = {
       owner: "WP-30",
       url: "https://api.mostradev.com/mcp",
       privacyPolicyUrl: "https://mostradev.com/privacy",
+      beta: true,
     },
     claudeDirectory: {
       enabled: true,

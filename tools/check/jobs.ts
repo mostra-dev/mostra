@@ -355,6 +355,9 @@ export const JOBS: readonly Job[] = [
         /^tools\/design\//,
         /^tools\/docs\//,
         /^tools\/plugins\//,
+        /^tools\/registry\//,
+        /^server\.json$/,
+        /^packages\/cli\/package\.json$/,
         /^skills\//,
         /^LICENSE$/,
         /^NOTICE$/,
@@ -385,6 +388,8 @@ export const JOBS: readonly Job[] = [
       // The harness plugins built from skills/ and their one definition hold every harness's and
       // directory's rules (AX-10, D147, WP-14).
       { label: "harness plugins", command: "node", args: ["tools/plugins/cli.ts", "check"] },
+      // The MCP Registry's entry, at the release's version and as @mostra/cli's mcpName names it.
+      { label: "MCP Registry entry", command: "node", args: ["tools/registry/check.ts"] },
       {
         label: "evidence matrix",
         command: "python3",
