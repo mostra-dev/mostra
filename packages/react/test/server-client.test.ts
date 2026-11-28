@@ -513,42 +513,50 @@ describe("live sources (D56)", () => {
       viewId: VIEW,
       timers: { setTimeout: (fn) => armed.push(fn), clearTimeout: () => {} },
     });
-    const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
-    const renew = async () => {
-      armed.at(-1)?.();
-      await settle();
-    };
+    // Waits on what the page did, never on a time: a slow runner applies later (Windows x64,
+    // PR #268's run 46184389802).
     const asked = () => server.liveRequests.at(-1);
+    const reads = () => server.liveRequests.length;
+    const ring = () => page.liveView("cpu")?.ring;
+    const renew = () => armed.at(-1)?.();
     await set(3, [1, 2, 3]);
     page.watchLive("cpu", 3);
-    await settle();
+    await expect.poll(ring).toEqual([1, 2, 3]);
     expect(asked()).toEqual([{ key: "cpu", window: 3 }]);
     await update(4);
-    await settle();
-    expect(page.liveView("cpu")?.ring).toEqual([2, 3, 4]);
-    // Held whole: the renewal reads the latest value alone, and the ring stays as the stream made it.
+    await expect.poll(ring).toEqual([2, 3, 4]);
+    // Held whole: the renewal reads the newest value alone (a window of one, so the gateway keeps
+    // the page in append mode), and the ring stays as the stream makes it.
     await set(4, [2, 3, 4]);
-    await renew();
+    renew();
+    await expect.poll(reads).toBe(2);
     expect(asked()).toEqual([{ key: "cpu", window: 1 }]);
-    expect(page.liveView("cpu")?.ring).toEqual([2, 3, 4]);
+    await update(5);
+    await expect.poll(ring).toEqual([3, 4, 5]);
     // A value the stream skipped: the ring is read again.
-    await set(6, [4, 5, 6]);
-    await update(6);
-    await settle();
+    await set(7, [5, 6, 7]);
+    await update(7);
+    await expect.poll(reads).toBe(3);
     expect(asked()).toEqual([{ key: "cpu", window: 3 }]);
-    expect(page.liveView("cpu")?.ring).toEqual([4, 5, 6]);
+    await expect.poll(ring).toEqual([5, 6, 7]);
     // A read answers a value the stream hasn't brought: waited for, never taken from the read, and
-    // still missing at the next renewal, the ring is read again.
-    await set(9, [7, 8, 9]);
-    await renew();
+    // still missing at a later renewal, the ring is read again.
+    await set(10, [8, 9, 10]);
+    renew();
+    await expect.poll(reads).toBe(4);
     expect(asked()).toEqual([{ key: "cpu", window: 1 }]);
-    expect(page.liveView("cpu")?.ring).toEqual([4, 5, 6]);
-    await renew();
+    for (let attempt = 0; attempt < 50 && asked()?.[0]?.window !== 3; attempt++) {
+      expect(ring()).toEqual([5, 6, 7]);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      renew();
+      await expect.poll(reads).toBe(5 + attempt);
+    }
     expect(asked()).toEqual([{ key: "cpu", window: 3 }]);
-    expect(page.liveView("cpu")?.ring).toEqual([7, 8, 9]);
+    await expect.poll(ring).toEqual([8, 9, 10]);
     // A reconnect may have lost updates: the ring is read again.
+    const before = reads();
     page.resync();
-    await settle();
+    await expect.poll(reads).toBe(before + 1);
     expect(asked()).toEqual([{ key: "cpu", window: 3 }]);
   });
 
