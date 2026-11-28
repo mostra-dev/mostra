@@ -407,6 +407,8 @@ jobs:
         with:
           name: examples-actual-${{ matrix.leg.part }}-${{ matrix.leg.os }}
           path: tests/baselines/.actual
+          # The folder's name starts with a dot, which upload-artifact leaves out unless told.
+          include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
 

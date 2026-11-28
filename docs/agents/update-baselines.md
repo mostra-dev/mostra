@@ -6,7 +6,7 @@ The comparison runs on Linux only: fonts are drawn differently on macOS and Wind
 
 ## When a change moves a page's look on purpose
 
-1. Push the change. The `examples` job fails on each entry whose render moved, and uploads what it rendered as the artifact `examples-actual-<shard>`: `tests/baselines/.actual/<entry>/` with the new `desktop.png`, `mobile.png`, ARIA snapshots and a `*.diff.png` of every changed picture (changed pixels in red).
+1. Push the change. The `examples` job fails on each entry whose render moved, and uploads what it rendered as the artifact `examples-actual-<shard>-linux`: `tests/baselines/.actual/<entry>/` with the new `desktop.png`, `mobile.png`, ARIA snapshots and a `*.diff.png` of every changed picture (changed pixels in red).
 2. Download it: `gh run download <run id> --pattern 'examples-actual-*' --dir <scratch>`.
 3. Look at every `*.diff.png` and every new picture. The change should be exactly what you meant, at both sizes, and nothing else should have moved. For an ARIA snapshot, `diff` the old and new `.aria.yml`: a lost heading, label or landmark is a regression, not a baseline to accept.
 4. Copy the accepted files into `tests/baselines/<entry>/`, leaving out the `*.diff.png`.
