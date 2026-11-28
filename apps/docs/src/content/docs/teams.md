@@ -14,7 +14,7 @@ A page can be one person's, or a team's. Mostra's team features are data the pag
 | **Who changed what** | A shared field's `meta.updatedBy`: the person, or the agent, behind the last change. Two people changing one field at once get a conflict, never a silent overwrite |
 | **What people see of each other** | The manifest's `team: { visibility }`: `"private"` (default), `"counts"` or `"names"` |
 
-The page's owner always sees everyone, and the agent sees everything through `mostra roster get` and `mostra results --all`.
+The page's owner always sees everyone, and the agent sees everything through `mostra roster get <dir>` and `mostra results <dir> --all`.
 
 ## Where to start
 

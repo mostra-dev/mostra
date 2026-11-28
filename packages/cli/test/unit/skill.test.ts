@@ -343,6 +343,46 @@ describe("the templates' notes (AU-06, AX-06)", () => {
   });
 });
 
+describe("the docs site's own pages (AX-07)", () => {
+  // The hand-written pages of docs.mostradev.com show commands people and agents run as written:
+  // each parses, and names only flags, conditions, topics, tools and hooks this release has.
+  const CONTENT = join(REPO, "apps", "docs", "src", "content", "docs");
+  const pages = [
+    "index.md",
+    "quickstart.md",
+    "remote-servers.md",
+    "teams.md",
+    "hosted.md",
+    "security.md",
+  ]
+    .concat(readdirSync(join(CONTENT, "how-to")).map((name) => `how-to/${name}`))
+    .map((name) => ({ name, text: readFileSync(join(CONTENT, name), "utf8") }));
+
+  it("show only commands that exist, with flags they take", () => {
+    const shown = pages.flatMap(({ name, text }) =>
+      shownCommands(text).map((command) => ({ name, command })),
+    );
+    expect(shown.length).toBeGreaterThan(20);
+    expect(shown.filter(({ command }) => !parsesAsShown(command))).toEqual([]);
+  });
+
+  it("name only what this release has", () => {
+    const topics = new Set(docsIndex().map((topic) => topic.topic));
+    const mostra = new Set(authorExports());
+    const problems = pages.flatMap(({ name, text }) =>
+      [
+        ...flagProblems(text),
+        ...shownCommands(text).flatMap((command) => shownProblem(command, topics) ?? []),
+        ...[...text.matchAll(/\buse[A-Z][A-Za-z0-9]*\b/g)]
+          .map((match) => match[0])
+          .filter((hook) => !mostra.has(hook) && !(hook in OTHER_HOOKS))
+          .map((hook) => `${hook} isn't a hook @mostra/react exports`),
+      ].map((problem) => `apps/docs/${name}: ${problem}`),
+    );
+    expect(problems).toEqual([]);
+  });
+});
+
 // The name checks themselves: what they catch and what they let stand (MT-04).
 describe("the Skill's name checks", () => {
   it("judge only what a text writes out, and catch what the release lacks", () => {
