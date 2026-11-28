@@ -11,14 +11,13 @@
  * renders and a difference image go to `tests/baselines/.actual/<entry>/`, which CI keeps.
  * `MOSTRA_EXAMPLES_SHARD=<i>/<n>` runs every n-th entry from the i-th, so the job can split.
  */
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ARTIFACT_TEMPLATES } from "@mostra/protocol";
-import pixelmatch from "pixelmatch";
-import { PNG } from "pngjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cli, envelope, type TestHome, testHome } from "../support.ts";
+import { comparePng, steadyAria } from "./compare.ts";
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const BASELINES = join(ROOT, "tests", "baselines");
@@ -27,9 +26,6 @@ const UPDATE = process.env["MOSTRA_BASELINES"] === "update";
 /** Baselines are made and compared on Linux only: fonts and anti-aliasing differ elsewhere. */
 const COMPARE = process.platform === "linux" || UPDATE;
 const VERIFY_MS = 300_000;
-
-/** The share of pixels that may differ beyond pixelmatch's per-pixel threshold. */
-const MAX_DIFF_RATIO = 0.002;
 
 /** One gallery entry: a template made through `mostra new`, or a Skill example as it stands. */
 interface Entry {
@@ -91,31 +87,6 @@ async function make(entry: Entry): Promise<string> {
   expect(readFileSync(join(dir, "CLAUDE.md"), "utf8")).toBe("@AGENTS.md\n");
   expect(readFileSync(join(dir, "index.tsx"), "utf8")).toMatch(/^ {2}id: "art_[0-9A-Z]{26}",$/m);
   return dir;
-}
-
-/** Compares one PNG with its baseline; returns a problem, or nothing. */
-function comparePng(actual: string, baseline: string, diffOut: string): string | undefined {
-  const a = PNG.sync.read(readFileSync(actual));
-  const b = PNG.sync.read(readFileSync(baseline));
-  if (a.width !== b.width || a.height !== b.height) {
-    return `size ${a.width}×${a.height}, the baseline's ${b.width}×${b.height}`;
-  }
-  const diff = new PNG({ width: a.width, height: a.height });
-  const changed = pixelmatch(a.data, b.data, diff.data, a.width, a.height, { threshold: 0.1 });
-  const ratio = changed / (a.width * a.height);
-  if (ratio <= MAX_DIFF_RATIO) return undefined;
-  writeFileSync(diffOut, PNG.sync.write(diff));
-  return `${(ratio * 100).toFixed(2)}% of pixels differ`;
-}
-
-/**
- * An ARIA snapshot with the time of day taken out. A live page shows when its data last loaded
- * ("Updated 5:13 PM"), and verify renders with the clock fixed at the run's start (D138), so that
- * one line differs every run; everything else in the snapshot must match exactly. The pixels'
- * tolerance absorbs the few glyphs it changes in the screenshots.
- */
-function steadyAria(text: string): string {
-  return text.replace(/\b\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AP]M)?\b/g, "<time>");
 }
 
 /** Checks a verdict's renders against the entry's baselines, or writes them under `update`. */
