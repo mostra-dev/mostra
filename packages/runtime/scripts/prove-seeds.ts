@@ -5131,8 +5131,8 @@ const SEEDS: readonly Seed[] = [
     requirement: "AX-06",
     name: "mostra new writes no AGENTS.md for the next agent",
     file: "src/publish/publisher.ts",
-    from: "      files: [...SCAFFOLD_PATHS],",
-    to: '      files: ["index.tsx"],',
+    from: "    const files = Object.fromEntries(scaffold);",
+    to: '    const files = Object.fromEntries([...scaffold].filter(([path]) => path === "index.tsx"));',
     check: integration("publish.test.ts", "keeps a moved source's artifact"),
   },
   {
