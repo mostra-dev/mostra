@@ -1,6 +1,6 @@
 # WP-26 progress: Templates, gallery and documentation site
 
-**Status:** in progress. Owns AU-06, AX-07, EN-03, KT-09, RS-02 and LL-06 ([specification](../design/work-packages/WP-26.md)). No `WP-26` milestone exists on GitHub, so no open issue is on it.
+**Status:** candidate, awaiting Mirza's review. Owns AU-06, AX-07, EN-03, KT-09, RS-02 and LL-06 ([specification](../design/work-packages/WP-26.md)). No `WP-26` milestone exists on GitHub, so no open issue is on it.
 
 ## Baseline
 
@@ -10,6 +10,88 @@
 | Starting `HEAD` | `0e82bfb6` (`origin/main`, 2026-11-28: "docs: WP-24's closeout, Mostra 0.21.0, WP-25 and WP-26 next (#265)") |
 | `git status` | clean |
 | Static jobs | `pnpm check --job format-lint --job types --job build --job boundaries --job api --job docs --job licenses` on `0e82bfb6`, 2026-11-28: every job green |
-| Full baseline | CI's `ci:full` run on this pull request's first commit (a full local `pnpm check` is load-bound on this Mac, as in WP-14 to WP-24) |
+| Full baseline | CI's `ci:full` run on this pull request's first commit (46148716084, green) |
 | Predecessors | WP-24 ([PROGRESS-WP-24](PROGRESS-WP-24.md)) on `origin/main`; WP-25 runs beside this package (D184); no `RECOVERY-WP-26-*.md` |
-| Local toolchain | Node 24.22.1 (`.node-version`), pnpm 12.14.0, macOS 26.2 arm64; the checkout is on the external volume `Active` (#106 applies to a released bundle's cache there, not to the workspace's own runtime) |
+| Local toolchain | Node 24.22.1 (`.node-version`), pnpm 12.14.0, macOS 26.2 arm64; the checkout is on the external volume `Active` |
+
+## Decisions
+
+Mirza's answers to the session's questions (**M110**, recorded with **D186**) settled the docs site and the package's open shapes before the build:
+
+1. **D186: the docs site on a standard generator.** Astro Starlight at `docs.mostradev.com`, served by its own Cloudflare Worker (static assets), recording Mirza's change to AX-07 of 2026-11-22 (`206525bd`) with its product reasons, and correcting the lines of PRODUCT, STANDARDS, REPO_STANDARDS and D37 that still said "built with Mostra" or GitHub Pages.
+2. **Deploys.** The `docs` environment admits only `v*` tags (as code in `tools/github/settings.ts`); `release.yml` starts `docs.yml` at the release's tag; a build job with no secret, then a deploy job that holds the token and calls Cloudflare's API with Node.js built-ins only. A preview Worker, `mostra-docs-preview`, on workers.dev with `noindex`, from a `docs-preview` environment only `main` deploys to. The GitHub Pages address becomes a redirect site: a page per known path (every diagnostic code among them) with a meta refresh, a canonical link and a visible link, and a `404.html` forwarding the rest. Mirza attaches `docs.mostradev.com` to the Worker by hand after the first deploy.
+3. **Ten templates**, ordered so the ones that put the most people on one page come first: `date-poll`, `panel` (Mirza's addition), `proposal` (the hosted-sharing example), `questionnaire`, `review`, `inbox`, `dashboard`, `tasks`, `demo`, `custom`. `mostra new` without `--template` is unchanged.
+4. **The gallery** is the ten templates and the Skill's `decision` and `specimen`, from one data file (`apps/docs/src/gallery.ts`), also written as `/gallery.json` for the project site; its live-link field stays empty until hosted pages are published from the project's own account after the release.
+5. **MCP Registry.** `mcpName: com.mostradev/mostra` in `@mostra/cli` and `server.json` at the root, kept at the release's version and checked in CI; publishing is a manual release step on the listings' day, its key in Mirza's password manager.
+6. **Scope added:** a Security model page and four how-tos (an approval step in an agent, waiting for several people, a dashboard that updates itself, sharing with someone outside). The docs wear the `mostra` theme's look, with self-hosted fonts and no analytics.
+
+Taken inside the package:
+
+- **A template is an ordinary artifact** in `templates/<name>/` (its page, `template.json`, its `AGENTS.md` notes), verified in CI as it stands and copied into the runtime's build (`dist/templates/`); `artifact/create` copies it, giving the entry the new `id` and, when given, the title. A template's two own files are read, never copied. Compared with templates generated in code, it is the one shape where what CI verifies is what an agent gets.
+- **The examples job compares on Linux only**, the baselines being Linux renders: both screenshots within a pixel tolerance (`pixelmatch` threshold 0.1, at most 0.2% of pixels), both ARIA snapshots exactly, except the time of day, which a live page shows and verify's clock (fixed at the run's start, D138) moves every run.
+- **The Worker runs before the assets** for every request: the Markdown content type, the copy to a client that asks for Markdown first, redirects (`MOVED`, and a code written in lower case), the security headers, `noindex` on the preview. Assets only (`_headers`) was the other candidate; a script is testable through its real handler.
+- **The hosted service's beta label** is one switch, `remoteMcp.beta` in `tools/plugins/definition.ts`; the registry entry's description and the docs pages about the hosted service say "beta" exactly while it is on (`tools/test/registry.test.ts`), so taking it off names every place it comes off.
+- **The site builds with `pnpm --filter @mostra/docs site`**, not `build`, so the packages' build task leaves it to the docs job and its own test.
+
+## What was built
+
+| Part | Where | What it does |
+|---|---|---|
+| Templates | `templates/<name>/` (ten), `packages/runtime/src/publish/{templates,scaffold,publisher}.ts`, `packages/protocol/src/methods/artifact/create.ts` (`ARTIFACT_TEMPLATES`) | `mostra new <dir> --template <name>` and `artifact_create`'s `template`: the template's files, the new `id`, its notes in `AGENTS.md`; an unknown name answers `MOSTRA_ARTIFACT_TEMPLATE_UNKNOWN` listing the ten |
+| Templates reference | `tools/docs/templates.ts` → `docs/reference/templates.md` | `mostra docs templates`, generated, checked in the docs job |
+| Examples job | `packages/cli/test/examples/examples.test.ts`, `tools/check/{jobs,matrix,ci}.ts`, `.github/workflows/ci.yml`, `tests/baselines/` | every template made with `mostra new --template` and every Skill example verified through the CLI with no error or warning, compared with the committed baselines on Linux, in two shards; mismatches kept as an artifact |
+| Docs site | `apps/docs/` | Starlight over the generated references, the Skill as the guide, the templates, the gallery and the hand-written pages; a Markdown copy of every page, `llms.txt`, `llms-full.txt`, `llms-small.txt`; the build fails on any address a release links to without its page and copy, and on any link of the site's own pages that leads nowhere |
+| Gallery | `apps/docs/src/gallery.ts`, `apps/docs/scripts/content.ts`, `CopyBlock.astro` | a grid and a page per entry: both captures, the prompt with a copy button, "Make one like this" pinned to the release, the source; `/gallery.json` |
+| Worker and deploy | `apps/docs/worker/index.ts`, `apps/docs/scripts/deploy.ts`, `.github/workflows/docs.yml`, the `docs` job of `release.yml`, `tools/github/settings.ts` | production from release tags, the preview and the Pages redirect site from `main` |
+| Pages redirect site | `apps/docs/scripts/pages.ts` | one page per known path, a forwarding `404.html` |
+| `DEFAULT_DOCS_BASE` | `packages/protocol/src/diagnostics/spec.ts` and the literal links in the crates and `create-mostra` | `https://docs.mostradev.com` |
+| Long-lived conformance | `packages/conformance/src/scenarios/long-lived.ts`, `fixtures.ts` (`TASKS`) | `longlived.dashboard` (J11) and `longlived.tasks` (J12) |
+| MCP Registry | `server.json`, `tools/registry/`, `packages/cli/package.json` (`mcpName`), `tools/release/versions.ts` | the entry, its vendored schema and its check, kept at the release's version |
+| Plugin | `tools/plugins/definition.ts`, `readme.ts` | `homepage` and `documentationUrl` on the docs site, `remoteMcp.beta` |
+| Playbooks | `docs/agents/add-template.md`, `update-baselines.md`, `release.md` | adding a template, accepting baselines, the docs deploy and the registry entry |
+
+## Evidence
+
+| ID | State | Check | Command | Result |
+|---|---|---|---|---|
+| AU-06 | validated | Every template, made by `mostra new --template <name>` through the CLI in a fresh home, has its notes in `AGENTS.md`, a `CLAUDE.md` and its `id`, and passes `verify` with no error or warning; a creation cut short after its record completes a template's nested files; each template's shape, family and notes; the notes' commands parse | CI `examples` job (both shards); `vitest --project integration test/integration/publish-faults.test.ts -t template`; `test/unit/templates.test.ts`; CLI `skill.test.ts` "the templates' notes"; seeds `prove-seeds.ts --only AU-06` (three) | green on Linux (run pending on the final head); each seed red when planted, green restored. Mirza's review of the templates is pending |
+| AX-07 | validated | The site builds from the release's sources with a page and a Markdown copy at every address the release's diagnostics and `mostra docs` topics link to (253), `llms.txt` and its sets, the gallery's data at the release's version, every link of its own pages resolving; the Worker serves copies as Markdown and gives them to a client asking for Markdown, redirects, headers, `noindex` on the preview; the deploy makes Cloudflare's three calls in order with the right tokens and stops at the first refusal; the redirect site sends every known path to the same path; the registry entry at the release's version | `apps/docs` `test/site.test.ts`, `worker.test.ts`, `deploy.test.ts`, `content.test.ts`; the docs job's `docs site` and `MCP Registry entry` steps; `tools/test/registry.test.ts`; seeds `--only AX-07` (five) | green locally and in CI; each seed red when planted, green restored. The deploy itself runs with the release after acceptance (external, below) |
+| EN-03 | validated | The examples job verifies every template and Skill example and compares both screenshots and both ARIA snapshots with the committed Linux baselines; a second CI run matched the first run's renders (determinism) | CI `examples` job, runs 46171446591 (seven entries matched baselines from run 46168945223) and the final head's; seed `--only EN-03` (Linux only) | green on Linux; the seed's proof is on Linux (below) |
+| KT-09 | unverified | Mirza's review of the gallery for "beautiful by default" | the gallery's captures (`tests/baselines/`), the docs site's gallery pages | waiting for Mirza |
+| RS-02 | unverified | Mirza's review of SPA-mode completeness (the review below); no SPA component marked temporary | the review below | waiting for Mirza |
+| LL-06 | validated | Long-lived templates (`dashboard`, J11; `tasks`, J12) pass verify; the conformance scenarios `longlived.dashboard` (policy none: no submission, state the agent and a viewer write, kept across a new version, `state.changed` alone through a filter) and `longlived.tasks` (two named people and the agent, edits to different fields both applied, an edit to a changed field a conflict that keeps its value, every change attributed) pass against the TypeScript and Rust reference hosts; the gallery's long-lived entries; agent evaluations come with AX-08 (D184) | `vitest --project integration test/integration/kit.test.ts -t long-lived` (conformance); CI `conformance` job (Rust host); `apps/docs` `content.test.ts` "long-lived entries"; seeds `--only LL-06` (two) | green; each seed red when planted, green restored |
+
+## SPA-mode review (RS-02)
+
+Checked across the codebase on 2026-11-28 (D19: SPA is permanent and first-class; RSC is additive later):
+
+- **One render mode, complete.** `RenderMode` (`packages/runtime/src/builder/index.ts`) has `spa` as its only implementation, with `build`, `serverEntry`, `dev` and capabilities; the manifest's `mode` accepts only `"spa"` (`packages/protocol/src/manifest.ts`), so `mode: "rsc"` fails closed at parse instead of building something else.
+- **Every delivery target works in SPA mode:** the full page (shell and frame), `pages/` routing with history, hash and memory modes per target (AU-09), server functions and durable action runs (D54), live sources, `window.storage`, the `static`, `html`, `snapshot` and `bundle` exports and the MCP App (WP-17, WP-24), web demos (D185), review overlays, teams and the remote server.
+- **Nothing is marked temporary or weakened for RSC.** A search of every package's source for "temporary", "for now", "TODO", "FIXME", "rsc" and "server components" finds only file-writing temporaries and the serializer's refusal of React elements, which D19 assigns to the `rsc` mode on purpose (`packages/protocol/src/serializer.ts`).
+- **The five seams stand** as WP-08 proved them (RS-01).
+
+## Untested boundaries
+
+- **The production deploy, the preview deploy and the Pages redirect site** run only from `main` and release tags, so they run after acceptance: the release's `docs` job, `docs.yml` at `v0.22.0`, and `docs.yml` on the merge to `main`. The deploy's calls are proven against a stand-in for Cloudflare; the first real deploy is external evidence for the final report.
+- **The MCP Registry entry** is validated against the registry's schema, not published: publishing waits for the listings' day and the DNS record (Mirza).
+- **Baselines on macOS and Windows:** the examples job compares on Linux only; elsewhere the suite checks `verify` alone.
+
+## Found while building
+
+- **The site's own Markdown links can't be checked as files** (`tools/docs/links.ts` failed on `/remote-servers`): the site's pages are left to the build, which now checks every link of every built page.
+- **Starlight's head named `/quickstart.html.md`** as a page's copy (Astro's address of a page built to its own file ends in `.html`): caught by the site test, fixed in `Head.astro` and the Worker.
+- **`upload-artifact` skipped `tests/baselines/.actual`** as a hidden folder (`include-hidden-files`).
+- **The demo template's phone frame overflowed a phone's width**: a grid's automatic column grew with the frame it scales; the column is now `minmax(0,1fr)`.
+- **The dashboards show the time of day** their data loaded, which differs every run; the ARIA comparison takes the time out.
+- **A conformance scenario's group** is letters only (`longlived.`), as the kit's ID test requires.
+- **The AX-06 seed's anchor** (`files: [...SCAFFOLD_PATHS]`) moved with the scaffold; re-anchored where the files are chosen.
+
+## Review
+
+To come: the Claude Opus review of the final diff (D172 item 0, approved by Mirza in M110) and Copilot's.
+
+## Deviations
+
+- **Ten templates, not nine families**: `panel` added (M110); `prototype or review` is `review`, `inbox or actions` is `inbox`, the team (roster) form is `date-poll` (and `panel`), the hosted-sharing example is `proposal`.
+- **The docs site is not built with Mostra** (D186, recorded; PRODUCT, STANDARDS and REPO_STANDARDS corrected).
+- **The examples' baselines compare on Linux only**, and the ARIA comparison ignores the time of day (above).
