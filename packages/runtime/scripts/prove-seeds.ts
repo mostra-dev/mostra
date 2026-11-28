@@ -5486,6 +5486,16 @@ const SEEDS: readonly Seed[] = [
     cwd: "../cli",
   },
   {
+    requirement: "AU-06",
+    name: "a Page without its own title demotes the questionnaire's title",
+    // The build reads the kit's registry item for the artifact's base (WP-18).
+    file: "../kit/registry/base/components/mostra/layout.tsx",
+    from: "<InsidePage.Provider value={title !== undefined}>",
+    to: "<InsidePage.Provider value={true}>",
+    check: ["specs/kit-libraries.spec.ts", "--project", "chromium", ...e2e("no title")],
+    e2e: true,
+  },
+  {
     requirement: "AX-07",
     name: "the docs site leaves out a diagnostic's page",
     file: "../../apps/docs/scripts/content.ts",
