@@ -55,12 +55,22 @@ function frontmatter(fields: Record<string, string | boolean | undefined>): stri
   return `---\n${lines.join("\n")}\n---\n\n`;
 }
 
+/**
+ * Markdown without its HTML comments (the generated pages' notes), removed until none is left, so
+ * a comment opened inside another can't survive one pass (CodeQL's multi-character sanitization).
+ */
+export function withoutComments(markdown: string): string {
+  let text = markdown;
+  for (;;) {
+    const next = text.replace(/<!--[\s\S]*?-->\n*/g, "");
+    if (next === text) return text.replace(/<!--/g, "");
+    text = next;
+  }
+}
+
 /** A Markdown source split into its first heading (the page's title) and the rest. */
 function splitTitle(markdown: string): { title: string; body: string } {
-  const text = markdown
-    .replace(/^---\n[\s\S]*?\n---\n/, "")
-    .replace(/<!--[\s\S]*?-->\n*/g, "")
-    .trimStart();
+  const text = withoutComments(markdown.replace(/^---\n[\s\S]*?\n---\n/, "")).trimStart();
   const match = /^# (.+)\n+/.exec(text);
   if (!match) return { title: "", body: text };
   return { title: (match[1] as string).trim(), body: text.slice(match[0].length) };

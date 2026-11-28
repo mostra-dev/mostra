@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ARTIFACT_TEMPLATES } from "@mostra/protocol";
 import { describe, expect, it } from "vitest";
-import { guideLinks, ROOT } from "../scripts/content.ts";
+import { guideLinks, ROOT, withoutComments } from "../scripts/content.ts";
 import { notFoundPage, redirectPage, writeRedirectSite } from "../scripts/pages.ts";
 import { GALLERY, makeOneLikeThis, sourceDir } from "../src/gallery.ts";
 
@@ -20,6 +20,15 @@ describe("the Skill's links on the site", () => {
     expect(guideLinks("[x](assets/examples/inbox/)", false)).toBe("[x](/guide/examples/inbox)");
     expect(guideLinks("[x](https://example.com/a.md)", true)).toBe("[x](https://example.com/a.md)");
     expect(guideLinks("[x](#top)", true)).toBe("[x](#top)");
+  });
+});
+
+describe("the generated pages' comments", () => {
+  it("go entirely, a comment opened inside another too", () => {
+    expect(withoutComments("<!-- generated -->\n# MOSTRA_X\n")).toBe("# MOSTRA_X\n");
+    expect(withoutComments("a <!-- one <!-- two --> --> b")).not.toContain("<!--");
+    expect(withoutComments("a <!--<!-- x -->- y --> b")).not.toContain("<!--");
+    expect(withoutComments("text with no comment")).toBe("text with no comment");
   });
 });
 
@@ -43,7 +52,7 @@ describe("the GitHub Pages redirect site", () => {
   });
 
   it("forwards an unknown path by script, the project's prefix taken off", () => {
-    const script = /<script>([\s\S]*)<\/script>/.exec(notFoundPage())?.[1] ?? "";
+    const script = /<script>([\s\S]*)<\/script\s*>/i.exec(notFoundPage())?.[1] ?? "";
     const location = {
       pathname: "/mostra/errors/MOSTRA_NEW_CODE",
       search: "?a=1",
