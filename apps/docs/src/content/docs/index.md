@@ -5,6 +5,9 @@ template: splash
 hero:
   title: Your agent asks. People answer on a page. The agent carries on.
   tagline: Mostra turns an ordinary React page your agent writes into a page people open from a private link, answer and act on, and brings every answer back to the agent that asked. Locally, through a tunnel, or on a server while your laptop sleeps.
+  image:
+    file: ../../assets/hero.png
+    alt: "A page Mostra made from its date-poll template: five dates, each marked Works, If need be or Can't"
   actions:
     - text: Quickstart
       link: /quickstart

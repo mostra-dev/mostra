@@ -354,6 +354,9 @@ function marks(): void {
     cpSync(join(from, mark), join(to, mark));
   }
   cpSync(join(from, "mark-colour.svg"), join(APP, "public", "favicon.svg"));
+  // The home page shows the gallery's first entry, as verify rendered it for this release.
+  const first = GALLERY[0] as GalleryEntry;
+  cpSync(join(ROOT, "tests", "baselines", first.id, "desktop.png"), join(to, "hero.png"));
 }
 
 if (import.meta.main) {
