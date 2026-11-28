@@ -1,0 +1,99 @@
+/**
+ * The site as it builds (AX-07, D186): every address a release links to has its page and its
+ * Markdown copy, the agents' files are there, the gallery's data names this release, and a
+ * diagnostic's link from an earlier release resolves at the same path. Built once, by the real
+ * build (`pnpm --filter @mostra/docs site`'s three steps).
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { APP, releaseVersion } from "../scripts/content.ts";
+import { brokenLinks } from "../scripts/finish.ts";
+
+const DIST = join(APP, "dist");
+const read = (path: string): string => readFileSync(join(DIST, path), "utf8");
+
+beforeAll(() => {
+  const node = (script: string) =>
+    execFileSync(process.execPath, ["--conditions=@mostra/source", script], {
+      cwd: APP,
+      stdio: "pipe",
+    });
+  node("scripts/content.ts");
+  execFileSync(
+    process.execPath,
+    [join(APP, "node_modules", "astro", "bin", "astro.mjs"), "build"],
+    {
+      cwd: APP,
+      stdio: "pipe",
+      env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+    },
+  );
+  node("scripts/finish.ts");
+}, 300_000);
+
+describe("the docs site's build", () => {
+  it("has a page and a Markdown copy at every address the release's diagnostics and topics link to", () => {
+    const topics = JSON.parse(
+      readFileSync(join(APP, ".generated", "topics.json"), "utf8"),
+    ) as string[];
+    expect(topics.length).toBeGreaterThan(200);
+    for (const path of topics) {
+      const address = path.replace(/^\//, "");
+      expect(existsSync(join(DIST, `${address}.html`)), `${path}`).toBe(true);
+      expect(existsSync(join(DIST, `${address}.md`)), `${path}.md`).toBe(true);
+    }
+    // A link the previous release made, at the same path under the new base.
+    expect(read("errors/MOSTRA_CLI_USAGE.md")).toMatch(/^# MOSTRA_CLI_USAGE\n/);
+    expect(read("errors/MOSTRA_CLI_USAGE.html")).toContain("MOSTRA_CLI_USAGE");
+    // And every link on the site's own pages leads somewhere it serves.
+    expect(brokenLinks(DIST)).toEqual([]);
+  });
+
+  it("writes llms.txt and its full and small sets, and every hand-written page's copy", () => {
+    expect(read("llms.txt")).toMatch(/^# Mostra\n/);
+    expect(read("llms-full.txt").length).toBeGreaterThan(100_000);
+    expect(existsSync(join(DIST, "llms-small.txt"))).toBe(true);
+    for (const page of [
+      "index",
+      "quickstart",
+      "security",
+      "remote-servers",
+      "teams",
+      "hosted",
+      "how-to/approval",
+    ]) {
+      expect(read(`${page}.md`)).toMatch(/^# \S/);
+    }
+    // Each page names its copy in its head.
+    expect(read("quickstart.html")).toContain(
+      '<link rel="alternate" type="text/markdown" href="/quickstart.md">',
+    );
+  });
+
+  it("covers the telemetry event list, the templates and the remote server's pages", () => {
+    expect(read("telemetry.md")).toContain("cli.command");
+    expect(read("templates.md")).toContain("--template panel");
+    expect(read("self-hosting.md").length).toBeGreaterThan(1000);
+  });
+
+  it("writes the gallery's data for this release, every capture beside it", () => {
+    const gallery = JSON.parse(read("gallery.json")) as {
+      version: string;
+      entries: {
+        id: string;
+        capture: { desktop: string; mobile: string };
+        makeOneLikeThis: string;
+      }[];
+    };
+    expect(gallery.version).toBe(releaseVersion());
+    expect(gallery.entries.length).toBeGreaterThanOrEqual(12);
+    for (const entry of gallery.entries) {
+      expect(existsSync(join(DIST, entry.capture.desktop)), entry.id).toBe(true);
+      expect(existsSync(join(DIST, entry.capture.mobile)), entry.id).toBe(true);
+      expect(entry.makeOneLikeThis).toContain(`@mostra/cli@${gallery.version}`);
+      expect(existsSync(join(DIST, `gallery/${entry.id}.html`)), entry.id).toBe(true);
+    }
+  });
+});

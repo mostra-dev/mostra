@@ -52,7 +52,7 @@ export function prefersMarkdown(accept: string | null): boolean {
 
 /** The address of a page's Markdown copy. */
 export function markdownOf(pathname: string): string {
-  const path = pathname.replace(/\/+$/, "");
+  const path = pathname.replace(/\.html$/, "").replace(/\/+$/, "");
   return path === "" ? "/index.md" : `${path}.md`;
 }
 

@@ -108,6 +108,16 @@ function comparePng(actual: string, baseline: string, diffOut: string): string |
   return `${(ratio * 100).toFixed(2)}% of pixels differ`;
 }
 
+/**
+ * An ARIA snapshot with the time of day taken out. A live page shows when its data last loaded
+ * ("Updated 5:13 PM"), and verify renders with the clock fixed at the run's start (D138), so that
+ * one line differs every run; everything else in the snapshot must match exactly. The pixels'
+ * tolerance absorbs the few glyphs it changes in the screenshots.
+ */
+function steadyAria(text: string): string {
+  return text.replace(/\b\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AP]M)?\b/g, "<time>");
+}
+
 /** Checks a verdict's renders against the entry's baselines, or writes them under `update`. */
 function checkBaselines(entry: Entry, verdict: Verdict): void {
   const dir = join(BASELINES, entry.id);
@@ -150,7 +160,9 @@ function checkBaselines(entry: Entry, verdict: Verdict): void {
         keep();
         problems.push(`${render.file}: ${problem}`);
       }
-    } else if (readFileSync(render.path, "utf8") !== readFileSync(baseline, "utf8")) {
+    } else if (
+      steadyAria(readFileSync(render.path, "utf8")) !== steadyAria(readFileSync(baseline, "utf8"))
+    ) {
       keep();
       problems.push(`${render.file}: the ARIA snapshot changed`);
     }

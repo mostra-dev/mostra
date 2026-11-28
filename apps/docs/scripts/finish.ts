@@ -40,6 +40,38 @@ function copyOf(source: string): string {
   return `# ${title}\n\n${lead ? `${lead}\n\n` : ""}${body}\n`;
 }
 
+/**
+ * Every link on the site's own pages to an address the site doesn't serve: a page (`/cli` as
+ * `cli.html`, `/gallery` as `gallery.html`), a copy, an image or a file, anchors and queries left
+ * off. Links to other sites aren't followed.
+ */
+export function brokenLinks(dist: string): string[] {
+  const pages = (function walk(prefix: string): string[] {
+    return readdirSync(join(dist, prefix), { withFileTypes: true }).flatMap((entry) => {
+      const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) return walk(path);
+      return entry.name.endsWith(".html") ? [path] : [];
+    });
+  })("");
+  const serves = (address: string): boolean => {
+    const path = decodeURIComponent(address.split(/[?#]/)[0] ?? "").replace(/^\/+|\/+$/g, "");
+    if (path === "") return true;
+    return [path, `${path}.html`, `${path}/index.html`].some((candidate) =>
+      existsSync(join(dist, candidate)),
+    );
+  };
+  const broken = new Set<string>();
+  for (const page of pages) {
+    const html = readFileSync(join(dist, page), "utf8");
+    for (const match of html.matchAll(/\s(?:href|src)="(\/[^"/][^"]*|\/)"/g)) {
+      const address = match[1] as string;
+      if (address.startsWith("//")) continue;
+      if (!serves(address)) broken.add(`${page}: ${address}`);
+    }
+  }
+  return [...broken].sort();
+}
+
 /** The address a content file is served at: `how-to/approval.md` is `/how-to/approval`. */
 function addressOf(file: string): string {
   const path = file.replace(/\.mdx?$/, "").replace(/(^|\/)index$/, "");
@@ -91,7 +123,12 @@ if (import.meta.main) {
       process.exit(1);
     }
   }
+  const broken = brokenLinks(DIST);
+  if (broken.length > 0) {
+    console.error(`✗ ${broken.length} links lead nowhere:\n  ${broken.slice(0, 20).join("\n  ")}`);
+    process.exit(1);
+  }
   console.log(
-    `✓ ${written} Markdown copies; all ${topics.length} linked addresses resolve in ${relative(APP, DIST)}`,
+    `✓ ${written} Markdown copies; all ${topics.length} linked addresses and every link on the site resolve in ${relative(APP, DIST)}`,
   );
 }

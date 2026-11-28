@@ -19,7 +19,7 @@ export default function CheckoutDemo() {
   useSubmitControl({ label: "Send my verdict" });
   return (
     <Page width="wide" title={artifact.title} description={artifact.description}>
-      <div className="grid items-start gap-(--stack-gap) lg:grid-cols-[minmax(0,26rem)_1fr]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-(--stack-gap) lg:grid-cols-[minmax(0,26rem)_1fr]">
         <WebDemo demo="checkout" device="iphone-15" />
         <Questionnaire id="verdict" progress={false}>
           <Question

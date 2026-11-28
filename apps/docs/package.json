@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "build": "node --conditions=@mostra/source scripts/content.ts && astro build && node --conditions=@mostra/source scripts/finish.ts",
+    "site": "node --conditions=@mostra/source scripts/content.ts && astro build && node --conditions=@mostra/source scripts/finish.ts",
     "test": "vitest run",
     "typecheck": "tsc -b"
   },

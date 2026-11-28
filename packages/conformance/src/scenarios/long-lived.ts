@@ -19,7 +19,7 @@ interface StateRead {
 
 /** J11: a personal dashboard, all week. */
 export const dashboard: Scenario = {
-  id: "long-lived.dashboard",
+  id: "longlived.dashboard",
   title:
     "J11: under policy none the agent keeps the page's shared state up to date and a viewer ticks it off; the page takes no submission; a new version keeps the state; a host filtering for state.changed hears exactly the changes",
   covers: ["HO-05", "LL-06", "LL-01", "LL-02", "LL-03"],
@@ -84,7 +84,7 @@ export const dashboard: Scenario = {
 
 /** J12: a team task manager. */
 export const tasks: Scenario = {
-  id: "long-lived.tasks",
+  id: "longlived.tasks",
   title:
     "J12: two named people and the agent edit one board; edits to different tasks both apply, an edit to a task someone changed since is a conflict that keeps their value, and every change names who made it",
   covers: ["HO-05", "LL-06", "LL-02", "IN-06"],

@@ -62,7 +62,7 @@ jobs:
         with:
           job: docs-site
       - name: Build the site
-        run: pnpm --filter @mostra/docs build
+        run: pnpm --filter @mostra/docs site
       - name: Pack it
         id: pack
         run: |

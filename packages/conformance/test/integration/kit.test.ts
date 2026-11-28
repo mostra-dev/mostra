@@ -56,10 +56,10 @@ describe("the conformance kit (HO-05)", () => {
   });
 
   it("judges a host's long-lived pages: a dashboard all week and a team's board (LL-06, J11, J12)", async () => {
-    const report = await runConformance({ host: REFERENCE, only: ["long-lived."] });
+    const report = await runConformance({ host: REFERENCE, only: ["longlived."] });
     expect(statuses(report.outcomes), JSON.stringify(report.outcomes, null, 2)).toEqual({
-      "long-lived.dashboard": "passed",
-      "long-lived.tasks": "passed",
+      "longlived.dashboard": "passed",
+      "longlived.tasks": "passed",
     });
   });
 });

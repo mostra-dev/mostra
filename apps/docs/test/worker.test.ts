@@ -89,5 +89,6 @@ describe("the docs Worker", () => {
     expect(prefersMarkdown("*/*")).toBe(false);
     expect(prefersMarkdown(null)).toBe(false);
     expect(markdownOf("/how-to/approval/")).toBe("/how-to/approval.md");
+    expect(markdownOf("/cli.html")).toBe("/cli.md");
   });
 });

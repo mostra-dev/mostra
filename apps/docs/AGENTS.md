@@ -16,7 +16,7 @@ None: the site is the interface. Its addresses are stable surface (D37): a page 
 
 ## Commands
 
-- `pnpm --filter @mostra/docs build`: `scripts/content.ts`, `astro build`, `scripts/finish.ts`, into `dist/`. The docs CI job runs it.
+- `pnpm --filter @mostra/docs site`: `scripts/content.ts`, `astro build`, `scripts/finish.ts`, into `dist/`. The docs CI job runs it.
 - `pnpm --filter @mostra/docs test`: the Worker, the deploy against a stand-in for Cloudflare, the redirect site and the gallery's data.
 - `.github/workflows/docs.yml` deploys: production from a release tag (started by `release.yml`), the preview and the redirect site from `main`. `docs/agents/release.md` has the steps and the one-time account setup.
 
