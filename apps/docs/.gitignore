@@ -1,0 +1,14 @@
+# Written by scripts/content.ts before each build (D186): never edit these.
+/.generated/
+/.astro/
+/src/content/docs/cli.md
+/src/content/docs/templates.md
+/src/content/docs/telemetry.md
+/src/content/docs/self-hosting.md
+/src/content/docs/errors/
+/src/content/docs/guide/
+/src/content/docs/gallery/
+/src/assets/
+/public/gallery/
+/public/gallery.json
+/public/favicon.svg

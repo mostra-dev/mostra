@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "customConditions": ["@mostra/source"],
+    "rootDir": ".",
+    "outDir": ".tsbuild",
+    "types": ["node"],
+    "isolatedDeclarations": false,
+    "declarationMap": false
+  },
+  "include": ["scripts/**/*.ts", "worker/**/*.ts", "test/**/*.ts", "src/gallery.ts"],
+  "exclude": ["node_modules", ".tsbuild", "dist"]
+}

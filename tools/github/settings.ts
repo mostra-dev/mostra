@@ -37,12 +37,35 @@ const SECURITY = {
   secret_scanning_push_protection: "enabled",
 } as const;
 
+/** One deployment environment and the refs that may deploy to it. */
+interface Environment {
+  readonly name: string;
+  readonly policies: readonly { readonly name: string; readonly type: "branch" | "tag" }[];
+}
+
 /**
  * The environment the release workflow publishes from (D67, EN-05): only `main` may deploy to it,
  * so only a merged version pull request reaches npm, crates.io and the GitHub release.
  */
 const RELEASE_ENVIRONMENT = "release";
-const RELEASE_BRANCHES = ["main"];
+
+/**
+ * Every environment the workflows deploy from, and who may (D186 item 3): the release from `main`;
+ * the docs site's Worker only from a release tag, so the docs describe a version people can
+ * install; its preview and the GitHub Pages redirect site from `main`. The docs environments hold
+ * `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, set by hand (docs/agents/release.md).
+ */
+const ENVIRONMENTS: readonly Environment[] = [
+  { name: RELEASE_ENVIRONMENT, policies: [{ name: "main", type: "branch" }] },
+  { name: "docs", policies: [{ name: "v*", type: "tag" }] },
+  { name: "docs-preview", policies: [{ name: "main", type: "branch" }] },
+  { name: "github-pages", policies: [{ name: "main", type: "branch" }] },
+];
+
+/** A policy as one comparable word: `branch:main`, `tag:v*`. */
+function policyKey(policy: { readonly name: string; readonly type?: string }): string {
+  return (policy.type ?? "branch") + ":" + policy.name;
+}
 
 /**
  * Who needs a maintainer's approval before Actions runs their pull request: everyone outside the
@@ -136,18 +159,24 @@ function verify(): string[] {
       deployment_branch_policy: { custom_branch_policies: boolean } | null;
     }[];
   };
-  const release = environments.environments.find((env) => env.name === RELEASE_ENVIRONMENT);
-  if (!release) problems.push(`the "${RELEASE_ENVIRONMENT}" environment is missing`);
-  else if (release.deployment_branch_policy?.custom_branch_policies !== true)
-    problems.push(`the "${RELEASE_ENVIRONMENT}" environment lets any branch deploy`);
-  else {
-    const policies = gh([
-      `repos/${REPO}/environments/${RELEASE_ENVIRONMENT}/deployment-branch-policies`,
-    ]) as { branch_policies: { name: string; type?: string }[] };
-    const names = policies.branch_policies.map((policy) => policy.name).sort();
-    if (JSON.stringify(names) !== JSON.stringify(RELEASE_BRANCHES))
+  for (const want of ENVIRONMENTS) {
+    const environment = environments.environments.find((env) => env.name === want.name);
+    if (!environment) {
+      problems.push(`the "${want.name}" environment is missing`);
+      continue;
+    }
+    if (environment.deployment_branch_policy?.custom_branch_policies !== true) {
+      problems.push(`the "${want.name}" environment lets any branch deploy`);
+      continue;
+    }
+    const policies = gh([`repos/${REPO}/environments/${want.name}/deployment-branch-policies`]) as {
+      branch_policies: { name: string; type?: string }[];
+    };
+    const have = policies.branch_policies.map(policyKey).sort();
+    const expected = want.policies.map(policyKey).sort();
+    if (JSON.stringify(have) !== JSON.stringify(expected))
       problems.push(
-        `the "${RELEASE_ENVIRONMENT}" environment deploys from ${names.join(", ") || "nothing"}, want ${RELEASE_BRANCHES.join(", ")}`,
+        `the "${want.name}" environment deploys from ${have.join(", ") || "nothing"}, want ${expected.join(", ")}`,
       );
   }
   const immutable = gh([`repos/${REPO}/immutable-releases`]) as { enabled: boolean };
@@ -209,35 +238,38 @@ function apply(): void {
     "-F",
     "can_approve_pull_request_reviews=false",
   ]);
-  gh(
-    ["-X", "PUT", `repos/${REPO}/environments/${RELEASE_ENVIRONMENT}`, "--input", "-"],
-    JSON.stringify({
-      deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
-    }),
-  );
-  const policies = gh([
-    `repos/${REPO}/environments/${RELEASE_ENVIRONMENT}/deployment-branch-policies`,
-  ]) as { branch_policies: { id: number; name: string }[] };
-  for (const policy of policies.branch_policies) {
-    if (!RELEASE_BRANCHES.includes(policy.name))
-      gh([
-        "-X",
-        "DELETE",
-        `repos/${REPO}/environments/${RELEASE_ENVIRONMENT}/deployment-branch-policies/${policy.id}`,
-      ]);
-  }
-  for (const branch of RELEASE_BRANCHES) {
-    if (policies.branch_policies.some((policy) => policy.name === branch)) continue;
+  for (const want of ENVIRONMENTS) {
     gh(
-      [
-        "-X",
-        "POST",
-        `repos/${REPO}/environments/${RELEASE_ENVIRONMENT}/deployment-branch-policies`,
-        "--input",
-        "-",
-      ],
-      JSON.stringify({ name: branch, type: "branch" }),
+      ["-X", "PUT", `repos/${REPO}/environments/${want.name}`, "--input", "-"],
+      JSON.stringify({
+        deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
+      }),
     );
+    const policies = gh([`repos/${REPO}/environments/${want.name}/deployment-branch-policies`]) as {
+      branch_policies: { id: number; name: string; type?: string }[];
+    };
+    const wanted = new Set(want.policies.map(policyKey));
+    for (const policy of policies.branch_policies) {
+      if (!wanted.has(policyKey(policy)))
+        gh([
+          "-X",
+          "DELETE",
+          `repos/${REPO}/environments/${want.name}/deployment-branch-policies/${policy.id}`,
+        ]);
+    }
+    for (const policy of want.policies) {
+      if (policies.branch_policies.some((have) => policyKey(have) === policyKey(policy))) continue;
+      gh(
+        [
+          "-X",
+          "POST",
+          `repos/${REPO}/environments/${want.name}/deployment-branch-policies`,
+          "--input",
+          "-",
+        ],
+        JSON.stringify(policy),
+      );
+    }
   }
   gh(["-X", "PUT", `repos/${REPO}/immutable-releases`]);
   gh([

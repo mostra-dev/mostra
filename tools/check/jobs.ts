@@ -362,6 +362,9 @@ export const JOBS: readonly Job[] = [
         /^packages\/protocol\/src\/methods\/artifact\/create\.ts$/,
         /^packages\/cli\/src\//,
         /^templates\//,
+        /^apps\/docs\//,
+        /^tests\/baselines\//,
+        /^packages\/mcp\/src\/docs\.ts$/,
       ]),
     steps: () => [
       {
@@ -393,6 +396,9 @@ export const JOBS: readonly Job[] = [
         args: ["tools/design/wp_specs.py", "--check"],
       },
       { label: "links", command: "node", args: ["tools/docs/links.ts"] },
+      // The docs site builds from this checkout, every page and Markdown copy there, and every
+      // address a diagnostic or `mostra docs` topic links to resolves (AX-07, D186).
+      { label: "docs site", command: "pnpm", args: ["--filter", "@mostra/docs", "build"] },
     ],
   },
   {

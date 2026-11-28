@@ -13,6 +13,8 @@
 #               build); packages/bundle/scripts/github-release.ts
 #   plugin      the harness plugin built from the release's tag and published to its own
 #               repository, tagged v<version> (D147, tools/plugins/)
+#   docs        the docs site deployed from the release's tag (D186): this run starts docs.yml
+#               at refs/tags/v<version>, the only ref the `docs` environment deploys from
 #
 # A push to main that publishes nothing runs only the plan: CI's merge-queue run rehearsed the
 # release on every platform before the commit reached main (D152), and pull requests rehearse it
@@ -368,3 +370,27 @@ jobs:
           export GIT_SSH_COMMAND="ssh -i $ssh_dir/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$ssh_dir/known_hosts -o StrictHostKeyChecking=yes"
           node tools/plugins/publish.ts --tree "$RUNNER_TEMP/plugin" --version "$VERSION" \
             --remote git@github.com:mostra-dev/mostra-plugin.git
+
+  # The docs site describes the release people can install (AX-07, D186 item 3): once npm holds
+  # it, docs.yml runs at the release's own tag, whose `docs` environment admits nothing else. A
+  # run started with this run's token is allowed (workflow_dispatch is the exception to GitHub's
+  # rule that a workflow's token starts no other workflow). A version already published by an
+  # A deploy that failed is run again by hand at the tag (docs/agents/release.md).
+  docs:
+    name: docs
+    needs: [plan, publish]
+    if: always() && needs.publish.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # to start docs.yml
+    steps:
+      - name: Start the docs at the release's tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then echo "Unexpected version: $VERSION" >&2; exit 1; fi
+          gh workflow run docs.yml --repo "$REPO" --ref "v$VERSION"
+          echo "The docs for v$VERSION deploy in the Docs workflow's run at that tag." >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,32 @@
+---
+// A prompt to copy: shown as a quote, with a button that puts it on the clipboard.
+interface Props {
+  readonly text: string;
+  readonly label: string;
+}
+const { text, label } = Astro.props;
+---
+
+<div class="copy-block" data-copy={text}>
+  <blockquote>{text}</blockquote>
+  <button type="button" aria-label={label}>{label}</button>
+</div>
+
+<script>
+  for (const block of document.querySelectorAll<HTMLElement>(".copy-block")) {
+    const button = block.querySelector("button");
+    const text = block.dataset["copy"] ?? "";
+    button?.addEventListener("click", async () => {
+      const label = button.textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Select and copy";
+      }
+      setTimeout(() => {
+        button.textContent = label;
+      }, 1600);
+    });
+  }
+</script>

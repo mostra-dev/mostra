@@ -1,0 +1,144 @@
+/* The docs in the look of Mostra's own theme (`mostra` in @mostra/themes): Figtree for text, Jost
+   for headings, Spline Sans Mono for code, one blue, quiet grounds. Starlight's colours are mapped
+   onto the theme's tokens, in light and dark. */
+
+:root {
+  --sl-font: "Figtree", ui-sans-serif, system-ui, sans-serif;
+  --sl-font-mono: "Spline Sans Mono", ui-monospace, monospace;
+  --mostra-display: "Jost", ui-sans-serif, system-ui, sans-serif;
+  --mostra-radius: 10px;
+}
+
+:root[data-theme="light"],
+:root:not([data-theme]) {
+  --sl-color-accent-low: oklch(0.959 0.015 273.9);
+  --sl-color-accent: oklch(0.45 0.212 267);
+  --sl-color-accent-high: oklch(0.37 0.173 267.5);
+  --sl-color-white: oklch(0.191 0 0);
+  --sl-color-gray-1: oklch(0.29 0.006 106.6);
+  --sl-color-gray-2: oklch(0.39 0.008 106.7);
+  --sl-color-gray-3: oklch(0.466 0.008 106.7);
+  --sl-color-gray-4: oklch(0.64 0.009 106.6);
+  --sl-color-gray-5: oklch(0.917 0.008 106.6);
+  --sl-color-gray-6: oklch(0.957 0.004 106.5);
+  --sl-color-gray-7: oklch(0.972 0.004 106.5);
+  --sl-color-black: oklch(1 0 0);
+  --mostra-answer: oklch(0.814 0.167 83.9);
+}
+
+:root[data-theme="dark"] {
+  --sl-color-accent-low: oklch(0.265 0.055 271.9);
+  --sl-color-accent: oklch(0.662 0.18 272.8);
+  --sl-color-accent-high: oklch(0.855 0.072 277);
+  --sl-color-white: oklch(0.96 0.004 106.5);
+  --sl-color-gray-1: oklch(0.9 0.005 106.5);
+  --sl-color-gray-2: oklch(0.8 0.006 280);
+  --sl-color-gray-3: oklch(0.717 0.007 286.2);
+  --sl-color-gray-4: oklch(0.52 0.012 279.2);
+  --sl-color-gray-5: oklch(0.29 0.011 278.2);
+  --sl-color-gray-6: oklch(0.223 0.01 276.6);
+  --sl-color-black: oklch(0.178 0.006 271);
+  --mostra-answer: oklch(0.861 0.163 87.1);
+}
+
+.sl-markdown-content :is(h1, h2, h3),
+h1#_top {
+  font-family: var(--mostra-display);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+h1#_top {
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  line-height: 1.05;
+}
+
+.sl-markdown-content code:not(pre code) {
+  border-radius: 6px;
+}
+
+/* The gallery: a grid of captures, each a card, and an entry's two captures. */
+.gallery-shots {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.gallery-shots img {
+  width: 100%;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: var(--mostra-radius);
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.gallery-card {
+  display: grid;
+  gap: 0.5rem;
+  text-decoration: none;
+  color: inherit;
+}
+
+.gallery-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: var(--mostra-radius);
+  transition: border-color 180ms ease-out;
+}
+
+.gallery-card:hover img {
+  border-color: var(--sl-color-accent);
+}
+
+.gallery-card strong {
+  font-family: var(--mostra-display);
+  font-weight: 500;
+  font-size: 1.1rem;
+}
+
+.gallery-card span {
+  color: var(--sl-color-gray-3);
+  font-size: 0.9rem;
+}
+
+.copy-block {
+  position: relative;
+}
+
+.copy-block button {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 999px;
+  background: var(--sl-color-black);
+  color: var(--sl-color-white);
+  cursor: pointer;
+}
+
+.copy-block button:active {
+  transform: scale(0.97);
+}
+
+.copy-block blockquote {
+  padding-right: 5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-card img {
+    transition: none;
+  }
+}
