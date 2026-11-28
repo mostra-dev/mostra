@@ -1,0 +1,107 @@
+- main:
+  - heading "The kit's parts" [level=1]
+  - paragraph: Every part of the kit, in the theme this page is built in.
+  - text: Signups 642 +5.1% vs last week Activation 38.4% +1.2 points Checkout errors 1.9% +0.7 points Open tickets 14 as many as last week
+  - heading "Actions" [level=2]
+  - button "Send my answers"
+  - button "Save a copy"
+  - button "Preview"
+  - button "Cancel"
+  - button "Delete 3 drafts"
+  - button "Read the plan"
+  - button "Notifications"
+  - button "Add a priority"
+  - button "Approve the plan"
+  - button "Sent" [disabled]
+  - text: New Draft In review Live Waiting Failed Archived
+  - heading "Fields" [level=2]
+  - text: Work email
+  - textbox "Work email": ada@example.com
+  - text: Office
+  - combobox "Office": Lisbon
+  - text: Notes for the team
+  - textbox "Notes for the team":
+    - /placeholder: What should they know before Monday…
+  - radiogroup:
+    - radio "Daily"
+    - text: Daily
+    - radio "Weekly" [checked]
+    - text: Weekly
+    - radio "Never"
+    - text: Never
+  - checkbox "Tell me when someone answers" [checked]
+  - text: Tell me when someone answers
+  - switch "Send a digest on Fridays" [checked]
+  - text: Send a digest on Fridays How sure are you?
+  - group:
+    - slider "How sure are you?": "60"
+  - heading "Surfaces" [level=2]
+  - text: Hiring plan Four engineers in Q1, two pods of two. In review
+  - progressbar "Answered": x
+  - paragraph: 3 of 5 people answered
+  - button "Answer"
+  - button "Later"
+  - alert: Checkout errors are up 1.9% this week, against 1.2% last week.
+  - text: AL
+  - button "Actions"
+  - button "Delete the drafts"
+  - heading "Navigation and data" [level=2]
+  - tablist:
+    - tab "Day"
+    - tab "Week" [selected]
+    - tab "Quarter"
+  - tabpanel "Week":
+    - table:
+      - rowgroup:
+        - row "Service Version Status Duration":
+          - columnheader "Service"
+          - columnheader "Version"
+          - columnheader "Status"
+          - columnheader "Duration"
+      - rowgroup:
+        - row "checkout-api 2.41.0 Live 4m 12s":
+          - cell "checkout-api"
+          - cell "2.41.0"
+          - cell "Live"
+          - cell "4m 12s"
+        - row "payments-worker 1.18.2 Rolled back 2m 05s":
+          - cell "payments-worker"
+          - cell "1.18.2"
+          - cell "Rolled back"
+          - cell "2m 05s"
+        - row "search 0.9.14 Deploying –":
+          - cell "search"
+          - cell "0.9.14"
+          - cell "Deploying"
+          - cell "–"
+  - group:
+    - button "List" [pressed]
+    - button "Board"
+    - button "Calendar"
+  - separator
+  - heading "Why two pods?" [level=3]:
+    - button "Why two pods?"
+  - heading "When do they start?" [level=3]:
+    - button "When do they start?"
+  - heading "A questionnaire" [level=1]
+  - paragraph: Each answer is a field.
+  - text: 0 of 3 answered
+  - group "Which layout fits best?":
+    - text: Which layout fits best?
+    - radiogroup "Which layout fits best?":
+      - radio "Left rail Recommended Matches the current navigation"
+      - text: Left rail Recommended Matches the current navigation
+      - radio "Top bar"
+      - text: Top bar
+    - button "Add a comment"
+  - group "How dense should it be?":
+    - text: How dense should it be?
+    - radiogroup "How dense should it be?":
+      - radio "1, Airy"
+      - radio "2"
+      - radio "3"
+      - radio "4"
+      - radio "5, Dense"
+  - group "Anything else?":
+    - text: Anything else?
+    - textbox "Anything else?"
