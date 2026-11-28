@@ -26,7 +26,7 @@ mostra/
   skills/mostra/      the Agent Skill (single source for harness plugins and `mostra docs guide`)
   templates/          `mostra new` templates, one per family
   examples/           gallery artifacts; every one passes `mostra verify` in CI
-  apps/docs/          the documentation site, built with Mostra
+  apps/docs/          the documentation site (Astro Starlight, D186) and its Worker
   tests/              cross-package end-to-end, conformance runs, hygiene negative tests, fixtures
   tools/              repo tooling: generators, license audit, harness-plugin generator (tools/plugins/,
                       which builds the plugin's own repository, mostra-dev/mostra-plugin, D162),
