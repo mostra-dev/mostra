@@ -76,6 +76,13 @@ describe("the docs Worker", () => {
     expect((await get("/nowhere")).status).toBe(404);
   });
 
+  it("lets search compile its WebAssembly, and nothing evaluate strings", async () => {
+    const policy = (await get("/quickstart")).headers.get("Content-Security-Policy") ?? "";
+    const scripts = /script-src ([^;]*)/.exec(policy)?.[1]?.split(" ") ?? [];
+    expect(scripts).toContain("'wasm-unsafe-eval'");
+    expect(scripts).not.toContain("'unsafe-eval'");
+  });
+
   it("tells search engines not to index the preview, and only the preview", async () => {
     expect((await get("/quickstart", {}, true)).headers.get("X-Robots-Tag")).toBe(
       "noindex, nofollow",

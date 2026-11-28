@@ -5505,6 +5505,15 @@ const SEEDS: readonly Seed[] = [
   },
   {
     requirement: "AX-07",
+    name: "the site's policy blocks search's WebAssembly",
+    file: "../../apps/docs/worker/index.ts",
+    from: "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval';",
+    to: "script-src 'self' 'unsafe-inline';",
+    check: ["test/worker.test.ts"],
+    cwd: "../../apps/docs",
+  },
+  {
+    requirement: "AX-07",
     name: "the GitHub Pages redirect site sends every path to the new home page",
     file: "../../apps/docs/scripts/pages.ts",
     from: "    writeFileSync(file, redirectPage(`${NEW_BASE}${path}`));",

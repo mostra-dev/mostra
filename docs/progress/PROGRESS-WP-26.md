@@ -80,6 +80,7 @@ Checked across the codebase on 2026-11-28 (D19: SPA is permanent and first-class
 
 - **The site's own Markdown links can't be checked as files** (`tools/docs/links.ts` failed on `/remote-servers`): the site's pages are left to the build, which now checks every link of every built page.
 - **Starlight's head named `/quickstart.html.md`** as a page's copy (Astro's address of a page built to its own file ends in `.html`): caught by the site test, fixed in `Head.astro` and the Worker.
+- **The site's Content Security Policy blocked search**: Pagefind compiles WebAssembly, which `script-src` refuses without `'wasm-unsafe-eval'` (found by searching the built site through the real Worker in Chromium; every page then loaded with no console error and the copy button filled the clipboard).
 - **`upload-artifact` skipped `tests/baselines/.actual`** as a hidden folder (`include-hidden-files`).
 - **The demo template's phone frame overflowed a phone's width**: a grid's automatic column grew with the frame it scales; the column is now `minmax(0,1fr)`.
 - **The dashboards show the time of day** their data loaded, which differs every run; the ARIA comparison takes the time out.
