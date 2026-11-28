@@ -61,6 +61,9 @@ const RUN_BY: readonly { readonly dir: string; readonly pkg: string }[] = [
   // integration suite.
   { dir: "skills/mostra/assets/examples", pkg: "@mostra/runtime" },
   { dir: "skills/mostra/references", pkg: "@mostra/runtime" },
+  // The CLI's Skill checks read the templates' notes and the docs site's own pages (WP-26).
+  { dir: "templates", pkg: "@mostra/cli" },
+  { dir: "apps/docs/src/content", pkg: "@mostra/cli" },
   // The templates ship inside the runtime's build, which `artifact/create` copies from, and pass
   // verify in the examples job (WP-26).
   { dir: "templates", pkg: "@mostra/runtime" },
