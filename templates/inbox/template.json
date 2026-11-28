@@ -1,0 +1,5 @@
+{
+  "summary": "Drafted replies the person edits and sends with real Send buttons, each run at most once.",
+  "family": "inbox",
+  "lifetime": "one-off"
+}
