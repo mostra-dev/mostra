@@ -31,3 +31,6 @@ crates/mostra-host/bundles.json
 
 # The kit registry check's scratch projects
 packages/kit/.check/
+
+# What the examples suite rendered where it differs from a baseline (packages/cli/test/examples).
+/tests/baselines/.actual/

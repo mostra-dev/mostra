@@ -2,9 +2,20 @@
   "$schema": "../../node_modules/turbo/schema.json",
   "extends": ["//"],
   "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/docs/reference/**",
+        "$TURBO_ROOT$/skills/mostra/**",
+        "$TURBO_ROOT$/templates/**",
+        "!$TURBO_ROOT$/templates/**/dist/**"
+      ]
+    },
     "test": {
       "inputs": [
         "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/templates/**",
+        "!$TURBO_ROOT$/templates/**/dist/**",
         "$TURBO_ROOT$/crates/mostra-win/**",
         "$TURBO_ROOT$/Cargo.lock",
         "!$TURBO_ROOT$/crates/mostra-win/**/*.md"
@@ -15,6 +26,8 @@
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/skills/mostra/assets/examples/**",
         "$TURBO_ROOT$/skills/mostra/references/**",
+        "$TURBO_ROOT$/templates/**",
+        "!$TURBO_ROOT$/templates/**/dist/**",
         "$TURBO_ROOT$/crates/mostra-win/**",
         "$TURBO_ROOT$/Cargo.lock",
         "!$TURBO_ROOT$/crates/mostra-win/**/*.md"

@@ -53,6 +53,7 @@ export const JOB_NAMES = [
   "licenses",
   "rust",
   "conformance",
+  "examples",
   "docs",
   "commits",
 ] as const;
@@ -101,6 +102,23 @@ const RUST = [
   /^rust-toolchain\.toml$/,
   /^rustfmt\.toml$/,
   /^clippy\.toml$/,
+];
+
+/**
+ * What a page renders from: a change to any of these can change what a template or a Skill example
+ * looks like, so the examples job verifies them all again against their baselines (EN-03).
+ */
+const RENDERING = [
+  "@mostra/runtime",
+  "@mostra/protocol",
+  "@mostra/react",
+  "@mostra/server",
+  "@mostra/worker",
+  "@mostra/kit",
+  "@mostra/themes",
+  "@mostra/verify",
+  "@mostra/warm",
+  "@mostra/cli",
 ];
 
 /** The packages whose changes reach the gateway's behavior. */
@@ -311,6 +329,22 @@ export const JOBS: readonly Job[] = [
     },
   },
   {
+    name: "examples",
+    summary:
+      "mostra new --template for every template and every Skill example through mostra verify, against their committed visual and ARIA baselines",
+    applies: (plan) =>
+      affects(plan, RENDERING) ||
+      touches(plan, [/^templates\//, /^skills\/mostra\/assets\/examples\//, /^tests\/baselines\//]),
+    alone: true,
+    steps: () => [
+      {
+        label: "examples",
+        command: "node",
+        args: [TURBO, "run", "test:examples", "--filter=@mostra/cli", "--output-logs=new-only"],
+      },
+    ],
+  },
+  {
     name: "docs",
     summary:
       "Generated references, the harness plugins, the evidence matrix and WP specifications, links",
@@ -325,7 +359,9 @@ export const JOBS: readonly Job[] = [
         /^LICENSE$/,
         /^NOTICE$/,
         /^packages\/protocol\/src\/diagnostics\//,
+        /^packages\/protocol\/src\/methods\/artifact\/create\.ts$/,
         /^packages\/cli\/src\//,
+        /^templates\//,
       ]),
     steps: () => [
       {
@@ -337,6 +373,11 @@ export const JOBS: readonly Job[] = [
         label: "CLI reference",
         command: "node",
         args: ["--conditions=@mostra/source", "tools/docs/cli.ts", "check"],
+      },
+      {
+        label: "templates reference",
+        command: "node",
+        args: ["tools/docs/templates.ts", "check"],
       },
       // The harness plugins built from skills/ and their one definition hold every harness's and
       // directory's rules (AX-10, D147, WP-14).

@@ -245,6 +245,9 @@ export const ARTIFACT_MANIFEST_KEYS: readonly (keyof ArtifactManifest)[];
 export const ARTIFACT_PROGRESS = "artifact/progress";
 
 // @public
+export const ARTIFACT_TEMPLATES: readonly ["date-poll", "panel", "proposal", "questionnaire", "review", "inbox", "dashboard", "tasks", "demo", "custom"];
+
+// @public
 export const artifactCreateMethod: MethodDefinition<ArtifactCreateParams, ArtifactCreateResult>;
 
 // @public
@@ -473,6 +476,9 @@ export interface ArtifactSummary {
 
 // @public
 export const ArtifactSummary: z.ZodType<ArtifactSummary>;
+
+// @public
+export type ArtifactTemplate = (typeof ARTIFACT_TEMPLATES)[number];
 
 // @public
 export const artifactVerifyMethod: MethodDefinition<ArtifactVerifyParams, ArtifactVerifyResult>;

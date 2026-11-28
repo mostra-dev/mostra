@@ -4,11 +4,45 @@ import { ArtifactId } from "../../ids.ts";
 import { defineMethod, type MethodDefinition } from "../../method.ts";
 import { wireRegistry } from "../../wire-registry.ts";
 
+/**
+ * The templates `artifact/create` starts from (AU-06, D186, M110), in the order the CLI, the docs and
+ * the gallery list them: the ones that put the most people on one page first, then the rest.
+ */
+export const ARTIFACT_TEMPLATES: readonly [
+  "date-poll",
+  "panel",
+  "proposal",
+  "questionnaire",
+  "review",
+  "inbox",
+  "dashboard",
+  "tasks",
+  "demo",
+  "custom",
+] = [
+  "date-poll",
+  "panel",
+  "proposal",
+  "questionnaire",
+  "review",
+  "inbox",
+  "dashboard",
+  "tasks",
+  "demo",
+  "custom",
+];
+
+/** One template's name. */
+export type ArtifactTemplate = (typeof ARTIFACT_TEMPLATES)[number];
+
 /** The params of `artifact/create` (INTERFACES §6). */
 export interface ArtifactCreateParams {
   /** The new artifact's directory, absolute. It must not exist yet, or be empty. */
   readonly dir: string;
-  /** A template to start from. Templates arrive with `mostra new` (WP-26); none is the default. */
+  /**
+   * A template to start from, one of {@link ARTIFACT_TEMPLATES}; none writes a minimal entry. Any
+   * other name is `MOSTRA_ARTIFACT_TEMPLATE_UNKNOWN`.
+   */
   readonly template?: string;
   /** The artifact's title. Default: the directory's name. */
   readonly title?: string;

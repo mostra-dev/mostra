@@ -5,7 +5,7 @@ export const artifact = defineArtifact({
   title: "Studio open evening: are you coming?",
   description:
     "Thursday 12 March, from 18:30 at the studio. Tell us if you're coming so we get the food right.",
-  family: "questionnaire",
+  family: "custom",
   submission: { policy: "once", scope: "per-viewer" },
   tally: [{ field: "rsvp.coming", choices: ["yes", "maybe", "no"], minTotal: 5 }],
   kit: { theme: "none" },

@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/server";
 import {
+  ARTIFACT_TEMPLATES,
   type ArtifactRef,
   artifactCreateMethod,
   artifactGetMethod,
@@ -140,7 +141,13 @@ const createInput = input(
         "Where to create it: a directory that doesn't exist yet or is empty. Without it, a new folder in the workspace, named after the title.",
       ),
     title: z.string().min(1).max(200).optional().describe("The artifact's title."),
-    template: z.string().min(1).optional().describe("A template to start from (none by default)."),
+    template: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        `A template to start from, which passes verify as it is: ${ARTIFACT_TEMPLATES.join(", ")}. docs_search "templates" says what each is for. Without one, a minimal page.`,
+      ),
   }),
 );
 

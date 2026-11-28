@@ -126,6 +126,8 @@ export interface CiMatrix extends CiScope {
   readonly e2e: readonly Leg[];
   readonly rust: readonly Leg[];
   readonly conformance: readonly Leg[];
+  /** Linux only, where the baselines were made: two machines, each half of the entries. */
+  readonly examples: readonly Leg[];
   /** Absent when no published package or distribution file changed. */
   readonly release: Rehearsal | null;
   /** Legs this pull request leaves to the merge queue, which runs every leg (the summary's). */
@@ -384,6 +386,10 @@ export function ciMatrix(scope: CiScope, plan: Plan, runners: Runners): CiMatrix
     e2e: cached("e2e", twins(keep(e2e))),
     rust: cached("rust", twins(keep(rust))),
     conformance: cached("conformance", twins(keep(conformance))),
+    examples: cached(
+      "examples",
+      twins(has("examples") ? shards({ os: "linux", runner: runners.linux.large }, 2) : []),
+    ),
     release: scope.run ? rehearsal(plan, all, runners) : null,
     deferred,
   };

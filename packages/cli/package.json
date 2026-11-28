@@ -38,7 +38,8 @@
     "typecheck": "tsc -b",
     "test": "vitest run --project unit",
     "api": "mostra-tools api",
-    "test:integration": "vitest run --project integration"
+    "test:integration": "vitest run --project integration",
+    "test:examples": "vitest run --project examples"
   },
   "dependencies": {
     "@hono/node-server": "catalog:",
@@ -57,6 +58,9 @@
     "@mostra/runtime": "workspace:*",
     "@mostra/tools": "workspace:*",
     "@types/node": "catalog:",
+    "@types/pngjs": "catalog:",
+    "pixelmatch": "catalog:",
+    "pngjs": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",

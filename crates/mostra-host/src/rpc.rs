@@ -53,7 +53,7 @@ pub(crate) fn diagnostic(code: &str, message: &str) -> Value {
         "severity": "error",
         "message": message,
         "phase": "host",
-        "docs": format!("https://mostra-dev.github.io/mostra/errors/{code}"),
+        "docs": format!("https://docs.mostradev.com/errors/{code}"),
     })
 }
 

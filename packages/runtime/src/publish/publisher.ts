@@ -34,6 +34,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createZstdCompress } from "node:zlib";
 import {
+  ARTIFACT_TEMPLATES,
   type ArtifactCreateParams,
   type ArtifactCreateResult,
   type ArtifactDetail,
@@ -114,7 +115,7 @@ import {
   versionIdFor,
 } from "./digest.ts";
 import { extractManifest } from "./manifest.ts";
-import { SCAFFOLD_PATHS, type ScaffoldInput, scaffoldFiles } from "./scaffold.ts";
+import { type ScaffoldInput, scaffoldFiles } from "./scaffold.ts";
 import {
   copySnapshot,
   listSource,
@@ -123,6 +124,7 @@ import {
   resolveSource,
 } from "./source.ts";
 import { TAR_END, tarFile } from "./tar.ts";
+import { isTemplate, readTemplate } from "./templates.ts";
 
 /** Options for {@link createPublisher}. */
 export interface PublisherOptions {
@@ -355,6 +357,7 @@ async function writeScaffold(dir: string, files: Readonly<Record<string, string>
   for (const [path, text] of Object.entries(files)) {
     const expected = Buffer.from(text, "utf8");
     const file = join(dir, path);
+    await mkdir(dirname(file), { recursive: true });
     let current: Buffer | undefined;
     try {
       current = await readFile(file);
@@ -1308,13 +1311,14 @@ export function createPublisher(options: PublisherOptions): Publisher {
         return recorded;
       }
     }
-    if (params.template !== undefined) {
+    if (params.template !== undefined && !isTemplate(params.template)) {
       throw new RpcError(
         createDiagnostic("MOSTRA_ARTIFACT_TEMPLATE_UNKNOWN", {
-          message: `This Mostra release provides no template "${params.template}"; create the artifact without one.`,
+          message: `This Mostra release has no template "${params.template}". Its templates: ${ARTIFACT_TEMPLATES.join(", ")}.`,
         }),
       );
     }
+    const template = params.template === undefined ? undefined : readTemplate(params.template);
     if (existsSync(params.dir)) {
       const info = await stat(params.dir);
       if (!info.isDirectory() || (await readdir(params.dir)).length > 0) {
@@ -1327,16 +1331,17 @@ export function createPublisher(options: PublisherOptions): Publisher {
     }
     await mkdir(params.dir, { recursive: true });
     const dir = await realpath(params.dir);
-    const result: ArtifactCreateResult = {
-      artifactId: ArtifactId.create(),
-      dir,
-      files: [...SCAFFOLD_PATHS],
-    };
-    const files = scaffoldText(result.files, {
-      artifactId: result.artifactId,
-      title: params.title ?? basename(dir),
+    const artifactId = ArtifactId.create();
+    // Without a template the title defaults to the directory's name; a template keeps its own.
+    const title = params.title ?? (template ? undefined : basename(dir));
+    const scaffold = scaffoldFiles({
+      artifactId,
       version: options.runtimeVersion,
+      ...(title !== undefined ? { title } : {}),
+      ...(template ? { template } : {}),
     });
+    const result: ArtifactCreateResult = { artifactId, dir, files: [...scaffold.keys()] };
+    const files = Object.fromEntries(scaffold);
     const recordedCreate: CreateRecord = { result, scaffold: { files } };
     record(key, recordedCreate);
     faults.at("create:after-record");
