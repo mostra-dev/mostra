@@ -83,7 +83,87 @@
     - button "Why two pods?"
   - heading "When do they start?" [level=3]:
     - button "When do they start?"
-  - heading "A questionnaire" [level=1]
+  - heading "Data, diagrams, code and math" [level=2]
+  - figure "Hires by quarter":
+    - text: Hires by quarter
+    - list:
+      - listitem:
+        - img "Design legend icon"
+        - text: Design
+      - listitem:
+        - img "Engineering legend icon"
+        - text: Engineering
+    - application: Q1 Q2 Q3 0 1 2 3 4
+  - figure "Offices":
+    - text: Offices
+    - list:
+      - listitem:
+        - img "Berlin legend icon"
+        - text: Berlin 4
+      - listitem:
+        - img "Lisbon legend icon"
+        - text: Lisbon 7
+    - application
+  - figure "Requests a second":
+    - text: Requests a second
+    - paragraph: "240 points, the newest at 239: Requests 138."
+  - figure "Load by hour":
+    - text: Load by hour
+    - 'img "This is a chart with type Line chart.The data is as follows: the data for 9 is 0, 12, the data for 10 is 1, 18, the data for 11 is 2, 24, the data for 12 is 3, 21, the data for 13 is 4, 15."'
+  - table "Open roles":
+    - caption: Open roles
+    - rowgroup:
+      - row "Role Office Candidates":
+        - columnheader "Role":
+          - button "Role"
+        - columnheader "Office":
+          - button "Office"
+        - columnheader "Candidates":
+          - button "Candidates"
+    - rowgroup:
+      - row "Platform engineer Lisbon 14":
+        - cell "Platform engineer"
+        - cell "Lisbon"
+        - cell "14"
+      - row "Product designer Berlin 9":
+        - cell "Product designer"
+        - cell "Berlin"
+        - cell "9"
+  - figure "Hiring":
+    - text: Hiring
+    - document:
+      - paragraph: Apply
+      - paragraph: Interview
+      - paragraph: Offer
+  - figure "Teams":
+    - text: Teams
+    - application "Teams":
+      - img:
+        - group "Edge from product to platform"
+      - img:
+        - group "Edge from product to growth"
+      - group: Product
+      - group: Platform
+      - group: Growth
+      - img
+      - button "Zoom In":
+        - img
+      - button "Zoom Out":
+        - img
+      - button "Fit View":
+        - img
+      - link "React Flow attribution":
+        - /url: https://reactflow.dev?utm_source=attribution
+        - text: React Flow
+  - figure:
+    - code: export const offices = ['Lisbon', 'Berlin'];
+  - paragraph:
+    - text: A team of
+    - math: "n"
+    - text: people has
+    - math: ( n 2 )
+    - text: pairs.
+  - heading "A questionnaire" [level=2]
   - paragraph: Each answer is a field.
   - text: 0 of 3 answered
   - group "Which layout fits best?":

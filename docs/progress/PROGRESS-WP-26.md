@@ -80,10 +80,12 @@ Checked across the codebase on 2026-11-28 (D19: SPA is permanent and first-class
 
 - **The site's own Markdown links can't be checked as files** (`tools/docs/links.ts` failed on `/remote-servers`): the site's pages are left to the build, which now checks every link of every built page.
 - **Starlight's head named `/quickstart.html.md`** as a page's copy (Astro's address of a page built to its own file ends in `.html`): caught by the site test, fixed in `Head.astro` and the Worker.
+- **WP-19's #242 left a page with no `h1`**: inside the kit's `Page`, a questionnaire titles itself as a section (`h2`), so a page whose `Page` has no title (the questionnaire template, the Skill's decision example) lost its one top-level heading. The examples job caught it after the merge with `main`, through the ARIA baselines; the page context now holds only under the `Page`'s own title (`@mostra/kit`, patch), with an e2e case and a seed (`--name "demotes the questionnaire"`).
 - **The site's Content Security Policy blocked search**: Pagefind compiles WebAssembly, which `script-src` refuses without `'wasm-unsafe-eval'` (found by searching the built site through the real Worker in Chromium; every page then loaded with no console error and the copy button filled the clipboard).
 - **`upload-artifact` skipped `tests/baselines/.actual`** as a hidden folder (`include-hidden-files`).
 - **The demo template's phone frame overflowed a phone's width**: a grid's automatic column grew with the frame it scales; the column is now `minmax(0,1fr)`.
 - **The dashboards show the time of day** their data loaded, which differs every run; the ARIA comparison takes the time out.
+- **The decision's number**: WP-19 merged first with D186 and M110 to M113, so this package's decision is D187 and Mirza's answers M114, every reference renumbered in the merge.
 - **A conformance scenario's group** is letters only (`longlived.`), as the kit's ID test requires.
 - **The AX-06 seed's anchor** (`files: [...SCAFFOLD_PATHS]`) moved with the scaffold; re-anchored where the files are chosen.
 
