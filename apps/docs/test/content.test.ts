@@ -1,7 +1,7 @@
 /**
- * The site's generated parts (AX-07, D186): the Skill's links become the site's addresses, the
+ * The site's generated parts (AX-07, D187): the Skill's links become the site's addresses, the
  * GitHub Pages redirect site covers every address a release links to, and the gallery's data
- * names only templates and examples that exist, in the order M110 set.
+ * names only templates and examples that exist, in the order M114 set.
  */
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -80,7 +80,7 @@ describe("the gallery's data", () => {
     }
   });
 
-  it("leads with the entries that put the most people on one page (M110)", () => {
+  it("leads with the entries that put the most people on one page (M114)", () => {
     expect(GALLERY.slice(0, 4).map((entry) => entry.name)).toEqual([
       "date-poll",
       "panel",

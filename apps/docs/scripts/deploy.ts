@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Deploys the built docs site to its Cloudflare Worker (AX-07, D186): the static build as the
+ * Deploys the built docs site to its Cloudflare Worker (AX-07, D187): the static build as the
  * Worker's assets, through Cloudflare's direct-upload API, and `apps/docs/worker/index.ts`, its
  * types stripped by Node.js, as the script that runs before them. Node.js built-ins only, so the
- * job that holds the deploy token installs and runs nothing else (D186 item 3, as the plugin's
+ * job that holds the deploy token installs and runs nothing else (D187 item 3, as the plugin's
  * publish job, D162 item 6).
  *
  *   node apps/docs/scripts/deploy.ts --dist apps/docs/dist --worker mostra-docs
@@ -198,7 +198,7 @@ export async function deploy(options: DeployOptions, fetchImpl: Fetch = fetch): 
     },
   );
   // The preview is served on its workers.dev address; production gets its custom domain by hand,
-  // once (D186 item 3), and its workers.dev address is left as the account has it.
+  // once (D187 item 3), and its workers.dev address is left as the account has it.
   if (options.noindex) {
     await call(
       fetchImpl,

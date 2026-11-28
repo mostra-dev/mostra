@@ -1,4 +1,4 @@
-// Mostra's documentation site (AX-07, D186): Starlight over the content `scripts/content.ts`
+// Mostra's documentation site (AX-07, D187): Starlight over the content `scripts/content.ts`
 // generates from the repository's own sources, built as one HTML file per page (`/cli` is
 // `cli.html`), with `llms.txt` from starlight-llms-txt and a Markdown copy of every page written
 // by `scripts/finish.ts`. `DOCS_SITE` names the address it is built for: the release's

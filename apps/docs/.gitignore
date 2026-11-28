@@ -1,4 +1,4 @@
-# Written by scripts/content.ts before each build (D186): never edit these.
+# Written by scripts/content.ts before each build (D187): never edit these.
 /.generated/
 /.astro/
 /src/content/docs/cli.md

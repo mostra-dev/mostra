@@ -402,7 +402,7 @@ export const JOBS: readonly Job[] = [
       },
       { label: "links", command: "node", args: ["tools/docs/links.ts"] },
       // The docs site builds from this checkout, every page and Markdown copy there, and every
-      // address a diagnostic or `mostra docs` topic links to resolves (AX-07, D186).
+      // address a diagnostic or `mostra docs` topic links to resolves (AX-07, D187).
       { label: "docs site", command: "pnpm", args: ["--filter", "@mostra/docs", "site"] },
     ],
   },

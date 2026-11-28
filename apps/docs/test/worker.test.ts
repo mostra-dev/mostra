@@ -1,5 +1,5 @@
 /**
- * The docs site's Worker (AX-07, D186): what static hosting can't do, through its real handler
+ * The docs site's Worker (AX-07, D187): what static hosting can't do, through its real handler
  * over a stand-in for the assets binding.
  */
 import { describe, expect, it } from "vitest";

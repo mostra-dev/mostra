@@ -4,7 +4,7 @@
  * passes with no error and no warning, with its `AGENTS.md` carrying the template's notes; each
  * Skill example passes as it is; and what each renders, its two screenshots and its two ARIA
  * snapshots, matches the baselines committed in `tests/baselines/<entry>/`, which the docs site's
- * gallery shows (D186). The `examples` CI job runs it on Linux, where the baselines were made.
+ * gallery shows (D187). The `examples` CI job runs it on Linux, where the baselines were made.
  *
  * `MOSTRA_BASELINES=update` writes what rendered into the baselines instead of comparing (review
  * the images before committing them: docs/agents/update-baselines.md). On a mismatch, the actual

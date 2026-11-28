@@ -85,7 +85,7 @@ bundles, their `SHA256SUMS` and attestations, and (once a crate is publishable) 
    and `gh secret set PLUGIN_DEPLOY_KEY --env release --repo mostra-dev/mostra < <scratch>/key`,
    then remove the old key (`gh repo deploy-key delete <id> --repo mostra-dev/mostra-plugin`) and
    delete the scratch key. Submitting the plugin to a directory is Mirza's (D147).
-   **Then the docs site** (AX-07, D186): the `docs` job starts the `Docs` workflow at the
+   **Then the docs site** (AX-07, D187): the `docs` job starts the `Docs` workflow at the
    release's tag (`gh workflow run docs.yml --ref v<version>`), whose `build` job builds the site
    from the tag with no secret and whose `deploy` job, in the `docs` environment (only `v*` tags
    deploy there), checks the built tree's digest and uploads it to the `mostra-docs` Worker with

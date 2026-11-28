@@ -5,7 +5,7 @@ import { defineMethod, type MethodDefinition } from "../../method.ts";
 import { wireRegistry } from "../../wire-registry.ts";
 
 /**
- * The templates `artifact/create` starts from (AU-06, D186, M110), in the order the CLI, the docs and
+ * The templates `artifact/create` starts from (AU-06, D187, M114), in the order the CLI, the docs and
  * the gallery list them: the ones that put the most people on one page first, then the rest.
  */
 export const ARTIFACT_TEMPLATES: readonly [

@@ -1,6 +1,6 @@
 /**
- * The gallery (KT-09, AX-07, D186): one entry per page Mostra's own sources make, in the order that
- * puts the most people on one page first (M110). Each shows a capture from the committed `verify`
+ * The gallery (KT-09, AX-07, D187): one entry per page Mostra's own sources make, in the order that
+ * puts the most people on one page first (M114). Each shows a capture from the committed `verify`
  * baselines (`tests/baselines/<id>/`, made by the examples job, so it changes with every release),
  * the prompt that asked for it, its source, and "Make one like this", a prompt that has the
  * reader's agent start from it. The build writes this list as `/gallery.json` too, which the

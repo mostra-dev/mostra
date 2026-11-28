@@ -53,7 +53,7 @@ no reference shows, and on a `mostra …` a reference shows that doesn't parse. 
 every template and Skill example is rendered by CI's `examples` job against the baselines in
 `tests/baselines/` ([update-baselines.md](docs/agents/update-baselines.md)). The docs site,
 `apps/docs/`, is built from the references, the Skill, the templates and the gallery; it deploys
-from release tags only (D186).
+from release tags only (D187).
 
 ## Invariants and their owners
 

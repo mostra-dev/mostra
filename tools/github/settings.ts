@@ -50,7 +50,7 @@ interface Environment {
 const RELEASE_ENVIRONMENT = "release";
 
 /**
- * Every environment the workflows deploy from, and who may (D186 item 3): the release from `main`;
+ * Every environment the workflows deploy from, and who may (D187 item 3): the release from `main`;
  * the docs site's Worker only from a release tag, so the docs describe a version people can
  * install; its preview and the GitHub Pages redirect site from `main`. The docs environments hold
  * `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, set by hand (docs/agents/release.md).

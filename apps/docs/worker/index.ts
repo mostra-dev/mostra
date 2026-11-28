@@ -1,9 +1,9 @@
 /**
- * The docs site's Worker (AX-07, D186): it serves the static build (the `ASSETS` binding, run
+ * The docs site's Worker (AX-07, D187): it serves the static build (the `ASSETS` binding, run
  * before the assets for every request) and adds what static hosting can't: a Markdown content type
  * for every page's copy (`/cli.md`) and the copy itself to a client that asks for Markdown first,
  * redirects for moved pages, and the site's security headers. On the preview (`NOINDEX` set) every
- * response says not to index it (D186 item 4).
+ * response says not to index it (D187 item 4).
  *
  * Written in the subset of TypeScript Node.js strips to JavaScript, so the deploy job uploads it
  * with Node.js built-ins alone (`scripts/deploy.ts`).

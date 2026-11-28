@@ -14,6 +14,7 @@
     "test": {
       "inputs": [
         "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/kit/upstream/shadcn/**",
         "$TURBO_ROOT$/templates/**",
         "!$TURBO_ROOT$/templates/**/dist/**",
         "$TURBO_ROOT$/crates/mostra-win/**",
@@ -24,6 +25,7 @@
     "test:integration": {
       "inputs": [
         "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/kit/upstream/shadcn/**",
         "$TURBO_ROOT$/skills/mostra/assets/examples/**",
         "$TURBO_ROOT$/skills/mostra/references/**",
         "$TURBO_ROOT$/templates/**",

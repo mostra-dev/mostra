@@ -13,7 +13,7 @@
 #               build); packages/bundle/scripts/github-release.ts
 #   plugin      the harness plugin built from the release's tag and published to its own
 #               repository, tagged v<version> (D147, tools/plugins/)
-#   docs        the docs site deployed from the release's tag (D186): this run starts docs.yml
+#   docs        the docs site deployed from the release's tag (D187): this run starts docs.yml
 #               at refs/tags/v<version>, the only ref the `docs` environment deploys from
 #
 # A push to main that publishes nothing runs only the plan: CI's merge-queue run rehearsed the
@@ -371,7 +371,7 @@ jobs:
           node tools/plugins/publish.ts --tree "$RUNNER_TEMP/plugin" --version "$VERSION" \
             --remote git@github.com:mostra-dev/mostra-plugin.git
 
-  # The docs site describes the release people can install (AX-07, D186 item 3): once npm holds
+  # The docs site describes the release people can install (AX-07, D187 item 3): once npm holds
   # it, docs.yml runs at the release's own tag, whose `docs` environment admits nothing else. A
   # run started with this run's token is allowed (workflow_dispatch is the exception to GitHub's
   # rule that a workflow's token starts no other workflow). A version already published by an

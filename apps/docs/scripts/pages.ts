@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The GitHub Pages redirect site (AX-07, D186 item 5): every link a released version made to the
+ * The GitHub Pages redirect site (AX-07, D187 item 5): every link a released version made to the
  * earlier docs address (`https://mostra-dev.github.io/mostra/<path>`, the `docs` of every
  * diagnostic and `mostra docs` topic) keeps resolving, to the same path on `docs.mostradev.com`.
  * GitHub Pages sends no redirects, so each known path gets a page with a meta refresh, a canonical

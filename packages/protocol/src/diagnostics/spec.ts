@@ -42,7 +42,7 @@ export type AreaCatalog<C extends `MOSTRA_${DiagnosticArea}_${string}`> = {
 };
 
 /**
- * Where diagnostics link by default: the docs site (D186). The base stays configurable (D37): hosts
+ * Where diagnostics link by default: the docs site (D187). The base stays configurable (D37): hosts
  * and the runtime pass their own. Links that earlier releases made to the GitHub Pages address
  * (`https://mostra-dev.github.io/mostra`) are redirected there, path for path.
  */

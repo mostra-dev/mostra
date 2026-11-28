@@ -1,5 +1,5 @@
 /**
- * After Astro's build (AX-07, D186): every page gets its Markdown copy beside it (`/cli` and
+ * After Astro's build (AX-07, D187): every page gets its Markdown copy beside it (`/cli` and
  * `/cli.md`), the generated pages' from `scripts/content.ts`, the hand-written ones from their own
  * source; and the build fails if any address the bundled reference links to (every diagnostic's
  * `docs`, every `mostra docs` topic) has no page, so a link a release makes always resolves.

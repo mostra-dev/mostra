@@ -1,5 +1,5 @@
 /**
- * The templates `artifact/create` (`mostra new --template <name>`) starts from (AU-06, D186): each is
+ * The templates `artifact/create` (`mostra new --template <name>`) starts from (AU-06, D187): each is
  * an ordinary artifact in the repository's `templates/<name>/`, verified in CI as it stands, and
  * carried by this package's build as `dist/templates/`. A template's own `template.json` (its
  * summary, family and lifetime) and `AGENTS.md` (its notes for the agent) are read here and never

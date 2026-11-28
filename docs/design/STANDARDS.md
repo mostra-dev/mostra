@@ -230,7 +230,7 @@ A requirement with plausible or unverified evidence is incomplete unless Mirza a
 - **The dossier** keeps decisions and rationale.
 - **Progress reports** keep evidence.
 - **No copies of what the environment already shows,** such as `--help` output or file lists, unless the copy serves navigation or acceptance.
-- **The docs site** is built with a standard static docs generator, describes the released version and carries a Markdown copy of every page and `llms.txt` (D186).
+- **The docs site** is built with a standard static docs generator, describes the released version and carries a Markdown copy of every page and `llms.txt` (D187).
 
 ## Working with Mirza
 

@@ -1,6 +1,6 @@
 # @mostra/docs
 
-Mostra's documentation site, `docs.mostradev.com` (AX-07, D186). Astro Starlight over content this repository already holds, so nothing is written twice: the generated references (`docs/reference/`: the CLI, the templates, telemetry, self-hosting and every diagnostic code), the Agent Skill as the guide, the templates and the gallery, plus the hand-written pages in `src/content/docs/` (the home page, the quickstart, the how-tos, remote servers, teams, the hosted service, the security model).
+Mostra's documentation site, `docs.mostradev.com` (AX-07, D187). Astro Starlight over content this repository already holds, so nothing is written twice: the generated references (`docs/reference/`: the CLI, the templates, telemetry, self-hosting and every diagnostic code), the Agent Skill as the guide, the templates and the gallery, plus the hand-written pages in `src/content/docs/` (the home page, the quickstart, the how-tos, remote servers, teams, the hosted service, the security model).
 
 ## What it owns
 

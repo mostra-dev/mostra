@@ -2,7 +2,7 @@
   "name": "@mostra/docs",
   "version": "0.0.0",
   "private": true,
-  "description": "Mostra's documentation site at docs.mostradev.com (AX-07, D186): Astro Starlight over the generated references, the Agent Skill's guide, the templates and the gallery, with a Markdown copy of every page and llms.txt, served by its own Cloudflare Worker.",
+  "description": "Mostra's documentation site at docs.mostradev.com (AX-07, D187): Astro Starlight over the generated references, the Agent Skill's guide, the templates and the gallery, with a Markdown copy of every page and llms.txt, served by its own Cloudflare Worker.",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {

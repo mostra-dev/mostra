@@ -1,5 +1,5 @@
 /**
- * The deploy (D186 item 3) against a stand-in for Cloudflare's API: the requests it makes, in
+ * The deploy (D187 item 3) against a stand-in for Cloudflare's API: the requests it makes, in
  * order, what it uploads, and that it stops at the first failure without printing the token.
  */
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";

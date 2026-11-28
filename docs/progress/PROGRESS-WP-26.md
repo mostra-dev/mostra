@@ -16,9 +16,9 @@
 
 ## Decisions
 
-Mirza's answers to the session's questions (**M110**, recorded with **D186**) settled the docs site and the package's open shapes before the build:
+Mirza's answers to the session's questions (**M114**, recorded with **D187**) settled the docs site and the package's open shapes before the build:
 
-1. **D186: the docs site on a standard generator.** Astro Starlight at `docs.mostradev.com`, served by its own Cloudflare Worker (static assets), recording Mirza's change to AX-07 of 2026-11-22 (`206525bd`) with its product reasons, and correcting the lines of PRODUCT, STANDARDS, REPO_STANDARDS and D37 that still said "built with Mostra" or GitHub Pages.
+1. **D187: the docs site on a standard generator.** Astro Starlight at `docs.mostradev.com`, served by its own Cloudflare Worker (static assets), recording Mirza's change to AX-07 of 2026-11-22 (`206525bd`) with its product reasons, and correcting the lines of PRODUCT, STANDARDS, REPO_STANDARDS and D37 that still said "built with Mostra" or GitHub Pages.
 2. **Deploys.** The `docs` environment admits only `v*` tags (as code in `tools/github/settings.ts`); `release.yml` starts `docs.yml` at the release's tag; a build job with no secret, then a deploy job that holds the token and calls Cloudflare's API with Node.js built-ins only. A preview Worker, `mostra-docs-preview`, on workers.dev with `noindex`, from a `docs-preview` environment only `main` deploys to. The GitHub Pages address becomes a redirect site: a page per known path (every diagnostic code among them) with a meta refresh, a canonical link and a visible link, and a `404.html` forwarding the rest. Mirza attaches `docs.mostradev.com` to the Worker by hand after the first deploy.
 3. **Ten templates**, ordered so the ones that put the most people on one page come first: `date-poll`, `panel` (Mirza's addition), `proposal` (the hosted-sharing example), `questionnaire`, `review`, `inbox`, `dashboard`, `tasks`, `demo`, `custom`. `mostra new` without `--template` is unchanged.
 4. **The gallery** is the ten templates and the Skill's `decision` and `specimen`, from one data file (`apps/docs/src/gallery.ts`), also written as `/gallery.json` for the project site; its live-link field stays empty until hosted pages are published from the project's own account after the release.
@@ -88,10 +88,10 @@ Checked across the codebase on 2026-11-28 (D19: SPA is permanent and first-class
 
 ## Review
 
-To come: the Claude Opus review of the final diff (D172 item 0, approved by Mirza in M110) and Copilot's.
+To come: the Claude Opus review of the final diff (D172 item 0, approved by Mirza in M114) and Copilot's.
 
 ## Deviations
 
-- **Ten templates, not nine families**: `panel` added (M110); `prototype or review` is `review`, `inbox or actions` is `inbox`, the team (roster) form is `date-poll` (and `panel`), the hosted-sharing example is `proposal`.
-- **The docs site is not built with Mostra** (D186, recorded; PRODUCT, STANDARDS and REPO_STANDARDS corrected).
+- **Ten templates, not nine families**: `panel` added (M114); `prototype or review` is `review`, `inbox or actions` is `inbox`, the team (roster) form is `date-poll` (and `panel`), the hosted-sharing example is `proposal`.
+- **The docs site is not built with Mostra** (D187, recorded; PRODUCT, STANDARDS and REPO_STANDARDS corrected).
 - **The examples' baselines compare on Linux only**, and the ARIA comparison ignores the time of day (above).

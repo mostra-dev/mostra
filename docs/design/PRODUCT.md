@@ -186,4 +186,4 @@ Labels follow [STANDARDS.md](STANDARDS.md#rule-strengths).
 - the same artifact open locally and inline in Claude or ChatGPT;
 - after the first release, a pixel-exact TUI demo next to explanatory UI (`v1.1`, D122).
 
-The documentation site is built with a standard static docs generator and served at `docs.mostradev.com` (D186); its gallery shows Mostra's own pages, each with its prompt and source.
+The documentation site is built with a standard static docs generator and served at `docs.mostradev.com` (D187); its gallery shows Mostra's own pages, each with its prompt and source.

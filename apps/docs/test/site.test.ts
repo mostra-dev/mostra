@@ -1,5 +1,5 @@
 /**
- * The site as it builds (AX-07, D186): every address a release links to has its page and its
+ * The site as it builds (AX-07, D187): every address a release links to has its page and its
  * Markdown copy, the agents' files are there, the gallery's data names this release, and a
  * diagnostic's link from an earlier release resolves at the same path. Built once, by the real
  * build (`pnpm --filter @mostra/docs site`'s three steps).

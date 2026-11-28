@@ -1,5 +1,5 @@
 /**
- * The site's generated content (AX-07, D186), written into `src/content/docs/` before Astro builds:
+ * The site's generated content (AX-07, D187), written into `src/content/docs/` before Astro builds:
  * every topic of the bundled reference (`mostra docs`'s index, the one source WP-15's `docs_search`
  * and this site read, D140 item 17) at the path `docsUrl` links to, the gallery's pages, and the
  * Markdown copy of each generated page for `scripts/finish.ts`. Nothing here is hand-edited:
