@@ -1,7 +1,7 @@
 /**
  * The examples job's comparison (EN-03), on any system: a committed baseline matches itself, a
- * changed page doesn't, a different size doesn't, and an ARIA snapshot differs only by its time of
- * day or not at all.
+ * changed page doesn't, a different size doesn't, and an ARIA snapshot matches only exactly, a
+ * changed time on a page included (the Opus review of WP-26, finding 2).
  */
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,11 +9,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
-import { comparePng, steadyAria } from "../examples/compare.ts";
+import { compareAria, comparePng } from "../examples/compare.ts";
 
 const BASELINE = fileURLToPath(
   new URL("../../../../tests/baselines/template-review/desktop.png", import.meta.url),
 );
+
+const scratch = (name: string): string => join(mkdtempSync(join(tmpdir(), "compare-")), name);
 
 /** A copy of the baseline with a block of `size` pixels painted, as a changed page would be. */
 function painted(size: number): string {
@@ -27,38 +29,46 @@ function painted(size: number): string {
       image.data[at + 3] = 255;
     }
   }
-  const file = join(mkdtempSync(join(tmpdir(), "compare-")), "actual.png");
+  const file = scratch("actual.png");
   writeFileSync(file, PNG.sync.write(image));
   return file;
 }
 
-describe("the examples' comparison with their baselines (EN-03)", () => {
-  const diff = () => join(mkdtempSync(join(tmpdir(), "diff-")), "diff.png");
+/** An ARIA snapshot file with this text. */
+function aria(text: string): string {
+  const file = scratch("render.aria.yml");
+  writeFileSync(file, text);
+  return file;
+}
 
-  it("passes a render identical to its baseline", () => {
-    expect(comparePng(BASELINE, BASELINE, diff())).toBeUndefined();
+describe("the examples' comparison with their baselines (EN-03)", () => {
+  it("passes a render identical to its baseline, measuring no difference", () => {
+    expect(comparePng(BASELINE, BASELINE, scratch("diff.png"))).toEqual({ ratio: 0 });
   });
 
   it("passes a handful of changed pixels (anti-aliasing), and refuses a changed block", () => {
-    expect(comparePng(painted(10), BASELINE, diff())).toBeUndefined();
-    expect(comparePng(painted(80), BASELINE, diff())).toMatch(/% of pixels differ/);
+    expect(comparePng(painted(10), BASELINE, scratch("diff.png")).problem).toBeUndefined();
+    const changed = comparePng(painted(80), BASELINE, scratch("diff.png"));
+    expect(changed.problem).toMatch(/% of pixels differ/);
+    expect(changed.ratio).toBeGreaterThan(0.002);
   });
 
   it("refuses a render of another size", () => {
     const small = new PNG({ width: 10, height: 10 });
-    const file = join(mkdtempSync(join(tmpdir(), "compare-")), "small.png");
+    const file = scratch("small.png");
     writeFileSync(file, PNG.sync.write(small));
-    expect(comparePng(file, BASELINE, diff())).toMatch(/^size 10×10/);
+    expect(comparePng(file, BASELINE, scratch("diff.png")).problem).toMatch(/^size 10×10/);
   });
 
-  it("compares ARIA snapshots exactly, but for the time of day", () => {
-    expect(steadyAria("- text: Updated 5:13:59 PM")).toBe(
-      steadyAria("- text: Updated 11:02:07 AM"),
+  it("matches ARIA snapshots exactly: a changed time or heading is a change", () => {
+    const slots = "- radio: Mon 10 March, 10:00\n";
+    expect(compareAria(aria(slots), aria(slots))).toBeUndefined();
+    expect(compareAria(aria(slots.replace("\n", "\r\n")), aria(slots))).toBeUndefined();
+    expect(compareAria(aria("- radio: Mon 10 March, 11:00\n"), aria(slots))).toBe(
+      "the ARIA snapshot changed",
     );
-    expect(steadyAria("- text: Updated 05:13")).toBe(steadyAria("- text: Updated 17:40"));
-    expect(steadyAria('- heading "Sidebar redesign: which one ships?"')).not.toBe(
-      steadyAria('- heading "Sidebar redesign: which one wins?"'),
-    );
-    expect(steadyAria("- text: Thu 12 March, 18:30")).toBe("- text: Thu 12 March, <time>");
+    expect(
+      compareAria(aria('- heading "Which one ships?"\n'), aria('- heading "Which one wins?"\n')),
+    ).toBe("the ARIA snapshot changed");
   });
 });

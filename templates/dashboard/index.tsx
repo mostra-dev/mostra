@@ -1,5 +1,6 @@
 import { Figure, Figures, Page } from "@mostra/kit/layout";
 import { defineArtifact, useField, useLive } from "@mostra/react";
+import { useEffect, useState } from "react";
 import {
   CartesianGrid,
   Legend,
@@ -110,6 +111,26 @@ function Priorities() {
   );
 }
 
+/**
+ * When the numbers last loaded, as people read it: "just now", "3 min ago". The time itself is in
+ * `dateTime`; the words move on by themselves every minute, so a page left open stays true.
+ */
+function Freshness({ at }: { at: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const minutes = Math.max(0, Math.round((now - Date.parse(at)) / 60_000));
+  const words =
+    minutes < 1
+      ? "just now"
+      : minutes < 60
+        ? `${minutes} min ago`
+        : `${Math.round(minutes / 60)} h ago`;
+  return <time dateTime={at}>Updated {words}</time>;
+}
+
 export default function SupportDashboard() {
   const live = useLive("support");
   const data = live.data;
@@ -120,11 +141,13 @@ export default function SupportDashboard() {
       description={artifact.description}
       meta={
         <span aria-live="polite">
-          {live.error
-            ? "Couldn't refresh; showing the last good numbers."
-            : live.at
-              ? `Updated ${new Date(live.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-              : "Loading…"}
+          {live.error ? (
+            "Couldn't refresh; showing the last good numbers."
+          ) : live.at ? (
+            <Freshness at={live.at} />
+          ) : (
+            "Loading…"
+          )}
         </span>
       }
     >

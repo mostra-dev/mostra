@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { ARTIFACT_TEMPLATES } from "@mostra/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cli, envelope, type TestHome, testHome } from "../support.ts";
-import { comparePng, steadyAria } from "./compare.ts";
+import { compareAria, comparePng } from "./compare.ts";
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const BASELINES = join(ROOT, "tests", "baselines");
@@ -122,20 +122,23 @@ function checkBaselines(entry: Entry, verdict: Verdict): void {
     }
     if (render.file.endsWith(".png")) {
       mkdirSync(actualDir, { recursive: true });
-      const problem = comparePng(
+      const { ratio, problem } = comparePng(
         render.path,
         baseline,
         join(actualDir, render.file.replace(".png", ".diff.png")),
       );
+      // Every comparison's measured share, printed, so the bound is set from what runs measure.
+      console.log(`${entry.id}/${render.file}: ${(ratio * 100).toFixed(4)}% of pixels differ`);
       if (problem) {
         keep();
         problems.push(`${render.file}: ${problem}`);
       }
-    } else if (
-      steadyAria(readFileSync(render.path, "utf8")) !== steadyAria(readFileSync(baseline, "utf8"))
-    ) {
-      keep();
-      problems.push(`${render.file}: the ARIA snapshot changed`);
+    } else {
+      const problem = compareAria(render.path, baseline);
+      if (problem) {
+        keep();
+        problems.push(`${render.file}: ${problem}`);
+      }
     }
   }
   expect(problems, `renders differ from tests/baselines/${entry.id}`).toEqual([]);
