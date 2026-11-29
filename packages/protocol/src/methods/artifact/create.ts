@@ -44,7 +44,7 @@ export interface ArtifactCreateParams {
    * other name is `MOSTRA_ARTIFACT_TEMPLATE_UNKNOWN`.
    */
   readonly template?: string;
-  /** The artifact's title. Default: the directory's name. */
+  /** The artifact's title. Default: the template's own, or without a template the directory's name. */
   readonly title?: string;
   /** Makes retries idempotent: a repeated `requestId` returns the recorded result (H-03). */
   readonly requestId?: string;

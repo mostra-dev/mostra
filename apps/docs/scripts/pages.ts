@@ -73,10 +73,17 @@ export function writeRedirectSite(out: string, paths: readonly string[]): number
   writeFileSync(join(out, "404.html"), notFoundPage());
   // No Jekyll: GitHub Pages serves the files as they are.
   writeFileSync(join(out, ".nojekyll"), "");
+  // Each path as a file and as a folder's index: GitHub Pages answers `/mostra/guide` from
+  // `guide.html`, or, where `guide/` is a folder too (`/guide/<topic>`), may send the client to
+  // `/mostra/guide/` first, which only `guide/index.html` answers without the script-only 404
+  // (the Opus review of WP-26, finding 8).
   for (const path of paths) {
-    const file = join(out, `${path.replace(/^\/+/, "")}.html`);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, redirectPage(`${NEW_BASE}${path}`));
+    const relative = path.replace(/^\/+/, "");
+    const page = redirectPage(`${NEW_BASE}${path}`);
+    for (const file of [join(out, `${relative}.html`), join(out, relative, "index.html")]) {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, page);
+    }
   }
   return paths.length;
 }

@@ -12,14 +12,22 @@ import { fromRoot } from "../lib/repo.ts";
 import { PLUGIN } from "../plugins/definition.ts";
 import { REGISTRY_NAME, registryProblems } from "../registry/check.ts";
 
-/** The pages about the hosted service: itself, sharing to it, remote servers, the quickstart. */
-const PAGES = ["hosted.md", "how-to/share-outside.md", "remote-servers.md", "quickstart.md"];
+/**
+ * Every place the docs site names the hosted service: its page, sharing to it, remote servers,
+ * the quickstart, and the sidebar's entry for it (the Opus review of WP-26, finding 7).
+ */
+const PLACES = [
+  ...["hosted.md", "how-to/share-outside.md", "remote-servers.md", "quickstart.md"].map((page) =>
+    join("apps", "docs", "src", "content", "docs", page),
+  ),
+  join("apps", "docs", "astro.config.mjs"),
+];
 
 describe("the hosted service's beta label", () => {
   const beta = PLUGIN.features.remoteMcp.enabled && PLUGIN.features.remoteMcp.beta;
-  for (const page of PAGES) {
-    it(`${page} says "beta" exactly while remoteMcp.beta is on`, () => {
-      const text = readFileSync(fromRoot("apps", "docs", "src", "content", "docs", page), "utf8");
+  for (const place of PLACES) {
+    it(`${place} says "beta" exactly while remoteMcp.beta is on`, () => {
+      const text = readFileSync(fromRoot(...place.split(/[\\/]/)), "utf8");
       expect(/\bbeta\b/i.test(text)).toBe(beta);
     });
   }

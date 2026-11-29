@@ -35,7 +35,7 @@ describe("the generated pages' comments", () => {
 describe("the GitHub Pages redirect site", () => {
   it("sends every known path to the same path on docs.mostradev.com, and forwards the rest", () => {
     const out = mkdtempSync(join(tmpdir(), "pages-"));
-    writeRedirectSite(out, ["/cli", "/errors/MOSTRA_CLI_USAGE", "/guide/examples/inbox"]);
+    writeRedirectSite(out, ["/cli", "/errors/MOSTRA_CLI_USAGE", "/guide", "/guide/examples/inbox"]);
     const page = readFileSync(join(out, "errors", "MOSTRA_CLI_USAGE.html"), "utf8");
     expect(page).toContain(
       '<meta http-equiv="refresh" content="0; url=https://docs.mostradev.com/errors/MOSTRA_CLI_USAGE">',
@@ -45,6 +45,11 @@ describe("the GitHub Pages redirect site", () => {
     );
     expect(page).toContain('<a href="https://docs.mostradev.com/errors/MOSTRA_CLI_USAGE">');
     expect(existsSync(join(out, "guide", "examples", "inbox.html"))).toBe(true);
+    // A path that is also a folder answers as a folder too (the Opus review of WP-26, finding 8).
+    for (const folder of ["guide", "errors/MOSTRA_CLI_USAGE", "cli"]) {
+      const index = readFileSync(join(out, folder, "index.html"), "utf8");
+      expect(index).toContain(`url=https://docs.mostradev.com/${folder}"`);
+    }
     expect(existsSync(join(out, ".nojekyll"))).toBe(true);
     expect(readFileSync(join(out, "index.html"), "utf8")).toContain(
       'url=https://docs.mostradev.com/"',

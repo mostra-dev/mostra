@@ -47,8 +47,9 @@ export interface RemoteMcpFeature {
   /**
    * Whether the hosted service at `url` is in beta: until its paid plans are generally available
    * (WP-26). The one switch for the label: the registry's listing (`tools/registry/check.ts`) and
-   * the docs pages about the hosted service (`apps/docs/test/beta.test.ts`) say "beta" exactly
-   * while it is on, so taking it off lists every place the label comes off.
+   * every place the docs site names the hosted service, its sidebar among them (the list in
+   * `tools/test/registry.test.ts`), say "beta" exactly while it is on, so taking it off lists
+   * every place the label comes off.
    */
   readonly beta: boolean;
 }

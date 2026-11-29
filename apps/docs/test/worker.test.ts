@@ -98,4 +98,23 @@ describe("the docs Worker", () => {
     expect(markdownOf("/how-to/approval/")).toBe("/how-to/approval.md");
     expect(markdownOf("/cli.html")).toBe("/cli.md");
   });
+
+  it("weighs Accept's q-values, which outrank the order (the Opus review of WP-26, 9)", () => {
+    expect(prefersMarkdown("text/markdown;q=0.1, text/html")).toBe(false);
+    expect(prefersMarkdown("text/html;q=0.5, text/markdown")).toBe(true);
+    expect(prefersMarkdown("text/markdown, text/html;q=0.9")).toBe(true);
+    expect(prefersMarkdown("text/markdown;q=0, text/html")).toBe(false);
+    // A named type before a wildcard at equal weight, and a wildcard alone never asks for Markdown.
+    expect(prefersMarkdown("*/*, text/markdown")).toBe(true);
+    expect(prefersMarkdown("text/markdown;q=0.5, */*;q=0.8")).toBe(false);
+    expect(prefersMarkdown("text/*")).toBe(false);
+  });
+
+  it("labels a missing copy as the 404 page it is, never Markdown (the Opus review of WP-26, 9)", async () => {
+    const missing = await get("/nope.md");
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("Content-Type")).toBe("text/html");
+    expect(missing.headers.get("Link")).toBeNull();
+    expect((await get("/nowhere")).headers.get("Link")).toBeNull();
+  });
 });

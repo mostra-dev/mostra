@@ -48,10 +48,26 @@ export function movedTo(pathname: string): string | undefined {
 /** Whether a request asks for Markdown before HTML (an agent's `Accept: text/markdown`). */
 export function prefersMarkdown(accept: string | null): boolean {
   if (!accept) return false;
-  const kinds = accept.split(",").map((part) => part.split(";")[0]?.trim().toLowerCase() ?? "");
-  const markdown = kinds.indexOf("text/markdown");
-  const html = kinds.indexOf("text/html");
-  return markdown >= 0 && (html < 0 || markdown < html);
+  // Each media range with its weight (RFC 9110 §12.5.1: `q` from 0 to 1, 1 when absent).
+  const ranges = accept.split(",").map((part, index) => {
+    const [type = "", ...parameters] = part.split(";").map((piece) => piece.trim().toLowerCase());
+    const q = parameters.find((parameter) => parameter.startsWith("q="));
+    const weight = q === undefined ? 1 : Number.parseFloat(q.slice(2));
+    return { type, q: Number.isNaN(weight) ? 0 : weight, index };
+  });
+  // The most specific range that matches a type: the type itself, its `major/*`, then `*/*`.
+  const match = (type: string) =>
+    ranges.find((range) => range.type === type) ??
+    ranges.find((range) => range.type === `${type.split("/")[0]}/*`) ??
+    ranges.find((range) => range.type === "*/*");
+  // Markdown only when the client names it: a wildcard alone asks for the page.
+  const markdown = ranges.find((range) => range.type === "text/markdown");
+  if (markdown === undefined || markdown.q <= 0) return false;
+  const html = match("text/html");
+  if (html === undefined || html.q < markdown.q) return true;
+  if (html.q > markdown.q) return false;
+  // Equal weights: the one the client names first, a named type before a wildcard.
+  return html.type !== "text/html" || markdown.index < html.index;
 }
 
 /** The address of a page's Markdown copy. */
@@ -89,12 +105,13 @@ export async function handle(request: Request, env: Env): Promise<Response> {
 function finish(response: Response, pathname: string, env: Env, page?: string): Response {
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
-  if (pathname.endsWith(".md")) {
+  // A copy or a page that exists: a missing one is the 404 page's HTML, labelled as it is.
+  if (response.ok && pathname.endsWith(".md")) {
     headers.set("Content-Type", "text/markdown; charset=utf-8");
     if (page !== undefined) headers.set("Vary", "Accept");
-  } else if (/\/llms(-full|-small)?\.txt$/.test(pathname)) {
+  } else if (response.ok && /\/llms(-full|-small)?\.txt$/.test(pathname)) {
     headers.set("Content-Type", "text/plain; charset=utf-8");
-  } else if ((headers.get("Content-Type") ?? "").startsWith("text/html")) {
+  } else if (response.ok && (headers.get("Content-Type") ?? "").startsWith("text/html")) {
     headers.set("Link", `<${markdownOf(pathname)}>; rel="alternate"; type="text/markdown"`);
     headers.set("Vary", "Accept");
   }
