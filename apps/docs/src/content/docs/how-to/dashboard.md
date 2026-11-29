@@ -50,6 +50,6 @@ Two writers changing one field at once get a conflict to settle, never a silent 
 
 - **Always on.** `mostra daemon install` runs Mostra as a login service, so the page stays reachable after a restart. `mostra doctor` warns when a page like this has none.
 - **New versions.** Publish again whenever the dashboard grows a panel. Open pages offer the new version, and people who choose "Always follow this artifact" get each one as soon as nothing they typed is unsaved. Shared state carries over.
-- **Growth.** Mostra keeps every version and event until `mostra gc` collects what nothing refers to; `mostra gc --compact-events` compacts old events of long-lived pages.
+- **Growth.** Mostra keeps every version and event until `mostra gc` collects what nothing refers to; `mostra gc --compact-events --before <cursor>` replaces a long-lived page's events before a cursor (the `cursor` of any `mostra wait <dir> --until event:state.changed --json` answer) with one summary.
 
 The guide's [long-lived reference](/guide/long-lived) has every detail.
