@@ -606,7 +606,9 @@ describe("live sources (D56)", () => {
     await expect.poll(() => page.liveView("cpu")?.loading).toBe(false);
     // Bursts large enough that applying one takes far longer than a turn's 8 ms on any machine,
     // each received in one task (one chunk of the stream), while a timer ticks beside them: the
-    // longest the timer waited is how long applying held the loop.
+    // timer runs while the burst applies only if applying gives the loop turns. (How long it
+    // waited at most isn't the measure: one garbage collection held a Windows runner 213 ms of a
+    // 251 ms burst, PR #268's queue run 46215608914.)
     let revision = 0;
     for (let round = 0; round < 6; round++) {
       const values = await Promise.all(
@@ -617,13 +619,12 @@ describe("live sources (D56)", () => {
           ),
         ),
       );
-      let longest = 0;
-      let last = performance.now();
+      // Ticks that came while the burst was still applying.
+      let ticks = 0;
       let ticking = true;
+      let target = Number.POSITIVE_INFINITY;
       const tick = (): void => {
-        const now = performance.now();
-        longest = Math.max(longest, now - last);
-        last = now;
+        if (Number(page.liveView("cpu")?.revision ?? 0) < target) ticks += 1;
         if (ticking) setTimeout(tick, 0);
       };
       setTimeout(tick, 0);
@@ -633,9 +634,8 @@ describe("live sources (D56)", () => {
       }
       // Receiving is the stream's task; applying starts now.
       const applying = performance.now();
-      last = applying;
-      longest = 0;
-      const target = revision;
+      ticks = 0;
+      target = revision;
       await expect
         .poll(() => page.liveView("cpu")?.revision, { timeout: 120_000, interval: 5 })
         .toBe(String(target));
@@ -644,10 +644,9 @@ describe("live sources (D56)", () => {
       // Too quick to tell on this machine: a larger burst.
       if (took < 200) continue;
       expect(
-        longest,
-        `the loop waited ${Math.round(longest)} ms of a ${Math.round(took)} ms burst`,
-      ).toBeLessThan(took / 2);
-      expect(longest).toBeLessThan(100);
+        ticks,
+        `the loop had ${ticks} turns in a ${Math.round(took)} ms burst`,
+      ).toBeGreaterThanOrEqual(3);
       return;
     }
     throw new Error("No burst took long enough to measure.");
