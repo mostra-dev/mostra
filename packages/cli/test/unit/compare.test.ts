@@ -34,6 +34,20 @@ function painted(size: number): string {
   return file;
 }
 
+/** A copy of the baseline with every pixel's colour moved by `by`, under any eye's notice. */
+function shifted(by: number): string {
+  const image = PNG.sync.read(readFileSync(BASELINE));
+  for (let at = 0; at < image.data.length; at += 4) {
+    for (let channel = 0; channel < 3; channel++) {
+      const value = image.data[at + channel] ?? 0;
+      image.data[at + channel] = value > 127 ? value - by : value + by;
+    }
+  }
+  const file = scratch("shifted.png");
+  writeFileSync(file, PNG.sync.write(image));
+  return file;
+}
+
 /** An ARIA snapshot file with this text. */
 function aria(text: string): string {
   const file = scratch("render.aria.yml");
@@ -46,11 +60,11 @@ describe("the examples' comparison with their baselines (EN-03)", () => {
     expect(comparePng(BASELINE, BASELINE, scratch("diff.png"))).toEqual({ ratio: 0 });
   });
 
-  it("passes a handful of changed pixels (anti-aliasing), and refuses a changed block", () => {
-    expect(comparePng(painted(10), BASELINE, scratch("diff.png")).problem).toBeUndefined();
-    const changed = comparePng(painted(80), BASELINE, scratch("diff.png"));
+  it("passes colour noise no one could see, and refuses one changed pixel", () => {
+    expect(comparePng(shifted(2), BASELINE, scratch("diff.png"))).toEqual({ ratio: 0 });
+    const changed = comparePng(painted(1), BASELINE, scratch("diff.png"));
     expect(changed.problem).toMatch(/% of pixels differ/);
-    expect(changed.ratio).toBeGreaterThan(0.002);
+    expect(changed.ratio).toBeGreaterThan(0);
   });
 
   it("refuses a render of another size", () => {

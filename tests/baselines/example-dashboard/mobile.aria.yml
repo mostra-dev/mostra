@@ -1,5 +1,5 @@
 - main:
-  - text: Updated 5:13:59 PM
+  - time: Updated just now
   - heading "Deploys this week" [level=1]
   - paragraph: Updated every minute. Tick off priorities as they land; I read the list too.
   - text: Deploys today 14 since midnight Failed today 1 rolled back automatically Median deploy time 6.4 min last 50 deploys Deploys per day

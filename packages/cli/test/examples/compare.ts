@@ -9,11 +9,12 @@ import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
 
 /**
- * The share of a screenshot's pixels that may differ from its baseline: anti-aliasing between
- * runners, never a change a person would see. The suite prints every comparison's measured share,
- * which is what the bound is set from.
+ * The share of a screenshot's pixels that may differ from its baseline: none. Renders on CI's
+ * Linux are identical from run to run (every template and example measured 0.0000% across three
+ * runs, WP-26), and pixelmatch's per-pixel threshold already absorbs colour noise no one could
+ * see, so any pixel beyond it is a change. The suite prints every comparison's measured share.
  */
-export const MAX_DIFF_RATIO = 0.002;
+export const MAX_DIFF_RATIO = 0;
 
 /** One screenshot's comparison: the share of pixels that differ, and a problem when too many do. */
 export interface PngComparison {

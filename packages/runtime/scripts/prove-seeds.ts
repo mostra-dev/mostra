@@ -5480,7 +5480,7 @@ const SEEDS: readonly Seed[] = [
     requirement: "EN-03",
     name: "the comparison tolerates any change of a screenshot",
     file: "../cli/test/examples/compare.ts",
-    from: "export const MAX_DIFF_RATIO = 0.002;",
+    from: "export const MAX_DIFF_RATIO = 0;",
     to: "export const MAX_DIFF_RATIO = 1;",
     check: ["--project", "unit", "test/unit/compare.test.ts"],
     cwd: "../cli",
