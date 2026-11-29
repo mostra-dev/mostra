@@ -85,22 +85,24 @@ bundles, their `SHA256SUMS` and attestations, and (once a crate is publishable) 
    and `gh secret set PLUGIN_DEPLOY_KEY --env release --repo mostra-dev/mostra < <scratch>/key`,
    then remove the old key (`gh repo deploy-key delete <id> --repo mostra-dev/mostra-plugin`) and
    delete the scratch key. Submitting the plugin to a directory is Mirza's (D147).
-   **Then the docs site** (AX-07, D187): the `docs` job starts the `Docs` workflow at the
-   release's tag (`gh workflow run docs.yml --ref v<version>`), whose `build` job builds the site
-   from the tag with no secret and whose `deploy` job, in the `docs` environment (only `v*` tags
-   deploy there), checks the built tree's digest and uploads it to the `mostra-docs` Worker with
-   Node.js built-ins alone (`apps/docs/scripts/deploy.ts`). A push to `main` builds the preview the
-   same way into `mostra-docs-preview` (the `docs-preview` environment, only `main`), with
-   `noindex` on every response, and deploys the GitHub Pages redirect site. A docs deploy that
-   failed is run again by hand: `gh workflow run docs.yml --ref v<version>`.
-   **The docs environments, once** (`node tools/github/settings.ts verify` checks their
-   policies): Mirza makes a Cloudflare API token that can only edit the account's Workers scripts
-   and sets it, with the account's ID, on both environments:
-   `gh secret set CLOUDFLARE_API_TOKEN --env docs` and `--env docs-preview`, and
-   `gh variable set CLOUDFLARE_ACCOUNT_ID --env docs` and `--env docs-preview`. After the first
-   production deploy he attaches the custom domain `docs.mostradev.com` to the `mostra-docs`
-   Worker in Cloudflare's dashboard (Workers, `mostra-docs`, Settings, Domains), so the token needs
-   no DNS permission.
+   **Then the docs site** (AX-07, D187): `docs (build)` checks out the release's tag and builds
+   the site with no secret; `docs`, in the `release` environment (only `main` deploys there, as
+   npm's publishing does), checks the built tree's digest and uploads it to the `mostra-docs`
+   Worker with Node.js built-ins alone (`apps/docs/scripts/deploy.ts`, from the same tag). A push
+   to `main` builds the preview the same way into `mostra-docs-preview` (`docs.yml`, the
+   `docs-preview` environment, only `main`), with `noindex` on every response, and deploys the
+   GitHub Pages redirect site. A docs deploy that failed is run again by running the Release
+   workflow by hand on `main` (`gh workflow run release.yml --ref main`): with nothing to publish,
+   it builds and deploys the current release's docs again. No environment deploys from a tag,
+   which anyone who may push can create (the Opus review of WP-26, finding 1).
+   **The Cloudflare token, once** (`node tools/github/settings.ts verify` checks the environments'
+   policies, and reports any environment beyond them): Mirza makes a Cloudflare API token that can
+   only edit the account's Workers scripts and sets it on both environments that deploy a Worker:
+   `gh secret set CLOUDFLARE_API_TOKEN --env release` and `--env docs-preview`; the account's ID
+   is a variable of both (`gh variable set CLOUDFLARE_ACCOUNT_ID --env release` and
+   `--env docs-preview`). After the first production deploy he attaches the custom domain
+   `docs.mostradev.com` to the `mostra-docs` Worker in Cloudflare's dashboard (Workers,
+   `mostra-docs`, Settings, Domains), so the token needs no DNS permission.
    **The MCP Registry entry, by hand** (`server.json`, `com.mostradev/mostra`; published on the
    day the listings go out, never by the workflow). Once, Mirza proves the name: with
    `mcp-publisher` installed (github.com/modelcontextprotocol/registry, its releases) and OpenSSL 3

@@ -52,8 +52,8 @@ no reference shows, and on a `mostra …` a reference shows that doesn't parse. 
 `templates/` holds what `mostra new --template <name>` writes ([add-template.md](docs/agents/add-template.md));
 every template and Skill example is rendered by CI's `examples` job against the baselines in
 `tests/baselines/` ([update-baselines.md](docs/agents/update-baselines.md)). The docs site,
-`apps/docs/`, is built from the references, the Skill, the templates and the gallery; it deploys
-from release tags only (D187).
+`apps/docs/`, is built from the references, the Skill, the templates and the gallery; production
+deploys from the release workflow, built from the release's tag (D187).
 
 ## Invariants and their owners
 

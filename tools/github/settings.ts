@@ -50,14 +50,16 @@ interface Environment {
 const RELEASE_ENVIRONMENT = "release";
 
 /**
- * Every environment the workflows deploy from, and who may (D187 item 3): the release from `main`;
- * the docs site's Worker only from a release tag, so the docs describe a version people can
- * install; its preview and the GitHub Pages redirect site from `main`. The docs environments hold
- * `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, set by hand (docs/agents/release.md).
+ * Every environment the workflows deploy from, and who may (D187 item 3), all from `main` alone:
+ * the release, docs.mostradev.com's Worker among it (built from the release's tag, so the docs
+ * describe a version people can install); the docs preview; the GitHub Pages redirect site. No
+ * environment deploys from a tag, which anyone who may push can create (the Opus review of WP-26,
+ * finding 1). The release and the preview hold `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`,
+ * set by hand (docs/agents/release.md). An environment the repository has beyond these is a
+ * problem `verify` reports, since it may still hold a secret.
  */
 const ENVIRONMENTS: readonly Environment[] = [
   { name: RELEASE_ENVIRONMENT, policies: [{ name: "main", type: "branch" }] },
-  { name: "docs", policies: [{ name: "v*", type: "tag" }] },
   { name: "docs-preview", policies: [{ name: "main", type: "branch" }] },
   { name: "github-pages", policies: [{ name: "main", type: "branch" }] },
 ];
@@ -159,6 +161,12 @@ function verify(): string[] {
       deployment_branch_policy: { custom_branch_policies: boolean } | null;
     }[];
   };
+  for (const environment of environments.environments) {
+    if (!ENVIRONMENTS.some((want) => want.name === environment.name))
+      problems.push(
+        `the "${environment.name}" environment isn't one the workflows deploy from: delete it`,
+      );
+  }
   for (const want of ENVIRONMENTS) {
     const environment = environments.environments.find((env) => env.name === want.name);
     if (!environment) {
