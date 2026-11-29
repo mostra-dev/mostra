@@ -106,7 +106,7 @@ Checked across the codebase on 2026-11-28 (D19: SPA is permanent and first-class
 | 9. The Worker ignored Accept's q-values, and labelled a missing copy's 404 page as Markdown | P3 | Q-values weighed (a named type before a wildcard at equal weight, Markdown only when named); the Markdown type, and the HTML page's `Link`, only on a found response | `worker.test.ts` two cases; two seeds |
 | 10. A broken sentence in `release.yml`'s comment, and `ArtifactCreateParams.title`'s default unchanged for templates | P3 | The comment went with finding 1's rewrite; `title` says a template keeps its own | API report unchanged (a comment) |
 - **Copilot** posted no review on #266.
-- **CodeQL** opened three threads on #266, each fixed at its root and resolved (`9a656911`): alert 106, comments stripped from the generated references in one pass could leave a `<!--` (now removed until none is left, with a test of the nested case); alert 105, the test's extraction of the 404 page's script matched `<script>` in one case only (it isn't HTML filtering; now any case); alert 107, `server.json` checked and then read (now one read, a missing file answered from its `ENOENT`).
+- **CodeQL** opened three threads on #266, each fixed at its root and resolved (`9a656911`): alert 106, comments stripped from the generated references in one pass could leave a `<!--` (now removed until none is left, with a test of the nested case); alert 105, the test's extraction of the 404 page's script matched `<script>` in one case only (it isn't HTML filtering; now any case); alert 107, `server.json` checked and then read (now one read, a missing file answered from its `ENOENT`). After the review's fixes it opened two more: alert 108, the loop of replacements it couldn't see through (now an index-based cut, repeated until no opener is left, with tests of an unclosed and a joined opener), and alert 109, a test's `replace` of one line end (now `replaceAll`).
 
 ## CI
 
@@ -114,7 +114,7 @@ Checked across the codebase on 2026-11-28 (D19: SPA is permanent and first-class
 - **The examples job's first runs** failed only for want of baselines (46168945223), then rendered them; a second run (46171446591) matched the first run's renders for every entry it compared, the demo's re-render excepted after its fix.
 - **After the merge with `main`** (WP-19, 46192636442): the examples job caught WP-19's #242 heading change on the questionnaire template and the Skill's decision example (fixed in the kit, above) and its new specimen section (baselines accepted after review).
 - **The candidate** (46195632051 on `98401466`, `ci:full`): green on every job and leg, 98 passed and 7 skipped, Windows arm64 and the six-platform release rehearsal included.
-- **After the CodeQL fixes** (`9a656911`): the run on the final head is recorded below once it ends.
+- **After the merge with WP-19's closeout and the Opus review's fixes** (46266641195 on `6c1e194c`, `ci:full`): green on every job and leg on its second attempt; the first met #279 (filed), WP-20's `review.spec.ts` waiting 5 s for the shell's `ready` after a reload on Windows x64 Chromium, in code this package doesn't touch. The dashboards' renders matched to four decimals across two runs before their baselines were taken.
 
 ## Deviations
 

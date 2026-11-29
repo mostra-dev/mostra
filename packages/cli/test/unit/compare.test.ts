@@ -77,7 +77,7 @@ describe("the examples' comparison with their baselines (EN-03)", () => {
   it("matches ARIA snapshots exactly: a changed time or heading is a change", () => {
     const slots = "- radio: Mon 10 March, 10:00\n";
     expect(compareAria(aria(slots), aria(slots))).toBeUndefined();
-    expect(compareAria(aria(slots.replace("\n", "\r\n")), aria(slots))).toBeUndefined();
+    expect(compareAria(aria(slots.replaceAll("\n", "\r\n")), aria(slots))).toBeUndefined();
     expect(compareAria(aria("- radio: Mon 10 March, 11:00\n"), aria(slots))).toBe(
       "the ARIA snapshot changed",
     );

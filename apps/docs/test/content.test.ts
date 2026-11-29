@@ -29,6 +29,9 @@ describe("the generated pages' comments", () => {
     expect(withoutComments("a <!-- one <!-- two --> --> b")).not.toContain("<!--");
     expect(withoutComments("a <!--<!-- x -->- y --> b")).not.toContain("<!--");
     expect(withoutComments("text with no comment")).toBe("text with no comment");
+    // An opener never closed hides all that follows it, as it would in a page.
+    expect(withoutComments("kept <!-- never closed\nlost")).toBe("kept ");
+    expect(withoutComments("<!<!-- x -->-- y -->z")).toBe("z");
   });
 });
 

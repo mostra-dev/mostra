@@ -61,11 +61,19 @@ function frontmatter(fields: Record<string, string | boolean | undefined>): stri
  */
 export function withoutComments(markdown: string): string {
   let text = markdown;
-  for (;;) {
-    const next = text.replace(/<!--[\s\S]*?-->\n*/g, "");
-    if (next === text) return text.replace(/<!--/g, "");
-    text = next;
+  // Each pass cuts every comment, and an opener never closed with all that follows it, so the
+  // text shrinks while an opener is left; one that two cuts joined (`<!<!-- -->--`) goes next pass.
+  while (text.includes("<!--")) {
+    let kept = "";
+    let rest = text;
+    for (let open = rest.indexOf("<!--"); open >= 0; open = rest.indexOf("<!--")) {
+      kept += rest.slice(0, open);
+      const close = rest.indexOf("-->", open + 4);
+      rest = close < 0 ? "" : rest.slice(close + 3).replace(/^\n+/, "");
+    }
+    text = kept + rest;
   }
+  return text;
 }
 
 /** A Markdown source split into its first heading (the page's title) and the rest. */
