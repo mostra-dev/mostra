@@ -28,7 +28,7 @@ Mirza's answers to the session's questions (**M114**, recorded with **D187**) se
 Taken inside the package:
 
 - **A template is an ordinary artifact** in `templates/<name>/` (its page, `template.json`, its `AGENTS.md` notes), verified in CI as it stands and copied into the runtime's build (`dist/templates/`); `artifact/create` copies it, giving the entry the new `id` and, when given, the title. A template's two own files are read, never copied. Compared with templates generated in code, it is the one shape where what CI verifies is what an agent gets.
-- **The examples job compares on Linux only**, the baselines being Linux renders: both screenshots within a pixel tolerance (`pixelmatch` threshold 0.1, at most 0.2% of pixels), both ARIA snapshots exactly, except the time of day, which a live page shows and verify's clock (fixed at the run's start, D138) moves every run.
+- **The examples job compares on Linux only**, the baselines being Linux renders: both ARIA snapshots exactly, both screenshots with no pixel beyond `pixelmatch`'s per-pixel threshold (0.1). Measured: every template and example rendered 0.0000% different from baselines made in other runs (24 of 24 screenshots, three runs), after the dashboards stopped showing the clock time (the Opus review's findings 2 and 3); the suite prints each comparison's measured share.
 - **The Worker runs before the assets** for every request: the Markdown content type, the copy to a client that asks for Markdown first, redirects (`MOVED`, and a code written in lower case), the security headers, `noindex` on the preview. Assets only (`_headers`) was the other candidate; a script is testable through its real handler.
 - **The hosted service's beta label** is one switch, `remoteMcp.beta` in `tools/plugins/definition.ts`; the registry entry's description and the docs pages about the hosted service say "beta" exactly while it is on (`tools/test/registry.test.ts`), so taking it off names every place it comes off.
 - **The site builds with `pnpm --filter @mostra/docs site`**, not `build`, so the packages' build task leaves it to the docs job and its own test.
@@ -84,7 +84,7 @@ Checked across the codebase on 2026-11-28 (D19: SPA is permanent and first-class
 - **The site's Content Security Policy blocked search**: Pagefind compiles WebAssembly, which `script-src` refuses without `'wasm-unsafe-eval'` (found by searching the built site through the real Worker in Chromium; every page then loaded with no console error and the copy button filled the clipboard).
 - **`upload-artifact` skipped `tests/baselines/.actual`** as a hidden folder (`include-hidden-files`).
 - **The demo template's phone frame overflowed a phone's width**: a grid's automatic column grew with the frame it scales; the column is now `minmax(0,1fr)`.
-- **The dashboards show the time of day** their data loaded, which differs every run; the ARIA comparison takes the time out.
+- **The dashboards showed the clock time** their data loaded, which differed every run; they now say how long ago it loaded ("Updated just now"), the same on every run, and the comparison is exact (the Opus review's findings 2 and 3).
 - **The decision's number**: WP-19 merged first with D186 and M110 to M113, so this package's decision is D187 and Mirza's answers M114, every reference renumbered in the merge.
 - **A conformance scenario's group** is letters only (`longlived.`), as the kit's ID test requires.
 - **The AX-06 seed's anchor** (`files: [...SCAFFOLD_PATHS]`) moved with the scaffold; re-anchored where the files are chosen.
@@ -120,4 +120,4 @@ Checked across the codebase on 2026-11-28 (D19: SPA is permanent and first-class
 
 - **Ten templates, not nine families**: `panel` added (M114); `prototype or review` is `review`, `inbox or actions` is `inbox`, the team (roster) form is `date-poll` (and `panel`), the hosted-sharing example is `proposal`.
 - **The docs site is not built with Mostra** (D187, recorded; PRODUCT, STANDARDS and REPO_STANDARDS corrected).
-- **The examples' baselines compare on Linux only**, and the ARIA comparison ignores the time of day (above).
+- **The examples' baselines compare on Linux only**, where they were made; elsewhere the suite checks `verify` alone.
