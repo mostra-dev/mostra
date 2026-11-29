@@ -1,5 +1,13 @@
 # @mostra/kit
 
+## 0.23.0
+
+### Patch Changes
+
+- [#266](https://github.com/mostra-dev/mostra/pull/266) [`5089995`](https://github.com/mostra-dev/mostra/commit/508999548fcd76f128a5432ed6d6901a3ddafb42) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - In a `Page` with no title of its own, a questionnaire's title is the page's heading again (`h1`); it is a section's (`h2`) only under the page's own title ([#242](https://github.com/mostra-dev/mostra/issues/242)).
+- Updated dependencies []:
+  - @mostra/react@0.23.0
+
 ## 0.22.0
 
 ### Minor Changes
