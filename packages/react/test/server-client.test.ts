@@ -513,42 +513,50 @@ describe("live sources (D56)", () => {
       viewId: VIEW,
       timers: { setTimeout: (fn) => armed.push(fn), clearTimeout: () => {} },
     });
-    const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
-    const renew = async () => {
-      armed.at(-1)?.();
-      await settle();
-    };
+    // Waits on what the page did, never on a time: a slow runner applies later (Windows x64,
+    // PR #268's run 46184389802).
     const asked = () => server.liveRequests.at(-1);
+    const reads = () => server.liveRequests.length;
+    const ring = () => page.liveView("cpu")?.ring;
+    const renew = () => armed.at(-1)?.();
     await set(3, [1, 2, 3]);
     page.watchLive("cpu", 3);
-    await settle();
+    await expect.poll(ring).toEqual([1, 2, 3]);
     expect(asked()).toEqual([{ key: "cpu", window: 3 }]);
     await update(4);
-    await settle();
-    expect(page.liveView("cpu")?.ring).toEqual([2, 3, 4]);
-    // Held whole: the renewal reads the latest value alone, and the ring stays as the stream made it.
+    await expect.poll(ring).toEqual([2, 3, 4]);
+    // Held whole: the renewal reads the newest value alone (a window of one, so the gateway keeps
+    // the page in append mode), and the ring stays as the stream makes it.
     await set(4, [2, 3, 4]);
-    await renew();
+    renew();
+    await expect.poll(reads).toBe(2);
     expect(asked()).toEqual([{ key: "cpu", window: 1 }]);
-    expect(page.liveView("cpu")?.ring).toEqual([2, 3, 4]);
+    await update(5);
+    await expect.poll(ring).toEqual([3, 4, 5]);
     // A value the stream skipped: the ring is read again.
-    await set(6, [4, 5, 6]);
-    await update(6);
-    await settle();
+    await set(7, [5, 6, 7]);
+    await update(7);
+    await expect.poll(reads).toBe(3);
     expect(asked()).toEqual([{ key: "cpu", window: 3 }]);
-    expect(page.liveView("cpu")?.ring).toEqual([4, 5, 6]);
+    await expect.poll(ring).toEqual([5, 6, 7]);
     // A read answers a value the stream hasn't brought: waited for, never taken from the read, and
-    // still missing at the next renewal, the ring is read again.
-    await set(9, [7, 8, 9]);
-    await renew();
+    // still missing at a later renewal, the ring is read again.
+    await set(10, [8, 9, 10]);
+    renew();
+    await expect.poll(reads).toBe(4);
     expect(asked()).toEqual([{ key: "cpu", window: 1 }]);
-    expect(page.liveView("cpu")?.ring).toEqual([4, 5, 6]);
-    await renew();
+    for (let attempt = 0; attempt < 50 && asked()?.[0]?.window !== 3; attempt++) {
+      expect(ring()).toEqual([5, 6, 7]);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      renew();
+      await expect.poll(reads).toBe(5 + attempt);
+    }
     expect(asked()).toEqual([{ key: "cpu", window: 3 }]);
-    expect(page.liveView("cpu")?.ring).toEqual([7, 8, 9]);
+    await expect.poll(ring).toEqual([8, 9, 10]);
     // A reconnect may have lost updates: the ring is read again.
+    const before = reads();
     page.resync();
-    await settle();
+    await expect.poll(reads).toBe(before + 1);
     expect(asked()).toEqual([{ key: "cpu", window: 3 }]);
   });
 
@@ -594,22 +602,71 @@ describe("live sources (D56)", () => {
     const server = new FakeServer();
     server.live.set("cpu", await state("cpu", 0, 0));
     const page = client(server);
-    page.watchLive("cpu", 5000);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    const values = await Promise.all(
-      Array.from({ length: 3000 }, (_, index) => serializeAll(index + 1, { mode: "argument" })),
-    );
-    // One chunk of the stream: every value received in one task.
-    for (const [index, value] of values.entries()) {
-      page.receive({ kind: "live", live: { key: "cpu", revision: String(index + 1), value } });
+    page.watchLive("cpu", 100_000);
+    await expect.poll(() => page.liveView("cpu")?.loading).toBe(false);
+    // Bursts large enough that applying one takes far longer than a turn's 8 ms on any machine,
+    // each received in one task (one chunk of the stream), while a timer ticks beside them: the
+    // longest the timer waited is how long applying held the loop.
+    let revision = 0;
+    for (let round = 0; round < 6; round++) {
+      const values = await Promise.all(
+        Array.from({ length: 2000 * 2 ** round }, (_, index) =>
+          serializeAll(
+            Array.from({ length: 16 }, (__, n) => index + n),
+            { mode: "argument" },
+          ),
+        ),
+      );
+      let longest = 0;
+      let last = performance.now();
+      let ticking = true;
+      const tick = (): void => {
+        const now = performance.now();
+        longest = Math.max(longest, now - last);
+        last = now;
+        if (ticking) setTimeout(tick, 0);
+      };
+      setTimeout(tick, 0);
+      for (const value of values) {
+        revision += 1;
+        page.receive({ kind: "live", live: { key: "cpu", revision: String(revision), value } });
+      }
+      // Receiving is the stream's task; applying starts now.
+      const applying = performance.now();
+      last = applying;
+      longest = 0;
+      const target = revision;
+      await expect
+        .poll(() => page.liveView("cpu")?.revision, { timeout: 120_000, interval: 5 })
+        .toBe(String(target));
+      const took = performance.now() - applying;
+      ticking = false;
+      // Too quick to tell on this machine: a larger burst.
+      if (took < 200) continue;
+      expect(
+        longest,
+        `the loop waited ${Math.round(longest)} ms of a ${Math.round(took)} ms burst`,
+      ).toBeLessThan(took / 2);
+      expect(longest).toBeLessThan(100);
+      return;
     }
-    // A timer due at once runs before the burst is applied: the page took turns.
-    const applied = await new Promise<number>((resolve) => {
-      setTimeout(() => resolve(page.liveView("cpu")?.ring.length ?? 0), 0);
+    throw new Error("No burst took long enough to measure.");
+  });
+
+  it("applies a value after a quiet spell at once, never behind a turn of the loop (AC-08)", async () => {
+    const server = new FakeServer();
+    server.live.set("cpu", await state("cpu", 1, 1));
+    const page = client(server);
+    page.watchLive("cpu", 10);
+    await expect.poll(() => page.liveView("cpu")?.loading).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const value = await serializeAll(2, { mode: "argument" });
+    page.receive({ kind: "live", live: { key: "cpu", revision: "2", value } });
+    // A timer due at once finds the value applied: nothing held it for a turn.
+    const shown = await new Promise<unknown>((resolve) => {
+      setTimeout(() => resolve(page.liveView("cpu")?.ring.at(-1)), 0);
     });
-    expect(applied).toBeLessThan(3000);
-    await expect.poll(() => page.liveView("cpu")?.ring.length, { timeout: 30_000 }).toBe(3000);
-    expect(page.liveView("cpu")?.ring.at(-1)).toBe(3000);
+    expect(shown).toBe(2);
   });
 
   it("keeps an append window and asks for the ring", async () => {
