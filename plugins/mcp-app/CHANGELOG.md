@@ -1,5 +1,13 @@
 # @mostra/plugin-mcp-app
 
+## 0.22.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/protocol@0.22.0
+  - @mostra/themes@0.22.0
+
 ## 0.21.0
 
 ### Minor Changes

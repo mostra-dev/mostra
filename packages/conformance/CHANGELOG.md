@@ -1,5 +1,13 @@
 # @mostra/conformance
 
+## 0.22.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/sdk@0.22.0
+  - @mostra/protocol@0.22.0
+
 ## 0.21.0
 
 ### Patch Changes
