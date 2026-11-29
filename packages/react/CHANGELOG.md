@@ -1,5 +1,12 @@
 # @mostra/react
 
+## 0.23.0
+
+### Patch Changes
+
+- Updated dependencies [[`923577c`](https://github.com/mostra-dev/mostra/commit/923577c4a66de6992f6950e0b440b2eab5b67d8c)]:
+  - @mostra/protocol@0.23.0
+
 ## 0.22.0
 
 ### Patch Changes
