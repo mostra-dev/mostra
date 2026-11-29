@@ -1,6 +1,6 @@
 # WP-19 progress: Kit II, data, diagrams, code, math, maps and 3D
 
-**Status:** accepted by Mirza on 2026-11-27 (M113: "You absolutely have my acceptance, including for the text!"), after the Claude Opus review's fixes and a green full run; to be merged through the merge queue and released. Owns KT-01, AC-08 and KT-11 ([specification](../design/work-packages/WP-19.md)), with #148, #219 and #242 on its milestone.
+**Status:** accepted by Mirza on 2026-11-27 (M113: "You absolutely have my acceptance, including for the text!"), after the Claude Opus review's fixes and a green full run; merged through the merge queue as `680b41bd` (#255), with two test follow-ups (#273, #276), and released as Mostra 0.22.0 on 2026-11-29. Owns KT-01, AC-08 and KT-11 ([specification](../design/work-packages/WP-19.md)), with #148, #219 and #242 on its milestone.
 
 ## Baseline
 
@@ -130,5 +130,23 @@ One independent review of `git diff 022d1bb3...2f817355` under D172 item 0: Clau
 
 ## Commits and publication
 
-- **Range:** `022d1bb3..` on `wp/19-kit-ii` (draft PR #255). The runtime and verify changes of the field scan and the on-demand libraries landed in `7c77a09a`, whose subject names only the kit (a commit made after an earlier attempt failed). Pushes after `0ec03917` skipped the pre-push hook (it held the SSH connection past its timeout on this loaded Mac); each push's types, unit tests, boundaries, API reports and licenses were run by hand first.
-- **Publication:** after acceptance.
+- **Range:** `022d1bb3..680b41bd` on `main`: the branch `wp/19-kit-ii` (its signed-off commits and the merges of `main` that brought WP-24, MT-08's design entries and Mostra 0.21.0) and the merge commit `680b41bd` (#255, 2026-11-28); then #273 (`5a52bfcc`: a live value after a pause applies at once, and the renewal test waits on the page), #276 (`6d71a4ee`: the burst test counts the loop's turns) and the version pull request #268 (`3208a37d`). The runtime and verify changes of the field scan and the on-demand libraries landed in `7c77a09a`, whose subject names only the kit (a commit made after an earlier attempt failed). Pushes after `0ec03917` skipped the pre-push hook (it held the SSH connection past its timeout on this loaded Mac); each push's types, unit tests, boundaries, API reports and licenses were run by hand first.
+- **CI:** #255's last pull-request run (46164049715) and its queue run (46169385254) green on every leg, Windows arm64's five Chromium parts and the six-platform release rehearsal included; #268's queue run 46234679613 green, after three queue runs that met the follow-ups' tests and flakes recorded on #197, #275 and #277.
+- **Publication:** Mostra 0.22.0 by the `Release` workflow (run 46238889001 on `3208a37d`, all 24 jobs green, published 2026-11-29T08:04Z): the immutable GitHub release `v0.22.0` with the six bundles, their records, `SHA256SUMS` and attestations (13 assets, `gh attestation verify` passes on the darwin-arm64 bundle); every package of the release group on npm at 0.22.0 with SLSA provenance (`@mostra/kit` with its new modules among them); the crate `mostra-host` 0.22.0 on crates.io; the harness plugin's tag `v0.22.0`; the server image.
+- **The release from outside** (2026-11-29, this Mac, a scratch home, the CLI as npm serves it, external evidence): `npx -y @mostra/cli@0.22.0 --version` says 0.22.0; `npm create mostra@latest my-artifact`, then `verify` (`pass`) and `publish` (version 1); a page of the new modules (`charts`, `data-table`, `mermaid`, `code`, `math`, `team`, and `map`, on demand) verifies (`pass`; its one warning was the page's own TeX, `\\pi` written for `\pi`, which KaTeX named) and publishes: its on-demand libraries installed from npm itself at the kit's pins (`maplibre-gl` 6.19.0, `@deck.gl/core` 9.4.1), and its screenshot shows the chart in Studio's series colours with its legend and the table.
+- **Remaining dirty paths:** none in the repository. Outside it: the session's scripts, notes, pictures and scratch homes in `~/.jcode/scratch/wp19/` (about 3 GB; the perf home and the external check's home can go). Mostra HQ was not written to (D127).
+
+## Issues at the closeout
+
+| Issue | State | What was done |
+|---|---|---|
+| #219 | Closed, fixed by #255 | `mostra add` rewrites a styled shadcn item's icons and markers as shadcn 4.23.0's CLI does |
+| #242 | Closed, fixed by #255 | A questionnaire in a `Page` is titled as a section; a lone button keeps its width |
+| #148 | Open, MT-08 | Not reproduced; the browser suites now print each page's field writes when `saved()` times out; on MT-08's milestone and in its specification, which reworks the same field registry (#233) |
+| #275 | Open, no milestone | Filed: `demos.spec.ts`'s exports once on macOS WebKit and Windows arm64, and a WebKit page error in `gateway.spec.ts` (D155 item 7) |
+| #277 | Open, no milestone | Filed: an SDK bundle rename's `EPERM` on Windows arm64, and a `gateway.spec.ts` page load past 30 s on Linux WebKit (D155 item 7) |
+| #197 | Open, no milestone | macOS `core` at its 10-minute deadline, met again in #273's queue run; recorded there |
+
+## Next
+
+WP-25, first-party plugins (without the Remotion and GSAP adapters, D184), beside WP-26, templates, gallery and docs site, each in a fresh session from `docs/design/work-packages/PROMPT.md`; then MT-08, with #148 on its milestone, and the phase closeout after WP-26.
