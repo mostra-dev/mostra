@@ -41,7 +41,7 @@ export function docsIndex(referenceDir: string, skillDir: string): DocsTopic[] {
   const dir = referenceDir;
   const base = DEFAULT_DOCS_BASE.replace(/\/+$/, "");
   const pages: DocsTopic[] = [];
-  for (const topic of ["cli", "telemetry", "self-hosting"]) {
+  for (const topic of ["cli", "templates", "telemetry", "self-hosting"]) {
     const file = join(dir, `${topic}.md`);
     if (existsSync(file))
       pages.push({ topic, title: titleOf(file), url: `${base}/${topic}`, file });

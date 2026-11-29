@@ -1,0 +1,187 @@
+- main:
+  - heading "The kit's parts" [level=1]
+  - paragraph: Every part of the kit, in the theme this page is built in.
+  - text: Signups 642 +5.1% vs last week Activation 38.4% +1.2 points Checkout errors 1.9% +0.7 points Open tickets 14 as many as last week
+  - heading "Actions" [level=2]
+  - button "Send my answers"
+  - button "Save a copy"
+  - button "Preview"
+  - button "Cancel"
+  - button "Delete 3 drafts"
+  - button "Read the plan"
+  - button "Notifications"
+  - button "Add a priority"
+  - button "Approve the plan"
+  - button "Sent" [disabled]
+  - text: New Draft In review Live Waiting Failed Archived
+  - heading "Fields" [level=2]
+  - text: Work email
+  - textbox "Work email": ada@example.com
+  - text: Office
+  - combobox "Office": Lisbon
+  - text: Notes for the team
+  - textbox "Notes for the team":
+    - /placeholder: What should they know before Monday…
+  - radiogroup:
+    - radio "Daily"
+    - text: Daily
+    - radio "Weekly" [checked]
+    - text: Weekly
+    - radio "Never"
+    - text: Never
+  - checkbox "Tell me when someone answers" [checked]
+  - text: Tell me when someone answers
+  - switch "Send a digest on Fridays" [checked]
+  - text: Send a digest on Fridays How sure are you?
+  - group:
+    - slider "How sure are you?": "60"
+  - heading "Surfaces" [level=2]
+  - text: Hiring plan Four engineers in Q1, two pods of two. In review
+  - progressbar "Answered": x
+  - paragraph: 3 of 5 people answered
+  - button "Answer"
+  - button "Later"
+  - alert: Checkout errors are up 1.9% this week, against 1.2% last week.
+  - text: AL
+  - button "Actions"
+  - button "Delete the drafts"
+  - heading "Navigation and data" [level=2]
+  - tablist:
+    - tab "Day"
+    - tab "Week" [selected]
+    - tab "Quarter"
+  - tabpanel "Week":
+    - table:
+      - rowgroup:
+        - row "Service Version Status Duration":
+          - columnheader "Service"
+          - columnheader "Version"
+          - columnheader "Status"
+          - columnheader "Duration"
+      - rowgroup:
+        - row "checkout-api 2.41.0 Live 4m 12s":
+          - cell "checkout-api"
+          - cell "2.41.0"
+          - cell "Live"
+          - cell "4m 12s"
+        - row "payments-worker 1.18.2 Rolled back 2m 05s":
+          - cell "payments-worker"
+          - cell "1.18.2"
+          - cell "Rolled back"
+          - cell "2m 05s"
+        - row "search 0.9.14 Deploying –":
+          - cell "search"
+          - cell "0.9.14"
+          - cell "Deploying"
+          - cell "–"
+  - group:
+    - button "List" [pressed]
+    - button "Board"
+    - button "Calendar"
+  - separator
+  - heading "Why two pods?" [level=3]:
+    - button "Why two pods?"
+  - heading "When do they start?" [level=3]:
+    - button "When do they start?"
+  - heading "Data, diagrams, code and math" [level=2]
+  - figure "Hires by quarter":
+    - text: Hires by quarter
+    - list:
+      - listitem:
+        - img "Design legend icon"
+        - text: Design
+      - listitem:
+        - img "Engineering legend icon"
+        - text: Engineering
+    - application: Q1 Q2 Q3 0 1 2 3 4
+  - figure "Offices":
+    - text: Offices
+    - list:
+      - listitem:
+        - img "Berlin legend icon"
+        - text: Berlin 4
+      - listitem:
+        - img "Lisbon legend icon"
+        - text: Lisbon 7
+    - application
+  - figure "Requests a second":
+    - text: Requests a second
+    - paragraph: "240 points, the newest at 239: Requests 138."
+  - figure "Load by hour":
+    - text: Load by hour
+    - 'img "This is a chart with type Line chart.The data is as follows: the data for 9 is 0, 12, the data for 10 is 1, 18, the data for 11 is 2, 24, the data for 12 is 3, 21, the data for 13 is 4, 15."'
+  - table "Open roles":
+    - caption: Open roles
+    - rowgroup:
+      - row "Role Office Candidates":
+        - columnheader "Role":
+          - button "Role"
+        - columnheader "Office":
+          - button "Office"
+        - columnheader "Candidates":
+          - button "Candidates"
+    - rowgroup:
+      - row "Platform engineer Lisbon 14":
+        - cell "Platform engineer"
+        - cell "Lisbon"
+        - cell "14"
+      - row "Product designer Berlin 9":
+        - cell "Product designer"
+        - cell "Berlin"
+        - cell "9"
+  - figure "Hiring":
+    - text: Hiring
+    - document:
+      - paragraph: Apply
+      - paragraph: Interview
+      - paragraph: Offer
+  - figure "Teams":
+    - text: Teams
+    - application "Teams":
+      - img:
+        - group "Edge from product to platform"
+      - img:
+        - group "Edge from product to growth"
+      - group: Product
+      - group: Platform
+      - group: Growth
+      - img
+      - button "Zoom In":
+        - img
+      - button "Zoom Out":
+        - img
+      - button "Fit View":
+        - img
+      - link "React Flow attribution":
+        - /url: https://reactflow.dev?utm_source=attribution
+        - text: React Flow
+  - figure:
+    - code: export const offices = ['Lisbon', 'Berlin'];
+  - paragraph:
+    - text: A team of
+    - math: "n"
+    - text: people has
+    - math: ( n 2 )
+    - text: pairs.
+  - heading "A questionnaire" [level=2]
+  - paragraph: Each answer is a field.
+  - text: 0 of 3 answered
+  - group "Which layout fits best?":
+    - text: Which layout fits best?
+    - radiogroup "Which layout fits best?":
+      - radio "Left rail Recommended Matches the current navigation"
+      - text: Left rail Recommended Matches the current navigation
+      - radio "Top bar"
+      - text: Top bar
+    - button "Add a comment"
+  - group "How dense should it be?":
+    - text: How dense should it be?
+    - radiogroup "How dense should it be?":
+      - radio "1, Airy"
+      - radio "2"
+      - radio "3"
+      - radio "4"
+      - radio "5, Dense"
+  - group "Anything else?":
+    - text: Anything else?
+    - textbox "Anything else?"

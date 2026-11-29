@@ -1,0 +1,23 @@
+- main:
+  - 'heading "The new checkout: try it on a phone" [level=1]'
+  - paragraph: This is the real checkout, built from the branch. Go through it once as a customer would, then tell me whether it's ready for 10% of shoppers.
+  - figure:
+    - group "Viewport":
+      - button "Phone" [pressed]
+      - button "Tablet"
+      - button "Laptop"
+    - iframe
+  - group "Is it ready for 10% of shoppers?Required":
+    - text: Is it ready for 10% of shoppers?Required
+    - radiogroup "Is it ready for 10% of shoppers?Required":
+      - radio "Yes, ship it to 10%"
+      - text: Yes, ship it to 10%
+      - radio "Yes, after small changes"
+      - text: Yes, after small changes
+      - radio "Not yet"
+      - text: Not yet
+  - group "What did you trip over?":
+    - text: What did you trip over?
+    - paragraph: Pin a comment on the demo itself for anything you can point at.
+    - textbox "What did you trip over?":
+      - /placeholder: "For example: the total moved when I typed the address"

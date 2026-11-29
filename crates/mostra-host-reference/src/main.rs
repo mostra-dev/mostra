@@ -447,7 +447,7 @@ struct Host {
 fn failure(code: i64, diagnostic: &str, message: impl Into<String>) -> Value {
     json!({ "code": code, "message": message.into(), "data": {
         "code": diagnostic, "severity": "error", "message": "", "phase": "host",
-        "docs": format!("https://mostra-dev.github.io/mostra/errors/{diagnostic}"),
+        "docs": format!("https://docs.mostradev.com/errors/{diagnostic}"),
     }})
 }
 

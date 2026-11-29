@@ -1,0 +1,15 @@
+- main:
+  - 'heading "Checkout: which layout ships?" [level=1]'
+  - paragraph: Two layouts passed review. Pick the one to ship on Monday and tell me what to change; I need your answer by Friday.
+  - group "Which layout ships?Required":
+    - text: Which layout ships?Required
+    - radiogroup "Which layout ships?Required":
+      - 'radio "Single page Address, delivery and payment on one scrolling page. Median time in the test: 1 min 48 s. 9 of 40 gave up in the test"'
+      - text: "Single page Address, delivery and payment on one scrolling page. Median time in the test: 1 min 48 s. 9 of 40 gave up in the test"
+      - 'radio "Three steps Fewer people gave up in the test One screen each for address, delivery and payment, with a summary at the side. Median time in the test: 2 min 05 s. 5 of 40 gave up in the test"'
+      - text: "Three steps Fewer people gave up in the test One screen each for address, delivery and payment, with a summary at the side. Median time in the test: 2 min 05 s. 5 of 40 gave up in the test"
+  - group "What should change before it ships?":
+    - text: What should change before it ships?
+    - paragraph: Optional. Anything you want different in the layout you picked.
+    - textbox "What should change before it ships?":
+      - /placeholder: "For example: keep the order summary visible on phones…"

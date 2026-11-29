@@ -403,8 +403,10 @@ export {
   appRequestMethod,
 } from "./methods/app/request.ts";
 export {
+  ARTIFACT_TEMPLATES,
   type ArtifactCreateParams,
   type ArtifactCreateResult,
+  type ArtifactTemplate,
   artifactCreateMethod,
 } from "./methods/artifact/create.ts";
 export {

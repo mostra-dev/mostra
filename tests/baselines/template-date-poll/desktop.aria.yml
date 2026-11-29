@@ -1,0 +1,61 @@
+- main:
+  - 'heading "Team offsite: pick a date" [level=1]'
+  - paragraph: Five dates in March work for the venue. Mark each one for yourself, then pick your favourite. I book the date most of us can make on Friday.
+  - heading "Which dates work for you?" [level=2]
+  - group "Thu 5 March":
+    - text: Thu 5 March
+    - radio "Works"
+    - text: Works
+    - radio "If need be"
+    - text: If need be
+    - radio "Can't"
+    - text: Can't
+  - group "Fri 6 March":
+    - text: Fri 6 March
+    - radio "Works"
+    - text: Works
+    - radio "If need be"
+    - text: If need be
+    - radio "Can't"
+    - text: Can't
+  - group "Thu 12 March":
+    - text: Thu 12 March
+    - radio "Works"
+    - text: Works
+    - radio "If need be"
+    - text: If need be
+    - radio "Can't"
+    - text: Can't
+  - group "Fri 13 March":
+    - text: Fri 13 March
+    - radio "Works"
+    - text: Works
+    - radio "If need be"
+    - text: If need be
+    - radio "Can't"
+    - text: Can't
+  - group "Thu 19 March":
+    - text: Thu 19 March
+    - radio "Works"
+    - text: Works
+    - radio "If need be"
+    - text: If need be
+    - radio "Can't"
+    - text: Can't
+  - group "Which one would you pick?Required":
+    - text: Which one would you pick?Required
+    - radiogroup "Which one would you pick?Required":
+      - radio "Thu 5 March"
+      - text: Thu 5 March
+      - radio "Fri 6 March"
+      - text: Fri 6 March
+      - radio "Thu 12 March"
+      - text: Thu 12 March
+      - radio "Fri 13 March"
+      - text: Fri 13 March
+      - radio "Thu 19 March"
+      - text: Thu 19 March
+  - group "Anything I should know?":
+    - text: Anything I should know?
+    - textbox "Anything I should know?":
+      - /placeholder: "For example: I can only stay until 16:00 on Fridays"

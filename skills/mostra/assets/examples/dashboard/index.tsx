@@ -1,6 +1,6 @@
 import { Figure, Figures, Page } from "@mostra/kit/layout";
 import { defineArtifact, useField, useLive } from "@mostra/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,6 +19,26 @@ interface Priority {
   readonly id: string;
   readonly title: string;
   readonly done: boolean;
+}
+
+/**
+ * When the numbers last loaded, as people read it: "just now", "3 min ago". The time itself is in
+ * `dateTime`; the words move on by themselves every minute, so a page left open stays true.
+ */
+function Freshness({ at }: { at: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const minutes = Math.max(0, Math.round((now - Date.parse(at)) / 60_000));
+  const words =
+    minutes < 1
+      ? "just now"
+      : minutes < 60
+        ? `${minutes} min ago`
+        : `${Math.round(minutes / 60)} h ago`;
+  return <time dateTime={at}>Updated {words}</time>;
 }
 
 export default function Dashboard() {
@@ -44,11 +64,13 @@ export default function Dashboard() {
       description={artifact.description}
       meta={
         <span aria-live="polite">
-          {live.error
-            ? "Couldn't refresh; showing the last good numbers."
-            : live.at
-              ? `Updated ${new Date(live.at).toLocaleTimeString()}`
-              : "Loading…"}
+          {live.error ? (
+            "Couldn't refresh; showing the last good numbers."
+          ) : live.at ? (
+            <Freshness at={live.at} />
+          ) : (
+            "Loading…"
+          )}
         </span>
       }
     >

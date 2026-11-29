@@ -34,6 +34,20 @@
       "outputs": [],
       "env": ["MOSTRA_TEST_GROUP"]
     },
+    "test:examples": {
+      "dependsOn": ["build", "^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/templates/**",
+        "!$TURBO_ROOT$/templates/**/dist/**",
+        "$TURBO_ROOT$/skills/mostra/assets/examples/**",
+        "$TURBO_ROOT$/tests/baselines/**",
+        "!$TURBO_ROOT$/tests/baselines/.actual/**"
+      ],
+      "outputs": [],
+      "env": ["MOSTRA_EXAMPLES_SHARD", "MOSTRA_BASELINES"]
+    },
     "size": {
       "dependsOn": ["build"],
       "outputs": []

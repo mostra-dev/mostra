@@ -13,7 +13,7 @@ describe("Diagnostic schema", () => {
     severity: "error",
     message: "m",
     phase: "host",
-    docs: "https://mostra-dev.github.io/mostra/errors/MOSTRA_HOST_REVISION_UNSUPPORTED",
+    docs: "https://docs.mostradev.com/errors/MOSTRA_HOST_REVISION_UNSUPPORTED",
   } as const;
 
   it("accepts the INTERFACES §13 shape with every optional part", () => {

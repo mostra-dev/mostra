@@ -1,0 +1,61 @@
+- main:
+  - 'heading "Panel scorecard: Maya Okafor" [level=1]'
+  - paragraph: You met Maya in the final round. Score her on the four areas before you talk to anyone else on the panel; I collect the scorecards and we decide on Thursday.
+  - heading "The candidate" [level=2]
+  - term: Role
+  - definition: Senior product designer, Payments
+  - term: Rounds
+  - definition: Portfolio, take-home, pairing, panel
+  - term: Decision
+  - definition: Thursday 14 March
+  - group "CraftRequired":
+    - text: CraftRequired
+    - paragraph: "Quality of the portfolio and the take-home: detail, interaction, visual judgement."
+    - radiogroup "CraftRequired":
+      - radio "1, Below the bar"
+      - radio "2"
+      - radio "3"
+      - radio "4, Well above the bar"
+    - button "Add a comment"
+  - group "Product thinkingRequired":
+    - text: Product thinkingRequired
+    - paragraph: Frames the problem before the solution; uses evidence; knows what to cut.
+    - radiogroup "Product thinkingRequired":
+      - radio "1, Below the bar"
+      - radio "2"
+      - radio "3"
+      - radio "4, Well above the bar"
+    - button "Add a comment"
+  - group "CollaborationRequired":
+    - text: CollaborationRequired
+    - paragraph: How she worked with the engineer and the PM in the pairing session.
+    - radiogroup "CollaborationRequired":
+      - radio "1, Below the bar"
+      - radio "2"
+      - radio "3"
+      - radio "4, Well above the bar"
+    - button "Add a comment"
+  - group "CommunicationRequired":
+    - text: CommunicationRequired
+    - paragraph: Clear in the presentation; answers the question that was asked.
+    - radiogroup "CommunicationRequired":
+      - radio "1, Below the bar"
+      - radio "2"
+      - radio "3"
+      - radio "4, Well above the bar"
+    - button "Add a comment"
+  - group "Should we make an offer?Required":
+    - text: Should we make an offer?Required
+    - radiogroup "Should we make an offer?Required":
+      - radio "Strong yes"
+      - text: Strong yes
+      - radio "Yes"
+      - text: "Yes"
+      - radio "No"
+      - text: "No"
+      - radio "Strong no"
+      - text: Strong no
+  - group "What did you see that the others might not have?":
+    - text: What did you see that the others might not have?
+    - textbox "What did you see that the others might not have?":
+      - /placeholder: "Specific moments from your session: what she said, did or asked"
