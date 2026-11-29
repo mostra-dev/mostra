@@ -814,6 +814,15 @@ const SEEDS: readonly Seed[] = [
     check: ["test/unit/live-batch.test.ts"],
   },
   {
+    requirement: "AC-08",
+    name: "a page's first live value after a quiet spell waits a turn of the loop",
+    file: "../react/src/runtime/server-client.ts",
+    from: "    if (now - this.#appliedAt > 1) {",
+    to: "    if (false) {",
+    check: ["test/server-client.test.ts"],
+    cwd: "../react",
+  },
+  {
     requirement: "KT-11",
     name: "the presence avatars drop the className a page gives them",
     file: "../kit/registry/base/components/mostra/team.tsx",
