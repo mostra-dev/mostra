@@ -82,6 +82,8 @@ async function bounded<T>(call: () => Promise<T> | T, what: string): Promise<T> 
 
 /** What the pages need. */
 export interface AuthorizeOptions {
+  /** The bytes an authorization request's `state` may have (MT-08, `bounds.oauthStateBytes`). */
+  readonly stateBytes?: number;
   readonly apiOrigin: string;
   readonly directory: Ledger;
   readonly auth: Authorization;
@@ -655,8 +657,13 @@ export function createAuthorize(options: AuthorizeOptions): Authorize {
     const state = query.get("state");
     // A client's `state` comes back to it unchanged, and is kept while the person signs in: a few
     // hundred bytes at most, as at sign-out, so no request makes the server hold more (MT-08).
-    if (state !== null && Buffer.byteLength(state, "utf8") > MAX_STATE) {
-      problem(response, 400, `The request's state is longer than ${MAX_STATE} bytes.`);
+    const stateMax = options.stateBytes ?? MAX_STATE;
+    if (state !== null && Buffer.byteLength(state, "utf8") > stateMax) {
+      problem(
+        response,
+        400,
+        `The request's state is longer than ${stateMax} bytes (oauthStateBytes).`,
+      );
       return;
     }
     // Before the person has done anything, an app the server can't vouch for (one that named

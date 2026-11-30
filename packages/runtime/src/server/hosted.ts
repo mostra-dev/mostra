@@ -454,6 +454,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       : domains.includes(host);
   };
   const capabilities: Capabilities = new Capabilities({
+    failureLimit: (options.bounds ?? DEFAULT_BOUNDS).wrongSecrets,
     ledger,
     log,
     key: capabilityKey(dir, log),

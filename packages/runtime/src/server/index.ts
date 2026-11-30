@@ -440,6 +440,7 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
   }
   pagesOfHosts = hostedPages;
   const authorize = createAuthorize({
+    stateBytes: bounds.oauthStateBytes,
     server: apiPages,
     pages: createApiPages(apiPages, apiPages.name),
     apiOrigin: config.apiOrigin,

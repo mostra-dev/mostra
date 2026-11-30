@@ -252,6 +252,11 @@ const grantOf = (row: TokenRow): Grant => ({
 
 /** Options for {@link Capabilities}. */
 export interface CapabilitiesOptions {
+  /**
+   * Wrong secrets one client presents for one artifact before it waits (MT-08): a remote server's
+   * `bounds.wrongSecrets`; 30 a minute by default (D97 item 8).
+   */
+  readonly failureLimit?: { readonly count: number; readonly perMs: number };
   readonly ledger: Ledger;
   readonly log: Log;
   /** The home's capability key. */
@@ -282,6 +287,9 @@ export type StreamTicketPurpose = "stream" | "socket";
 
 /** The capability authority of one instance. */
 export class Capabilities {
+  /** Wrong secrets per client and artifact, and the window they count in (MT-08). */
+  readonly #failureCount: number;
+  readonly #failureWindowMs: number;
   readonly #ledger: Ledger;
   readonly #log: Log;
   readonly #key: Buffer;
@@ -314,6 +322,8 @@ export class Capabilities {
   readonly #touchIntervalMs: number;
 
   constructor(options: CapabilitiesOptions) {
+    this.#failureCount = options.failureLimit?.count ?? FAILURE_LIMIT;
+    this.#failureWindowMs = options.failureLimit?.perMs ?? FAILURE_WINDOW_MS;
     this.#ledger = options.ledger;
     this.#log = options.log;
     this.#key = options.key;
@@ -579,13 +589,17 @@ export class Capabilities {
     const key = this.#failureKey(artifactId, client);
     const failures = this.#failures.get(key);
     if (!failures) return undefined;
-    while (failures.length > 0 && (failures[0] ?? 0) <= now - FAILURE_WINDOW_MS) failures.shift();
+    while (failures.length > 0 && (failures[0] ?? 0) <= now - this.#failureWindowMs)
+      failures.shift();
     if (failures.length === 0) {
       this.#failures.delete(key);
       return undefined;
     }
-    if (failures.length < FAILURE_LIMIT) return undefined;
-    const retry = Math.max(1, Math.ceil(((failures[0] ?? now) + FAILURE_WINDOW_MS - now) / 1000));
+    if (failures.length < this.#failureCount) return undefined;
+    const retry = Math.max(
+      1,
+      Math.ceil(((failures[0] ?? now) + this.#failureWindowMs - now) / 1000),
+    );
     return {
       ...refusal("MOSTRA_HYGIENE_RATE_LIMITED", `Too many failed attempts; retry in ${retry} s.`),
       retryAfter: retry,
@@ -604,10 +618,12 @@ export class Capabilities {
         undefined;
     const key = this.#failureKey(known ? artifactId : "", client);
     const now = this.#now();
-    const failures = (this.#failures.get(key) ?? []).filter((at) => at > now - FAILURE_WINDOW_MS);
+    const failures = (this.#failures.get(key) ?? []).filter(
+      (at) => at > now - this.#failureWindowMs,
+    );
     failures.push(now);
     this.#failures.delete(key);
-    this.#failures.set(key, failures.slice(-FAILURE_LIMIT));
+    this.#failures.set(key, failures.slice(-this.#failureCount));
     while (this.#failures.size > FAILURE_KEYS_MAX) {
       const oldest = this.#failures.keys().next().value as string;
       this.#failures.delete(oldest);
