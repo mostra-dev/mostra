@@ -29,6 +29,7 @@ import {
   send,
   startServer,
   stopServer,
+  testConfig,
 } from "../server-support.ts";
 import { eventually, tempDir } from "../support.ts";
 
@@ -39,10 +40,12 @@ afterEach(async () => {
   for (const server of running.splice(0)) await stopServer(server);
 });
 
-async function serve(): Promise<{ port: number; data: string; server: RunningServer }> {
+async function serve(
+  config: Record<string, unknown> = {},
+): Promise<{ port: number; data: string; server: RunningServer }> {
   const port = await freePort();
   const data = tempDir("server-data");
-  const server = await startServer({ data, port });
+  const server = await startServer({ data, port, config: testConfig(port, config) });
   running.push(server);
   return { port, data, server };
 }
@@ -178,6 +181,60 @@ describe("sign-in by the device grant (§18.5)", () => {
     const back = await deviceSignIn(port, "Ada", { mostra_instance: ada.instanceId });
     expect(back.instanceId).toBe(ada.instanceId);
     expect(back.accountId).toBe(ada.accountId);
+  });
+});
+
+describe("what one account's push and bindings hold (MT-08)", () => {
+  it("takes one listing for a version in every round of its push, so storage is asked once for its bytes (AJ-09)", async () => {
+    const { port } = await serve();
+    const ada = await deviceSignIn(port, "Ada");
+    const session = await bind(port, ada).ready();
+    const artifactId = "art_01JZ0000000000000000000009";
+    const { push } = version(artifactId, "first");
+    const first = await session.call(hostedPushMethod, { artifactId, version: push });
+    expect(first.status).toBe("missing");
+    // The same version again, now naming other (larger) files: another output is another version.
+    const other = version(artifactId, `other-${"x".repeat(4096)}`).push;
+    await expect(
+      session.call(hostedPushMethod, {
+        artifactId,
+        version: { ...other, versionId: push.versionId, number: push.number },
+      }),
+    ).rejects.toMatchObject({ diagnostic: { code: "MOSTRA_HOME_INTEGRITY" } });
+    // The first listing still pushes.
+    expect((await session.call(hostedPushMethod, { artifactId, version: push })).status).toBe(
+      "missing",
+    );
+  });
+
+  it("holds an account to its bindings at once, and a message to the server's bound (AJ-63)", async () => {
+    const { port } = await serve({ bounds: { bindingsPerAccount: 2, bindingFrameBytes: 65_536 } });
+    const ada = await deviceSignIn(port, "Ada");
+    const dial = () =>
+      new Promise<{ status: number; socket?: WebSocket }>((resolve) => {
+        const socket = new WebSocket(`ws://127.0.0.1:${port}/host`, "mostra.host", {
+          headers: { host: `api.localhost:${port}`, authorization: `Bearer ${ada.accessToken}` },
+        });
+        socket.on("open", () => resolve({ status: 101, socket }));
+        socket.on("unexpected-response", (_request, response) =>
+          resolve({ status: response.statusCode ?? 0 }),
+        );
+        socket.on("error", () => {});
+      });
+    const one = await dial();
+    const two = await dial();
+    expect([one.status, two.status]).toEqual([101, 101]);
+    expect((await dial()).status).toBe(429);
+    // A message past the bound closes its binding (1009), and frees its place.
+    const closed = new Promise<number>((resolve) =>
+      one.socket?.on("close", (code) => resolve(code)),
+    );
+    one.socket?.send("x".repeat(70_000));
+    expect(await closed).toBe(1009);
+    const three = await dial();
+    expect(three.status).toBe(101);
+    two.socket?.close();
+    three.socket?.close();
   });
 });
 
