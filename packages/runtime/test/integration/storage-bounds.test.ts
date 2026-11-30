@@ -16,7 +16,7 @@
  * - one page holds at most `threadsPerArtifact` comment threads, and its comments at most
  *   `commentBytesPerArtifact` (AJ-36).
  */
-import { cpSync, writeFileSync } from "node:fs";
+import { cpSync, readdirSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,14 +63,19 @@ export default function Page() {
 }
 
 /** A hosted server with `bounds`, an owner who shares the note page, and its link. */
-async function hosting(bounds: Record<string, unknown>) {
+async function hosting(bounds: Record<string, unknown>, env: NodeJS.ProcessEnv = {}) {
   const port = await freePort();
   const controlPort = await freePort();
+  const data = tempDir("storage-data");
   const server = await startServer({
-    data: tempDir("storage-data"),
+    data,
     port,
     config: testConfig(port, { operator: OPERATOR, bounds }),
-    env: { MOSTRA_TEST_OPERATOR_PORT: String(controlPort), MOSTRA_TEST_METER_WINDOW_MS: "300" },
+    env: {
+      MOSTRA_TEST_OPERATOR_PORT: String(controlPort),
+      MOSTRA_TEST_METER_WINDOW_MS: "300",
+      ...env,
+    },
   });
   expect(server.status.status, server.stderr()).toBe("started");
   const owner = new GatewayHome();
@@ -82,7 +87,7 @@ async function hosting(bounds: Record<string, unknown>) {
   const { url } = ok<{ url: string }>(
     await owner.client.call("share/start", { artifact: { artifactId }, via: "remote" }),
   );
-  return { server, owner, url, artifactId, operator: control(controlPort) };
+  return { server, owner, url, artifactId, data, operator: control(controlPort) };
 }
 
 /** The draft revision each view last saw. */
@@ -496,4 +501,31 @@ describe("one home's refused event (MT-08)", () => {
     );
     expect(refused.length).toBeGreaterThanOrEqual(2);
   }, 300_000);
+});
+
+describe("version files nothing references (MT-08)", () => {
+  let hosted: Awaited<ReturnType<typeof hosting>>;
+
+  beforeAll(async () => {
+    hosted = await hosting(
+      {},
+      { MOSTRA_TEST_FILE_GRACE_MS: "500", MOSTRA_TEST_SIGNIN_SWEEP_MS: "250" },
+    );
+  }, 300_000);
+
+  afterAll(async () => {
+    await hosted.owner.stop();
+    await stopServer(hosted.server);
+  });
+
+  it("collects a removed page's files once no home references them (AJ-22)", async () => {
+    const files = () =>
+      readdirSync(join(hosted.data, "files")).filter((name) => /^[0-9a-f]{64}$/.test(name));
+    expect(files().length).toBeGreaterThan(0);
+    const routeId = (
+      /\/a\/(rte_[0-9A-Z]{26})/.exec(new URL(hosted.url).pathname) as RegExpExecArray
+    )[1];
+    expect((await hosted.operator.handle("remove", routeId)).status).toBe(200);
+    await eventually(async () => files().length === 0, 30_000);
+  }, 120_000);
 });

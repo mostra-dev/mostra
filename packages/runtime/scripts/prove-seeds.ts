@@ -10345,6 +10345,14 @@ const SEEDS: readonly Seed[] = [
     to: '            return "events";',
     check: integration("storage-bounds.test.ts", "AJ-44"),
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-22: version files nothing references stay on disk",
+    file: "src/server/sweep.ts",
+    from: "      rmSync(join(filesDir, sha), { force: true });\n",
+    to: "",
+    check: integration("storage-bounds.test.ts", "AJ-22"),
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");

@@ -337,6 +337,11 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
   const sweep = startSweep({
     directory: data.directory,
     log,
+    // Version files no home references go after a day (MT-08).
+    filesDir: join(options.data, "files"),
+    ...(Number(options.env["MOSTRA_TEST_FILE_GRACE_MS"]) > 0
+      ? { fileGraceMs: Number(options.env["MOSTRA_TEST_FILE_GRACE_MS"]) }
+      : {}),
     ...(Number(options.env["MOSTRA_TEST_SIGNIN_SWEEP_MS"]) > 0
       ? { everyMs: Number(options.env["MOSTRA_TEST_SIGNIN_SWEEP_MS"]) }
       : {}),

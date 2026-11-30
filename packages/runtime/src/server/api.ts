@@ -5,7 +5,7 @@
  * (`PUT /files/<sha256>`). Never on a user-content domain (D165 item 7).
  */
 import { createHash, randomBytes } from "node:crypto";
-import { createWriteStream, existsSync, renameSync } from "node:fs";
+import { createWriteStream, renameSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
@@ -464,9 +464,9 @@ export function createApi(options: ApiOptions): Api {
       );
       return;
     }
-    if (existsSync(target)) await rm(scratch, { force: true });
-    else renameSync(scratch, target);
-    home.uploaded(sha, size);
+    // Bytes that hash to the name are the file, whoever stored it first: placed over it, in the
+    // transaction that records it (MT-08).
+    home.uploaded(sha, size, () => renameSync(scratch, target));
     options.stored?.(who.homeId, size);
     send(response, 201, { sha256: sha, size });
   };

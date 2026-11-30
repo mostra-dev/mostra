@@ -159,7 +159,11 @@ export interface HostedHome {
    */
   wanted(sha256: string): number | undefined;
   /** Records a file this home uploaded (`PUT /files/<sha256>`, §18.2). */
-  uploaded(sha256: string, size: number): void;
+  /**
+   * A version file this home uploaded: `place` puts its bytes where files are kept, inside the
+   * transaction that records them, so no collection can come between (MT-08).
+   */
+  uploaded(sha256: string, size: number, place?: () => void): void;
   /** Pauses or resumes an artifact as its owner or the operator (D165 item 14). */
   pause(
     artifactId: string,
@@ -1549,8 +1553,13 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       }
       return undefined;
     },
-    uploaded(sha, size) {
-      directory.write((db) => holdFile(db, sha, size));
+    uploaded(sha, size, place) {
+      // The file is put in place in the same transaction that references it, so the collector of
+      // files nothing references (MT-08) never takes it in between.
+      directory.write((db) => {
+        place?.();
+        holdFile(db, sha, size);
+      });
       for (const files of pending.values()) files.delete(sha);
     },
     pause: (artifactId, change) => interaction.pause(artifactId, change),
