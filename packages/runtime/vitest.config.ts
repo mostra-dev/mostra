@@ -64,6 +64,8 @@ const REMOTE_ACCESS = [
   "test/integration/authoring.test.ts",
   // MT-08: sign-in, device codes and OAuth against an adversary.
   "test/integration/signin-guards.test.ts",
+  // MT-08: page access against an adversary.
+  "test/integration/page-access.test.ts",
 ];
 const REMOTE = [...REMOTE_HOSTING, ...REMOTE_ACCESS];
 // WP-24: demos built through their spec, and the page's exports (D185), about two minutes. Listed

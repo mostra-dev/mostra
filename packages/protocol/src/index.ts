@@ -343,6 +343,7 @@ export {
   isDemoBuild,
   manifestProblem,
   SubmissionPolicy,
+  TALLY_BATCH_DEFAULT,
   TALLY_CHOICES_MAX,
   TALLY_CHOICES_MIN,
   TallySpec,

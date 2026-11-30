@@ -130,8 +130,15 @@ export interface EphemeralBus {
   ): void;
   /** Sends a run's change to every view following it. */
   publishRun(artifactId: string, message: Extract<EphemeralMessage, { kind: "run" }>): void;
-  /** Sends a live update to every view reading the source. */
-  publishLive(artifactId: string, message: Extract<EphemeralMessage, { kind: "live" }>): void;
+  /**
+   * Sends a live update to every view reading the source; `per`, when given, chooses each view's
+   * own message by its view ID (a tally's owner reads its exact counts, MT-08).
+   */
+  publishLive(
+    artifactId: string,
+    message: Extract<EphemeralMessage, { kind: "live" }>,
+    per?: (viewId: string) => Extract<EphemeralMessage, { kind: "live" }>,
+  ): void;
   /**
    * Sends one view its own roster or presence (D168), when it listens or polls now: each view's
    * is its own, under the visibility policy.
@@ -266,11 +273,13 @@ export function createEphemeralBus(
         if ((view.runs.get(message.run.runId) ?? 0) > at) deliver(view, message);
       }
     },
-    publishLive(artifactId, message) {
+    publishLive(artifactId, message, per) {
       const at = now();
-      for (const view of views.values()) {
+      for (const [viewId, view] of views) {
         if (view.artifactId !== artifactId) continue;
-        if ((view.live.get(message.live.key)?.until ?? 0) > at) deliver(view, message);
+        if ((view.live.get(message.live.key)?.until ?? 0) > at) {
+          deliver(view, per ? per(viewId) : message);
+        }
       }
     },
     send(artifactId, viewId, message) {

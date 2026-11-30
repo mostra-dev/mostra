@@ -104,6 +104,13 @@ export interface ListenerChecks {
   readonly streams?: () => boolean;
   /** The client's address of a request (a remote server's trusted proxies); default its peer. */
   readonly client?: (incoming: import("node:http").IncomingMessage) => string | undefined;
+  /**
+   * Whether an artifact, or a version of it, is withheld (a hosted page an operator quarantined):
+   * every request of a session for it is refused, not only a new view, so a page open when it was
+   * taken down takes no more answers, runs or reads (MT-08). `versionId` is `""` for a session
+   * bound to no version (the shell's), which the artifact's own quarantine still holds.
+   */
+  readonly blocked?: (artifactId: string, versionId: string) => Refusal | undefined;
   /** The server's own pages, in its operator's theme (D171); Studio, named Mostra, by default. */
   readonly pages?: () => Pages;
 }
@@ -200,7 +207,10 @@ export function mount(
       }
       // 2. The rate limit holds every attempt while too many failed.
       if (route.tokenPath && artifactId !== undefined) {
-        const limited = checks.capabilities.limited(artifactId);
+        const limited = checks.capabilities.limited(
+          artifactId,
+          checks.client ? checks.client(incoming) : incoming.socket.remoteAddress,
+        );
         if (limited) return refuse(checks, limited, meta);
       }
       // 3. The session: a stream ticket on a stream route, else the cookie, or the frame header
@@ -255,6 +265,9 @@ export function mount(
         // 5. The scope.
         const denied = scopeRefusal(route, params, session.grant.scopes);
         if (denied) return refuse(checks, denied, meta);
+        // 6. A page withheld since its session began serves its session nothing more (MT-08).
+        const withheld = checks.blocked?.(artifactId, session.versionId ?? "");
+        if (withheld) return refuse(checks, withheld, meta);
       }
       if (!route.handler) return refuse(checks, NOT_SERVED_YET(request.method, url.pathname), meta);
       return route.handler({

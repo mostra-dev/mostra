@@ -197,7 +197,7 @@ export {
   runState,
 } from "./runs.ts";
 export { SubmitConflict } from "./submissions.ts";
-export { tallyField, tallyState } from "./tally.ts";
+export { type TallyState, tallyField, tallyState } from "./tally.ts";
 export { createTeamTraffic, type TeamTraffic } from "./team.ts";
 export { viewerForSpec } from "./viewers.ts";
 

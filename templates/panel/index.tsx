@@ -15,6 +15,7 @@ export const artifact = defineArtifact({
       field: "scorecard.recommendation",
       choices: ["strong-yes", "yes", "no", "strong-no"],
       minTotal: 4,
+      batch: 4,
     },
   ],
   kit: { theme: "studio" },

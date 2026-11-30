@@ -653,6 +653,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     ...(options.crops ? { crops: options.crops } : {}),
     ...(options.beforeSubmit ? { beforeSubmit: options.beforeSubmit } : {}),
     ...(options.hosted?.admitSubmit ? { admitSubmit: options.hosted.admitSubmit } : {}),
+    ...(options.hosted?.blocked ? { blocked: options.hosted.blocked } : {}),
     ...(options.revisions ? { revisions: options.revisions } : {}),
     ...(options.bus ? { bus: options.bus } : {}),
   });
@@ -1261,6 +1262,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     // The shell's own stream is refused where streams don't pass, as the frame's is (D158 item 5).
     streams: () => way().streams(),
     ...(hosted?.client ? { client: hosted.client } : {}),
+    ...(hosted?.blocked ? { blocked: hosted.blocked } : {}),
   });
 
   const shellMissing = (): Response =>
@@ -1435,8 +1437,8 @@ export function createGateway(options: GatewayOptions): Gateway {
       const launch = body["token"] === undefined && body["launch"] !== undefined;
       const browser = browserKey(artifactId, body["browser"]);
       let grant = launch
-        ? capabilities.presentLaunch(body["launch"], artifactId, false, origin)
-        : capabilities.presentToken(body["token"], artifactId, origin);
+        ? capabilities.presentLaunch(body["launch"], artifactId, false, origin, context.client)
+        : capabilities.presentToken(body["token"], artifactId, origin, context.client);
       if (isRefusal(grant)) return refuse(checks, grant, meta);
       // A live session from another link is never replaced silently (D98 item 8): a page elsewhere
       // could send the viewer to its own, narrower link and take over their tabs.
@@ -1501,8 +1503,8 @@ export function createGateway(options: GatewayOptions): Gateway {
       // finding 3), and a launch ticket is spent here, so it opens one session however many
       // exchanges presented it while the identity port answered (GPT review finding 1).
       const now = launch
-        ? capabilities.presentLaunch(body["launch"], artifactId, true, origin)
-        : capabilities.presentToken(body["token"], artifactId, origin);
+        ? capabilities.presentLaunch(body["launch"], artifactId, true, origin, context.client)
+        : capabilities.presentToken(body["token"], artifactId, origin, context.client);
       if (isRefusal(now)) return refuse(checks, now, meta);
       grant = now;
       const made = browser === undefined ? undefined : madeSessions.get(browser);
@@ -1841,6 +1843,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     mode: () => modeOf(wayOf(), group),
     streams: () => wayOf().streams(),
     ...(hosted?.client ? { client: hosted.client } : {}),
+    ...(hosted?.blocked ? { blocked: hosted.blocked } : {}),
   });
 
   const artifactRoutes = (
@@ -2620,7 +2623,14 @@ export function createGateway(options: GatewayOptions): Gateway {
       handler(appOpenMethod, async (params, session): Promise<AppOpenResult> => {
         // The link's secret authorizes, as in a browser (D06), and only while the home serves the
         // address it was made for: the app channel has none of its own (D175 item 4, R01-4).
-        const grant = capabilities.presentToken(params.token, params.artifactId, servesShell);
+        const grant = capabilities.presentToken(
+          params.token,
+          params.artifactId,
+          servesShell,
+          // The app channel's caller is the session's account: one account's wrong secrets hold
+          // back no one else's (MT-08).
+          `app:${String(session.attributes["accountId"] ?? "")}`,
+        );
         if (isRefusal(grant)) return fail(grant);
         // A link minted without a viewer acts as the home's local user, and on a hosted home as
         // the account the session's grant names (verified, kind `account`).

@@ -120,6 +120,8 @@ export interface BrowserRoutesOptions {
     page: PageIdentity,
     context: RouteContext,
   ) => Promise<(Refusal & { readonly retryAfter?: number }) | undefined>;
+  /** Whether a hosted page's version is withheld by an operator's quarantine (MT-08). */
+  readonly blocked?: (artifactId: string, versionId: string) => Refusal | undefined;
   /** A crop's bytes by its SHA-256, checked; absent where the home keeps none (WP-20). */
   readonly crops?: (sha256: string) => Promise<Uint8Array | undefined>;
   /**
@@ -282,6 +284,20 @@ export function browserRoutes(options: BrowserRoutesOptions): BrowserRoutes {
     context: RouteContext,
     request: { readonly viewId: string; readonly expectedRevision: unknown },
   ): Promise<Response | undefined> => {
+    // A submit from the shell, whose session names no version, is held to the quarantine of the
+    // version its view shows (MT-08): the session's own routes hold the artifact's.
+    if (options.blocked) {
+      const page = pageOf(context);
+      let versionId: string | undefined;
+      try {
+        versionId = interaction.viewVersion(page, request.viewId);
+      } catch {
+        versionId = undefined;
+      }
+      const withheld =
+        versionId === undefined ? undefined : options.blocked(page.artifactId, versionId);
+      if (withheld) return jsonResponse(withheld.diagnostic, { status: withheld.status });
+    }
     if (!options.admitSubmit) return undefined;
     // A repeat of a recorded submit answers that submission, and one a paused page or a view not
     // the page's refuses is refused before anything is recorded: neither spends the submission

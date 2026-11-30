@@ -1047,6 +1047,18 @@ export const MIGRATIONS: readonly Migration[] = [
         );
         CREATE INDEX authoring_dir_at ON authoring_dir (at);
       `);
+      // The counts a tally shows viewers (MT-08): taken in the submit transaction each time a
+      // field's answers reach a multiple of its batch, so a count never moves with one answer.
+      // Nothing is shown before the first batch; the page's owner reads the counts themselves.
+      db.exec(`
+        CREATE TABLE tally_shown (
+          artifact_id TEXT NOT NULL,
+          field_id TEXT NOT NULL,
+          counts_json TEXT NOT NULL,
+          total INTEGER NOT NULL CHECK (total >= 0),
+          PRIMARY KEY (artifact_id, field_id)
+        );
+      `);
     },
   },
 ];
