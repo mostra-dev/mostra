@@ -348,6 +348,8 @@ export interface HostedAddressing {
     readonly artifactId: string;
     readonly tokenId: string;
     readonly viewerId: string;
+    /** The shell origin the link was minted for: where the page shows. */
+    readonly shellOrigin: string;
   }) => Promise<HostedChrome>;
   /**
    * Before a submit from the shell or the frame (D165 item 13): sign-in when the artifact asks for
@@ -886,7 +888,12 @@ export function createGateway(options: GatewayOptions): Gateway {
     // (`viewed`): both before the view is recorded, so a failure leaves no view without a load
     // (review finding R01-10), and an inline view is counted as a browser's is (R02-16).
     const chrome = hosted?.chrome
-      ? await hosted.chrome({ artifactId, tokenId: grant.tokenId, viewerId })
+      ? await hosted.chrome({
+          artifactId,
+          tokenId: grant.tokenId,
+          viewerId,
+          shellOrigin: grant.shellOrigin,
+        })
       : undefined;
     const viewId = interaction.openView({
       artifactId,

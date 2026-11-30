@@ -798,6 +798,72 @@ describe("operator ports (HO-09)", () => {
     await operator.set({ providers: [] });
   }, 60_000);
 
+  it("offers no page sign-in on a host the operator supplies, and refuses one started there (AJ-28)", async () => {
+    const home = await homeOf();
+    const outside = `pages.tenant.localhost:${port}`;
+    await operator.set({
+      routing: { [outside]: { shell: { domain: outside, home } } },
+      linkHost: outside,
+    });
+    try {
+      const { answer: shared } = await share();
+      const url = ok<{ url: string }>(shared).url;
+      expect(new URL(url).host).toBe(outside);
+      const browser = new Browser();
+      const link = new URL(url);
+      const api = `${link.pathname}/_mostra`;
+      const shell = `${link.protocol}//${link.host}`;
+      const exchange = await browser.fetchJson(shell, `${api}/session`, {
+        body: { token: link.hash.slice("#t=".length) },
+      });
+      expect(exchange.status, exchange.body).toBe(200);
+      browser.shells.set(`${shell}${link.pathname}`, exchange.json<{ session: string }>().session);
+      const csrf = exchange.json<{ csrf: string }>().csrf;
+      const ticket = await browser.fetchJson(shell, `${api}/ticket`, { body: {}, csrf });
+      expect(ticket.status, ticket.body).toBe(200);
+      expect(ticket.json<{ hosted?: { signIn?: boolean } }>().hosted?.signIn).toBe(false);
+      const started = await browser.fetchJson(shell, `${api}/session/signin/start`, {
+        body: { challenge: "c".repeat(43) },
+        csrf,
+      });
+      expect(started.status).toBe(403);
+      expect(started.body).toContain("MOSTRA_HYGIENE_ORIGIN_REFUSED");
+      // Nor does the authorization server take that host's shell as one of its own clients.
+      const authorize = await send(
+        port,
+        `api.localhost:${port}`,
+        `/oauth/authorize?${new URLSearchParams({
+          response_type: "code",
+          client_id: `http://${outside}/_mostra/signin`,
+          redirect_uri: `http://${outside}/_mostra/signin`,
+          code_challenge: "c".repeat(43),
+          code_challenge_method: "S256",
+          state: "s",
+        })}`,
+      );
+      expect(authorize.status).toBe(400);
+      expect(authorize.headers["location"]).toBeUndefined();
+    } finally {
+      await operator.set({ routing: {}, linkHost: null });
+    }
+    // On the server's own domain, the same kind of page offers it.
+    const { answer: own } = await share();
+    const ownLink = new URL(ok<{ url: string }>(own).url);
+    expect(ownLink.host).toBe(`content.localhost:${port}`);
+    const browser = new Browser();
+    const shell = `${ownLink.protocol}//${ownLink.host}`;
+    const api = `${ownLink.pathname}/_mostra`;
+    const exchange = await browser.fetchJson(shell, `${api}/session`, {
+      body: { token: ownLink.hash.slice("#t=".length) },
+    });
+    browser.shells.set(`${shell}${ownLink.pathname}`, exchange.json<{ session: string }>().session);
+    const ticket = await browser.fetchJson(shell, `${api}/ticket`, {
+      body: {},
+      csrf: exchange.json<{ csrf: string }>().csrf,
+    });
+    expect(ticket.json<{ hosted?: { signIn?: boolean } }>().hosted?.signIn).toBe(true);
+  }, 120_000);
+
   it("links no instance for an operator's key used on /mcp first (Fable review, 3)", async () => {
     const key = "op-key-bob-3a9c7e1f5d2b8a4c6e0f";
     await operator.set({

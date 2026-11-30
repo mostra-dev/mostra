@@ -260,7 +260,7 @@ export interface HostedServices {
   readonly rateLimits: HostedPagesOptions["rateLimits"];
   /** Who owns a home, as its pages' sender line names them. */
   readonly owner: (homeId: string) => HomeOwner;
-  readonly signInOffered: () => boolean;
+  readonly signInOffered: (shellOrigin: string) => boolean;
   readonly madeWith?: { readonly href?: string } | undefined;
   /** The server's own pages, in its operator's theme and name (D171). */
   readonly pages?: (() => ServerPages) | undefined;
@@ -1580,7 +1580,12 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
     },
     authoringLinks() {
       const rows = directory.read((db) =>
-        db.all<{ id: string; is_default: number; authoring: AuthoringMode | null; linked_at: string }>(
+        db.all<{
+          id: string;
+          is_default: number;
+          authoring: AuthoringMode | null;
+          linked_at: string;
+        }>(
           "SELECT id, is_default, authoring, linked_at FROM instance_link WHERE home_id = ? AND revoked_at IS NULL ORDER BY linked_at DESC",
           id,
         ),

@@ -58,7 +58,8 @@ export interface HostedPagesOptions {
   ) => { readonly id: string; readonly label: string } | undefined;
   readonly owner: () => HomeOwner;
   /** Whether the server can sign a viewer in (an identity provider is configured or supplied). */
-  readonly signInOffered: () => boolean;
+  /** Whether a page whose shell is at `shellOrigin` offers sign-in (only on the server's own domains). */
+  readonly signInOffered: (shellOrigin: string) => boolean;
   readonly operator: Operator;
   readonly clients: ClientAddresses;
   readonly rates: RateLimiter;
@@ -392,6 +393,18 @@ export function hostedPages(
           meta(context),
         );
       }
+      // Only a shell on one of the server's own domains starts a page's sign-in: its code is the
+      // person's, and a host an operator supplies is the tenant's (MT-08).
+      const shellOrigin = context.request.headers.get("origin") ?? "";
+      if (!options.signInOffered(shellOrigin)) {
+        return helpers.refuse(
+          refusal(
+            "MOSTRA_HYGIENE_ORIGIN_REFUSED",
+            "This page's address offers no sign-in; open it at the server's own address to sign in.",
+          ),
+          meta(context),
+        );
+      }
       const started = options.signin.start(
         {
           homeId: options.homeId,
@@ -620,7 +633,7 @@ export function hostedPages(
                   verified: false,
                 }
               : { kind: "named", ...(viewer.name ? { name: viewer.name } : {}), verified: false },
-        signIn: viewer.kind !== "account" && options.signInOffered(),
+        signIn: viewer.kind !== "account" && options.signInOffered(input.shellOrigin),
         ...(policy.footer !== undefined ? { footer: policy.footer } : {}),
         ...(policy.afterSubmit !== undefined ? { afterSubmit: policy.afterSubmit } : {}),
         ...((policy.madeWith?.show ?? options.madeWith !== undefined)

@@ -77,6 +77,7 @@ describe("a server an owner is linked to (MT-08)", () => {
   }, 120_000);
 
   it("runs a relayed call only in a version of the artifact the server hosts (AJ-41)", async () => {
+    await link(false);
     const hosted = await owner.publish("directory");
     const local = await owner.publish("actions");
     ok(

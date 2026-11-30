@@ -24,8 +24,8 @@ import { request as httpsRequest } from "node:https";
 import type { LookupFunction } from "node:net";
 import { isIP } from "node:net";
 import type { Ledger } from "../ledger/index.ts";
-import { forbiddenAddress } from "../net/index.ts";
 import type { Environment, Log } from "../log.ts";
+import { forbiddenAddress } from "../net/index.ts";
 
 /** The largest metadata document read. */
 const MAX_DOCUMENT_BYTES = 64 * 1024;
@@ -67,7 +67,6 @@ export interface ClientRefusal {
     | "invalid_client_metadata";
   readonly description: string;
 }
-
 
 /** Whether a redirect URI a request names is one the client's list allows. */
 export function redirectAllowed(registered: readonly string[], asked: string): boolean {
@@ -284,10 +283,13 @@ export function createClients(options: ClientsOptions): Clients {
     try {
       answer = await fetchDocument(url);
     } catch (error) {
+      // Why, in the server's log only: the reason can carry what the server's resolver answered
+      // (private addresses, which internal names exist), which nobody asking learns (MT-08).
       log.warn("oauth.cimd_refused", { client: url.href, reason: (error as Error).message });
       return {
         error: "invalid_client",
-        description: `The client's metadata document can't be fetched: ${(error as Error).message}.`,
+        description:
+          "The client's metadata document can't be fetched from this server: it must be served over https from a public address, within 5 s and 64 KiB, without a redirect.",
       };
     }
     if (answer.status !== 200) {

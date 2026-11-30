@@ -250,8 +250,9 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
       finish: (input) => (authorizer as Authorize).finishViewerSignin(input),
       signOutUrl: (shellOrigin) => (authorizer as Authorize).viewerSignOutUrl(shellOrigin),
     },
-    signInOffered: () =>
-      (config.identityProviders?.length ?? 0) > 0 || (operator?.has.identity ?? false),
+    signInOffered: (shellOrigin) =>
+      ownShellOrigin(shellOrigin) &&
+      ((config.identityProviders?.length ?? 0) > 0 || (operator?.has.identity ?? false)),
     // On by default for every page, self-hosted included; an operator's `policy.link` turns it
     // off for the pages it promises unbranded (D171 item 5).
     madeWith: { href: MADE_WITH_HREF },
@@ -414,20 +415,18 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
   });
   // The authorization server's clients and browser pages (INTERFACES §18.5).
   const scheme = config.scheme ?? "https";
+  /** Whether an origin is the hosted shell of one of this server's own user-content domains. */
+  const ownShellOrigin = (origin: string): boolean =>
+    origin.startsWith(`${scheme}://`) && domains.includes(origin.slice(scheme.length + 3));
   const oauthClients = createClients({
     directory: data.directory,
     log,
     env: options.env,
     ...(config.operatorClients !== undefined ? { operatorClients: config.operatorClients } : {}),
-    isShellOrigin: (origin) => {
-      if (!origin.startsWith(`${scheme}://`)) return false;
-      const host = origin.slice(scheme.length + 3);
-      if (domains.includes(host)) return true;
-      return (
-        data.directory.read((db) => db.get("SELECT 1 FROM operator_host WHERE host = ?", host)) !==
-        undefined
-      );
-    },
+    // A page's sign-in code goes only to a shell on one of this server's own domains: a host an
+    // operator supplies (a tenant's own domain, whose DNS and TLS are the tenant's) is no
+    // first-party client, and its pages offer no sign-in (MT-08).
+    isShellOrigin: (origin) => ownShellOrigin(origin),
   });
   let providers: BuiltInProvider[];
   try {
