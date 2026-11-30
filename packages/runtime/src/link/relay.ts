@@ -36,7 +36,7 @@ import type { BindingSession } from "./binding.ts";
 export interface OwnerRelayOptions {
   readonly ledger: Ledger;
   readonly log: Log;
-  readonly actions: Pick<Actions, "runRelayed" | "cancelRelayed" | "callRelayed">;
+  readonly actions: Pick<Actions, "admitRelayed" | "runRelayed" | "cancelRelayed" | "callRelayed">;
   readonly now: () => number;
   /**
    * Tests: this many accepted runs lose their acknowledgement (the binding drops before the
@@ -285,6 +285,13 @@ export function createOwnerRelay(options: OwnerRelayOptions): OwnerRelay {
         params.artifactId,
       );
       if (!version) throw invalid(`This instance has no version ${params.versionId} to run.`);
+      // What a local run's page meets is met here too, before anything is recorded: a function
+      // the version doesn't have, or arguments too large or unserializable (MT-08).
+      options.actions.admitRelayed({
+        versionId: params.versionId,
+        fnId: params.fnId,
+        args: params.args,
+      });
       const startedAt = new Date(options.now()).toISOString();
       // No key or viewer here: the hosted home holds the run's key (D130) and its viewer, and a
       // local run's key never meets a hosted one.
@@ -356,14 +363,19 @@ export function createOwnerRelay(options: OwnerRelayOptions): OwnerRelay {
   };
 
   /** Each run the hosted home asks about, from what it holds on. */
-  const reconcile = (params: PortRelayReconcileParams): PortRelayReconcileResult => {
+  const reconcile = (
+    server: string,
+    params: PortRelayReconcileParams,
+  ): PortRelayReconcileResult => {
     const held = new Map((params.held ?? []).map((entry) => [entry.runId, entry]));
     return {
       runs: ledger.read((db) =>
         params.runs.map((runId) => {
           const row = db.get<RunRow>(
-            "SELECT a.* FROM action_run a JOIN relayed_run r ON r.run_id = a.id WHERE a.id = ?",
+            // Only a run this server relayed: another linked server learns nothing of it (MT-08).
+            "SELECT a.* FROM action_run a JOIN relayed_run r ON r.run_id = a.id WHERE a.id = ? AND r.server = ?",
             runId,
+            server,
           );
           if (!row) return { runId, state: "unknown-to-owner" as const };
           const position = held.get(runId);
@@ -401,6 +413,16 @@ export function createOwnerRelay(options: OwnerRelayOptions): OwnerRelay {
         }),
       );
     }
+    // The version must be that artifact's own, as a run's is: a call names no other artifact's
+    // code or secrets on this machine (MT-08).
+    const version = ledger.read((db) =>
+      db.get<{ id: string }>(
+        "SELECT id FROM version WHERE id = ? AND artifact_id = ?",
+        params.versionId,
+        params.artifactId,
+      ),
+    );
+    if (!version) throw invalid(`This instance has no version ${params.versionId} to call.`);
     const abort = new AbortController();
     const lines = await options.actions.callRelayed(
       {
@@ -474,11 +496,15 @@ export function createOwnerRelay(options: OwnerRelayOptions): OwnerRelay {
         }
         case portRelayCancelMethod.method: {
           const { runId } = portRelayCancelMethod.params.parse(params);
-          options.actions.cancelRelayed(runId);
+          // Only a run this server relayed: no other linked server can cancel it (MT-08).
+          const relayedHere = ledger.read((db) =>
+            db.get("SELECT 1 FROM relayed_run WHERE run_id = ? AND server = ?", runId, server),
+          );
+          if (relayedHere) options.actions.cancelRelayed(runId);
           return {};
         }
         case portRelayReconcileMethod.method:
-          return reconcile(portRelayReconcileMethod.params.parse(params));
+          return reconcile(server, portRelayReconcileMethod.params.parse(params));
         case portRelayCallMethod.method:
           return call(server, session, portRelayCallMethod.params.parse(params));
         default:
