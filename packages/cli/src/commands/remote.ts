@@ -26,7 +26,7 @@ const LOGIN_WAIT_MS = 10 * 60_000;
 /** Each wait asks the instance for this long, so a slow approval never meets a request timeout. */
 const LOGIN_STEP_MS = 30_000;
 
-/** `mostra login [<server>] [--default]`. */
+/** `mostra login [<server>] [--default] [--authoring]`. */
 export const loginCommand: CommandDef = defineCommand({
   path: ["login"],
   summary:
@@ -44,7 +44,13 @@ export const loginCommand: CommandDef = defineCommand({
       name: "default",
       kind: "boolean",
       summary:
-        "Make this machine the account's default, the one chat apps create pages on. Default: the first machine linked.",
+        "Ask to make this machine the account's default, the one chat apps build pages on: the page you approve it on offers a box to tick.",
+    },
+    {
+      name: "authoring",
+      kind: "boolean",
+      summary:
+        "Let chat apps you've allowed build pages on this machine, which runs their code here. Off unless given; signing in again without it turns it off.",
     },
     {
       name: "key-file",
@@ -63,6 +69,12 @@ export const loginCommand: CommandDef = defineCommand({
     if (keyFile !== undefined) {
       if (typeof server !== "string")
         throw usage("Name the server the key is for: mostra login <server> --key-file <file>.");
+      // A machine an operator's key links never builds chat apps' pages (MT-08).
+      if (context.flags["default"] === true || context.flags["authoring"] === true) {
+        throw usage(
+          "A machine linked with an operator's key doesn't build chat apps' pages: leave out --default and --authoring.",
+        );
+      }
       let key: string;
       try {
         key = readFileSync(resolve(context.cwd, keyFile), "utf8").trim();
@@ -74,21 +86,29 @@ export const loginCommand: CommandDef = defineCommand({
       const linked = await context.call(remoteLinkMethod, {
         server: server.replace(/\/+$/, ""),
         key,
-        ...(context.flags["default"] === true ? { default: true } : {}),
       });
       return {
         result: { status: "signed-in", ...linked },
         human: `Linked to ${linked.server} for ${linked.account.name ?? linked.account.id} with the operator's key. This machine is ${linked.instanceId}.\n`,
       };
     }
+    const authoring = context.flags["authoring"] === true;
+    // Building chat apps' pages goes to the account's default machine, so `--authoring` asks for
+    // that too: the approval page offers the box either way, and only the person's tick decides.
+    const askDefault = context.flags["default"] === true || authoring;
     const started = await context.call(remoteLoginMethod, {
       ...(typeof server === "string" ? { server: server.replace(/\/+$/, "") } : {}),
-      ...(context.flags["default"] === true ? { default: true } : {}),
+      ...(askDefault ? { default: true } : {}),
+      ...(authoring ? { authoring: true } : {}),
     });
     const where = started.verificationUriComplete ?? started.verificationUri;
     context.emit(
       { kind: "code", ...started },
-      `Open ${where} and check that it shows the code ${started.userCode}, then approve.\nWaiting for you to approve…`,
+      `Open ${where} and check that it shows the code ${started.userCode}, then approve.${
+        askDefault
+          ? " To build your chat apps' pages on this machine, tick the box for it as you approve."
+          : ""
+      }\nWaiting for you to approve…`,
     );
     const deadline = Date.now() + LOGIN_WAIT_MS;
     for (;;) {

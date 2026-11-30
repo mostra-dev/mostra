@@ -126,7 +126,7 @@ describe("MCP conformance of the remote endpoint (MC-04)", () => {
     expect(server.status.status, server.stderr()).toBe("started");
     // The account's default instance, so the tools that author reach an owner.
     await owner.start({ env: ownerEnv(port) });
-    await ownerSignIn(owner.client, port, "Ada");
+    await ownerSignIn(owner.client, port, "Ada", { forChatApps: true });
     proxy = await bearerProxy(port, await mcpAccessToken(port, "Ada"));
   }, 240_000);
 

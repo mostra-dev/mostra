@@ -102,7 +102,7 @@ describe("MCP Apps through the remote MCP server (D175 item 8)", () => {
     await owner.start({
       env: { ...ownerEnv(port), MOSTRA_MCP_WORKSPACE: tempDir("mcp-apps-workspace") },
     });
-    await ownerSignIn(owner.client, port, "Ada");
+    await ownerSignIn(owner.client, port, "Ada", { forChatApps: true });
     accessToken = await mcpAccessToken(port, "Ada");
   }, 120_000);
 

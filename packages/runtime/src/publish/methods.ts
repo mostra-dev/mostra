@@ -25,6 +25,7 @@ import {
 } from "@mostra/protocol";
 import { handler, type MethodHandler } from "../protocol-server/index.ts";
 import type { Registry } from "../registry/index.ts";
+import { PAGE_CODE_ATTRIBUTE } from "./page-code.ts";
 import type { Publisher } from "./publisher.ts";
 
 /**
@@ -83,10 +84,18 @@ export function artifactMethods(options: {
   readonly notify?: (session: number, method: string, params: Record<string, unknown>) => void;
 }): MethodHandler[] {
   const { registry } = options;
+  /**
+   * How a session may build (MT-08): `browser` only for the owner's relayed authoring on a machine
+   * an operator's key links, which sets the attribute; no client can set it.
+   */
+  const pageCodeOf = (session: { readonly attributes: Readonly<Record<string, unknown>> }) =>
+    session.attributes[PAGE_CODE_ATTRIBUTE] === "browser" ? ("browser" as const) : ("run" as const);
   return [
-    handler(artifactCreateMethod, (params) => options.publisher().create(params)),
-    handler(artifactPublishMethod, async (params) => {
-      const receipt = await options.publisher().publish(params);
+    handler(artifactCreateMethod, (params, session) =>
+      options.publisher().create(params, pageCodeOf(session)),
+    ),
+    handler(artifactPublishMethod, async (params, session) => {
+      const receipt = await options.publisher().publish(params, pageCodeOf(session));
       options.published?.(receipt.artifactId);
       return options.link ? { ...receipt, ...(await options.link(receipt.artifactId)) } : receipt;
     }),
@@ -103,7 +112,7 @@ export function artifactMethods(options: {
           ? (stage: string) =>
               options.notify?.(session.id, ARTIFACT_PROGRESS, { progressToken: token, stage })
           : undefined;
-      return options.publisher().verify(params, progress);
+      return options.publisher().verify(params, progress, pageCodeOf(session));
     }),
     handler(artifactExportMethod, (params, session) => {
       const canonical = { ...params, artifact: canonicalRef(params.artifact) };

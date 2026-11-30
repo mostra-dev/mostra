@@ -11,6 +11,7 @@ import { safeHref } from "@mostra/themes";
 import * as z from "zod";
 import type { AppearanceConfig } from "../gateway/index.ts";
 import type { Environment } from "../log.ts";
+import type { BoundsConfig } from "./bounds.ts";
 import { validProxies } from "./clients.ts";
 
 /** A rate: `count` per `per` (a duration such as `1m`, as links' lifetimes are written). */
@@ -195,7 +196,15 @@ export interface RemoteServerConfig {
    * epoch.
    */
   readonly metering?: { readonly windowSeconds?: number | undefined } | undefined;
+  /**
+   * What the server holds and does for anyone, at most (MT-08): each bound a setting with a
+   * documented default (`bounds.ts`), whatever an operator allows an account.
+   */
+  readonly bounds?: BoundsConfig | undefined;
 }
+
+/** A whole number of bytes, at least one kibibyte. */
+const Bytes = z.int().min(1024);
 
 /** The schema of {@link RemoteServerConfig}. */
 const Config: z.ZodType<RemoteServerConfig> & { readonly shape: Record<string, unknown> } =
@@ -271,6 +280,30 @@ const Config: z.ZodType<RemoteServerConfig> & { readonly shape: Record<string, u
               "must be whole minutes that divide an hour (60, 120, 180, 240, 300, 360, 600, 720, 900, 1200, 1800 or 3600)",
           })
           .optional(),
+      })
+      .optional(),
+    bounds: z
+      .strictObject({
+        draftBytesPerArtifact: Bytes.optional(),
+        ledgerBytesPerHome: Bytes.optional(),
+        newAnonymousViewers: RateSchema.optional(),
+        threadsPerArtifact: z.int().min(1).optional(),
+        commentBytesPerArtifact: Bytes.optional(),
+        cropBytes: Bytes.optional(),
+        liveKeysPerView: z.int().min(1).max(4096).optional(),
+        bindingsPerAccount: z.int().min(1).optional(),
+        bindingFrameBytes: Bytes.max(256 * 1024 * 1024).optional(),
+        oauthStateBytes: z
+          .int()
+          .min(64)
+          .max(64 * 1024)
+          .optional(),
+        deviceCodesPerIp: RateSchema.optional(),
+        deviceCodesLive: z.int().min(1).optional(),
+        deviceCodeGuesses: RateSchema.optional(),
+        wrongSecrets: RateSchema.optional(),
+        slowReaderSeconds: z.int().min(1).max(3_600).optional(),
+        mcpRequestsPerToken: z.int().min(1).optional(),
       })
       .optional(),
     operatorClients: z

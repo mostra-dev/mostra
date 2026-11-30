@@ -5,9 +5,10 @@
  *
  * - **the instance** reads and writes the account's hosted home through a protocol session of its
  *   own in this process, as any host would (invariant 11); authoring (`artifact/create`, `verify`,
- *   `publish`) goes to the account's default owner instance through `port/relay.author`, and
- *   answers `MOSTRA_REMOTE_NO_INSTANCE` while none is connected;
- * - **the workspace** is the default owner instance's own, reached the same way;
+ *   `publish`) goes to one of the account's linked machines through `port/relay.author`, chosen by
+ *   `authoring.ts` (MT-08): the machine holding the page, else the person's chosen machine, else
+ *   one the operator runs that builds pages with no code of their own;
+ * - **the workspace** is that machine's own, reached the same way;
  * - **the docs** are the reference this build carries. There is no browser.
  *
  * Each call is counted (`mcp.calls`, with the client's `clientInfo` name, D148) and asked of the
@@ -39,6 +40,7 @@ import type { Log } from "../log.ts";
 import { runtimeRoot } from "../platform/index.ts";
 import { attachInProcess, type SocketClient } from "../protocol-server/index.ts";
 import type { Authenticated } from "./auth.ts";
+import { authoringCaller } from "./authoring.ts";
 import type { HostedHome } from "./hosted.ts";
 import type { Meter } from "./metering.ts";
 import type { Operator } from "./operator.ts";
@@ -81,15 +83,6 @@ export interface RemoteMcp {
   close(): Promise<void>;
 }
 
-function noInstance(): RpcError {
-  return new RpcError(
-    createDiagnostic("MOSTRA_REMOTE_NO_INSTANCE", {
-      message:
-        "No Mostra instance of this account is connected to the server, and building and verifying run there. Start Mostra on the linked machine (mostra daemon start), or link one with mostra login <server> --default.",
-    }),
-  );
-}
-
 /**
  * The reference this runtime carries: its build's copy (`dist/reference`, `dist/skill`), or the
  * repository's when it runs from source.
@@ -109,22 +102,6 @@ export function serverDocs(): McpDocs {
 export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
   const { log } = options;
 
-  /** The default owner instance's session on a home: the account's chat-host authoring goes there. */
-  const authorOn = (home: HostedHome) => {
-    const call = async (method: RelayAuthorMethod, params: unknown, timeoutMs: number) => {
-      const session = home.defaultOwnerSession();
-      if (session === undefined) throw noInstance();
-      const answer = await home.protocol.callSession(
-        session,
-        portRelayAuthorMethod.method,
-        { method, params } satisfies PortRelayAuthorParams,
-        timeoutMs,
-      );
-      return answer as unknown;
-    };
-    return call;
-  };
-
   const endpoint = createAuthorizedEndpoint(
     (authorization: McpAuthorization) => {
       const subject = authorization.subject as {
@@ -134,11 +111,13 @@ export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
         readonly root: string;
         readonly render: "app" | "link";
       };
-      const author = authorOn(subject.home);
+      const author = authoringCaller(subject.home);
+      const call = (method: RelayAuthorMethod, params: unknown, timeoutMs: number) =>
+        author.call(method, params, timeoutMs);
       // A directory names an artifact on the owner's machine: the owner says which it is.
       const resolveRef = async (ref: ArtifactRef): Promise<ArtifactRef> => {
         if (!("path" in ref)) return ref;
-        const found = (await author("artifact/get", { artifact: ref }, WORKSPACE_TIMEOUT_MS)) as {
+        const found = (await call("artifact/get", { artifact: ref }, WORKSPACE_TIMEOUT_MS)) as {
           id: string;
         };
         return { artifactId: found.id };
@@ -148,7 +127,7 @@ export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
           if (method.method === "artifact/publish") {
             // Published and hosted on the owner; the answer's link is the hosted default link,
             // once the version has arrived here (D165 item 5).
-            const receipt = (await author("artifact/publish", params, AUTHOR_TIMEOUT_MS)) as {
+            const receipt = (await call("artifact/publish", params, AUTHOR_TIMEOUT_MS)) as {
               artifactId: string;
               versionId: string;
             };
@@ -162,7 +141,7 @@ export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
             return { ...receipt, url: link.url, tokenId: link.tokenId } as R;
           }
           if (AUTHORING.has(method.method)) {
-            return (await author(
+            return (await call(
               method.method as RelayAuthorMethod,
               params,
               AUTHOR_TIMEOUT_MS,
@@ -192,12 +171,12 @@ export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
         // The owner resolves and checks every path itself: a relative one inside its workspace.
         resolveDir: (dir) => dir,
         allocateDir: async (title) =>
-          (await author("workspace/allocate", { title }, WORKSPACE_TIMEOUT_MS)) as string,
+          (await call("workspace/allocate", { title }, WORKSPACE_TIMEOUT_MS)) as string,
         async fingerprint(dir) {
           // An owner away, or one of an earlier release, can't tell: the run on its last source
           // is then left, and a new one asks the owner, as a write through the tools does.
           try {
-            const answer = (await author(
+            const answer = (await call(
               "workspace/fingerprint",
               { dir },
               WORKSPACE_TIMEOUT_MS,
@@ -208,13 +187,13 @@ export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
           }
         },
         async read(dir, path) {
-          const answer = (await author("workspace/read", { dir, path }, WORKSPACE_TIMEOUT_MS)) as {
+          const answer = (await call("workspace/read", { dir, path }, WORKSPACE_TIMEOUT_MS)) as {
             content?: string;
           };
           return answer.content === undefined ? undefined : Buffer.from(answer.content, "base64");
         },
         async apply(dir, changes) {
-          return (await author(
+          return (await call(
             "workspace/apply",
             {
               dir,
@@ -239,7 +218,7 @@ export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
         // joined by the next (#157).
         scope: `hosted:${subject.home.id}`,
         readScreenshot: async (path) => {
-          const answer = (await author("verify/screenshot", { path }, WORKSPACE_TIMEOUT_MS)) as {
+          const answer = (await author.callLast("verify/screenshot", { path }, WORKSPACE_TIMEOUT_MS)) as {
             png?: string;
           };
           if (answer.png === undefined) {
@@ -321,14 +300,10 @@ export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
         ...(request.method === "POST" ? { body: Buffer.concat(chunks) } : {}),
       });
       const home = await options.home(homeId);
-      // The owner's workspace root, when an owner instance is connected to say it.
-      let root = "the workspace of this account's Mostra instance";
-      if (home.defaultOwnerSession() !== undefined) {
-        const found = await authorOn(home)("workspace/root", {}, WORKSPACE_TIMEOUT_MS).catch(
-          () => undefined,
-        );
-        if (typeof found === "string") root = found;
-      }
+      // Where pages' files go, as the tools' instructions say it: the machine that builds the
+      // page keeps them in its own workspace. No machine is asked for its path on each request
+      // (MT-08): it named the owner's directories, user name included, to the chat app.
+      const root = "the workspace of the Mostra machine that builds your pages";
       const { client } = await attachInProcess(
         home.protocol,
         { name: "mostra-remote-mcp", version: options.version },

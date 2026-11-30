@@ -955,7 +955,7 @@ async function assemble(home: OwnedHome, options: StartInstanceOptions): Promise
     liveChanged: () => live.reconcile(),
     now: () => Date.now() + clockOffset,
     // Remote MCP's authoring runs here, on this home's own protocol server (D165 item 5).
-    author: (from, params) => author(from, params),
+    author: (from, params, mode) => author(from, params, mode),
   });
   const author = createOwnerAuthor({
     home: home.path,

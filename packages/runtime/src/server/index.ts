@@ -47,6 +47,7 @@ import type { Environment, Log } from "../log.ts";
 import { type Api, createApi } from "./api.ts";
 import { type Authorization, createAuthorization } from "./auth.ts";
 import { type Authorize, createAuthorize } from "./authorize.ts";
+import { resolveBounds } from "./bounds.ts";
 import { chatHostPolicies, createRender } from "./chat-hosts.ts";
 import { clientAddresses, RateLimiter } from "./clients.ts";
 import type { RemoteServerConfig } from "./config.ts";
@@ -174,6 +175,8 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
     ipv6Prefix: config.rateLimits?.ipv6Prefix,
   });
   const rates = new RateLimiter();
+  /** What the server holds and does for anyone, at most (MT-08): each a setting with a default. */
+  const bounds = resolveBounds(config.bounds);
   const faults = faultsFrom(options.env);
   const rateOf = (rate: { count: number; per: string } | undefined) =>
     rate === undefined ? undefined : { count: rate.count, perMs: durationMs(rate.per as Duration) };
@@ -363,6 +366,7 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
     config,
     log,
     operator,
+    deviceCodesLive: bounds.deviceCodesLive,
     ...(Number(options.env["MOSTRA_TEST_ACCESS_TTL_MS"]) > 0
       ? { accessTtlMs: Number(options.env["MOSTRA_TEST_ACCESS_TTL_MS"]) }
       : {}),
@@ -476,6 +480,7 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
     authorize,
     clients: oauthClients,
     registrations: { addresses: clients, rates },
+    bounds,
     operator,
     log,
     filesDir: join(options.data, "files"),

@@ -19,6 +19,7 @@ import type { Log } from "../log.ts";
 import { BINDING_SUBPROTOCOL, MAX_FRAME_BYTES, serveWebSocket } from "../protocol-server/index.ts";
 import type { Authenticated, Authorization } from "./auth.ts";
 import { type Authorize, type BrowserSession, PROMPT_VALUES, pageRequest } from "./authorize.ts";
+import { DEFAULT_BOUNDS, type ServerBounds } from "./bounds.ts";
 import type { ClientAddresses, RateLimiter } from "./clients.ts";
 import type { RemoteServerConfig } from "./config.ts";
 import type { HostedHome } from "./hosted.ts";
@@ -98,11 +99,14 @@ export interface ApiOptions {
   /**
    * Where a request comes from, and the rate its registrations count against (D167): Dynamic
    * Client Registration takes no credential, so each address may register a few clients a minute.
+   * The same addresses and rates count device codes started and wrong codes entered (MT-08).
    */
   readonly registrations?: {
     readonly addresses: ClientAddresses;
     readonly rates: RateLimiter;
   };
+  /** What the server holds and does for anyone, at most (MT-08); the defaults without it. */
+  readonly bounds?: ServerBounds;
   /** The operator module: its `accounts.authenticate` admits credentials it issued. */
   readonly operator?: Operator;
   /** Whether the operator suspended a home: its bindings and uploads are refused (D165 item 9). */
@@ -134,7 +138,12 @@ export function createApi(options: ApiOptions): Api {
   const apiOrigin = config.apiOrigin;
   const pages = createApiPages(options.server, options.server.name);
   /** Sends one of the API origin's pages: themed, no script, its forms posting here only. */
-  const page = (response: ServerResponse, status: number, text: string): void => {
+  const page = (
+    response: ServerResponse,
+    status: number,
+    text: string,
+    extra: Record<string, string> = {},
+  ): void => {
     response.writeHead(status, {
       ...BASE_HEADERS,
       "content-type": "text/html; charset=utf-8",
@@ -143,8 +152,58 @@ export function createApi(options: ApiOptions): Api {
       // The device page posts its own form, whose `Origin` the server checks: under `no-referrer`
       // browsers send `Origin: null` for a form's POST, so this page sends origins to itself only.
       "referrer-policy": "same-origin",
+      ...extra,
     });
     response.end(text);
+  };
+  /** How long ago a machine asked, as the device page says it (MT-08). */
+  const askedAgo = (askedAt: number): string => {
+    const minutes = Math.floor(Math.max(0, Date.now() - askedAt) / 60_000);
+    return minutes < 1 ? API_PAGE_WORDS.askedJustNow : API_PAGE_WORDS.askedMinutesAgo(minutes);
+  };
+  const deviceBounds = options.bounds ?? DEFAULT_BOUNDS;
+  /**
+   * Wrong device codes are counted per client address and per signed-in account, and past the
+   * bound the page takes no code at all until the window allows one (MT-08): a code is 8 letters,
+   * and nothing else stops guessing. Every attempt takes a token; one naming a live code gets it
+   * back (`settle`), so only wrong codes count.
+   */
+  const guessGate = (
+    request: IncomingMessage,
+    accountId: string | undefined,
+  ):
+    | {
+        readonly ok: true;
+        readonly settle: (outcome: { readonly ok: boolean; readonly unknown?: true }) => void;
+      }
+    | {
+        readonly ok: false;
+        readonly message: string;
+        readonly headers: Record<string, string>;
+      } => {
+    if (!options.registrations) return { ok: true, settle: () => undefined };
+    const { addresses, rates } = options.registrations;
+    const rate = deviceBounds.deviceCodeGuesses;
+    const wanted = [
+      { key: `device-guess-ip:${addresses.keyOf(addresses.of(request))}`, rate },
+      ...(accountId !== undefined ? [{ key: `device-guess-account:${accountId}`, rate }] : []),
+    ];
+    const taken = rates.takeAll(wanted);
+    if (!taken.ok) {
+      const minutes = Math.max(1, Math.ceil(taken.retryAfterS / 60));
+      log.warn("auth.device_guesses", { retryAfterS: taken.retryAfterS });
+      return {
+        ok: false,
+        message: `Too many wrong codes were entered here. Try again in ${minutes === 1 ? "a minute" : `${minutes} minutes`}.`,
+        headers: { "retry-after": String(taken.retryAfterS) },
+      };
+    }
+    return {
+      ok: true,
+      settle: (outcome) => {
+        if (outcome.ok || outcome.unknown !== true) rates.refundAll(wanted);
+      },
+    };
   };
   const devicePage = (
     response: ServerResponse,
@@ -153,6 +212,7 @@ export function createApi(options: ApiOptions): Api {
       readonly provider: { id: string; label: string } | undefined;
       readonly message?: string;
       readonly done?: boolean;
+      readonly fromLink?: boolean;
     },
   ): string =>
     options.done
@@ -161,6 +221,7 @@ export function createApi(options: ApiOptions): Api {
           code: options.code,
           message: options.message,
           development: options.provider,
+          fromLink: options.fromLink === true,
         });
   const sockets = new WebSocketServer({
     noServer: true,
@@ -300,9 +361,13 @@ export function createApi(options: ApiOptions): Api {
     response: ServerResponse,
     code: string,
     signed: BrowserSession,
+    fromLink = false,
+    message?: string,
   ): string =>
     pages.deviceForm(pageRequest(response), {
       code,
+      fromLink,
+      message,
       signedIn: {
         name: auth.accountName(signed.accountId).name ?? API_PAGE_WORDS.yourAccount,
         csrf: options.authorize.csrf(signed.hash, "device"),
@@ -434,7 +499,17 @@ export function createApi(options: ApiOptions): Api {
           return;
         }
         const body = await form(request);
-        const linked = auth.linkState(who.linkId, body?.get("default") === "1");
+        // The default is chosen by the person approving a machine on the device page, and by
+        // nothing else (MT-08): a credential can't make its own machine where chat apps build.
+        if (body?.get("default") === "1") {
+          send(response, 400, {
+            code: "MOSTRA_HOST_INVALID_PARAMS",
+            message:
+              "A machine becomes the account's default only when the person approving it chooses so on the device page.",
+          });
+          return;
+        }
+        const linked = auth.linkState(who.linkId);
         send(response, 200, {
           account: {
             id: who.accountId,
@@ -511,6 +586,28 @@ export function createApi(options: ApiOptions): Api {
           send(response, 400, { error: "invalid_request", error_description: "Send a form." });
           return;
         }
+        // A device code takes no credential: each address starts a few a minute (MT-08), and the
+        // server holds a bounded number waiting (`Authorization.device`).
+        if (options.registrations) {
+          const { addresses, rates } = options.registrations;
+          const taken = rates.take(
+            `device-ip:${addresses.keyOf(addresses.of(request))}`,
+            deviceBounds.deviceCodesPerIp,
+          );
+          if (!taken.ok) {
+            send(
+              response,
+              429,
+              {
+                error: "slow_down",
+                error_description:
+                  "Too many sign-ins started from this address; try again shortly.",
+              },
+              { "retry-after": String(taken.retryAfterS) },
+            );
+            return;
+          }
+        }
         const answer = auth.device(body);
         if ("error" in answer && typeof answer["status"] === "number") {
           const failed = answer as unknown as {
@@ -579,8 +676,10 @@ export function createApi(options: ApiOptions): Api {
         const signed = options.authorize.sessionAccount(request);
         if (method === "GET") {
           const code = new URL(request.url ?? "/", apiOrigin).searchParams.get("user_code") ?? "";
+          // A code that came in the link: anyone can send one, so the page warns (MT-08).
+          const fromLink = code !== "";
           if (signed) {
-            page(response, 200, sessionDevicePage(response, code, signed));
+            page(response, 200, sessionDevicePage(response, code, signed, fromLink));
             return;
           }
           // Real providers sign the person in first; the development one asks on this page, when it
@@ -592,7 +691,7 @@ export function createApi(options: ApiOptions): Api {
             );
             return;
           }
-          page(response, 200, devicePage(response, { code, provider }));
+          page(response, 200, devicePage(response, { code, provider, fromLink }));
           return;
         }
         // The body is read once, for either form.
@@ -616,7 +715,53 @@ export function createApi(options: ApiOptions): Api {
               return;
             }
             const approve = decision === "approve";
-            const decided = auth.decideFor({ code, approve, accountId: signed.accountId });
+            const gate = guessGate(request, signed.accountId);
+            if (!gate.ok) {
+              page(
+                response,
+                429,
+                sessionDevicePage(response, "", signed, false, gate.message),
+                gate.headers,
+              );
+              return;
+            }
+            if (decision === "check") {
+              // The second step: the machine that asked, named, before anything is approved.
+              const pending = auth.pendingCode(code);
+              gate.settle(pending);
+              if (!pending.ok) {
+                page(
+                  response,
+                  400,
+                  sessionDevicePage(response, code, signed, false, pending.reason),
+                );
+                return;
+              }
+              page(
+                response,
+                200,
+                pages.deviceConfirm(pageRequest(response), {
+                  code,
+                  machine: pending.name,
+                  ago: askedAgo(pending.askedAt),
+                  who: auth.accountName(signed.accountId).name ?? API_PAGE_WORDS.yourAccount,
+                  askedDefault: pending.askedDefault,
+                  signedIn: {
+                    csrf: options.authorize.csrf(signed.hash, "device"),
+                    signOut: options.authorize.signedIn(signed, "/device"),
+                  },
+                }),
+              );
+              return;
+            }
+            const decided = auth.decideFor({
+              code,
+              approve,
+              // Only the person's own tick makes the machine the account's default (MT-08).
+              makeDefault: approve && body.get("default") === "1",
+              accountId: signed.accountId,
+            });
+            gate.settle(decided);
             page(
               response,
               decided.ok ? 200 : 400,
@@ -670,9 +815,36 @@ export function createApi(options: ApiOptions): Api {
             return;
           }
           const approve = body.get("decision") === "approve";
+          const gate = guessGate(request, undefined);
+          if (!gate.ok) {
+            page(
+              response,
+              429,
+              devicePage(response, { code: "", provider, message: gate.message }),
+              gate.headers,
+            );
+            return;
+          }
           // The code first, read only: a made-up code resolves nobody, makes no account and asks
           // the operator nothing (second Fable review of WP-30, 5).
           const pending = auth.pendingCode(code);
+          gate.settle(pending);
+          if (pending.ok && body.get("decision") === "check") {
+            // The second step: the machine that asked, named, before anything is approved (MT-08).
+            page(
+              response,
+              200,
+              pages.deviceConfirm(pageRequest(response), {
+                code,
+                machine: pending.name,
+                ago: askedAgo(pending.askedAt),
+                who: name,
+                askedDefault: pending.askedDefault,
+                development: { id: provider.id, name },
+              }),
+            );
+            return;
+          }
           if (!pending.ok) {
             page(response, 400, devicePage(response, { code, provider, message: pending.reason }));
             return;
@@ -700,7 +872,13 @@ export function createApi(options: ApiOptions): Api {
               );
               return;
             }
-            decided = auth.decideFor({ code, approve: true, accountId: account.accountId });
+            decided = auth.decideFor({
+              code,
+              approve: true,
+              // Only the person's own tick makes the machine the account's default (MT-08).
+              makeDefault: body.get("default") === "1",
+              accountId: account.accountId,
+            });
           }
           if (!decided.ok) {
             page(response, 400, devicePage(response, { code, provider, message: decided.reason }));

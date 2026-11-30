@@ -815,15 +815,16 @@ describe("operator ports (HO-09)", () => {
       }
     };
     expect(links()).toEqual([]);
-    // Its binding links one, the account's default.
+    // Its binding links one, never the account's default (MT-08): a machine an operator's key
+    // links builds no chat app's pages.
     const cell = new GatewayHome();
     await cell.start({ env: ownerEnv(port) });
     try {
       const linked = ok<{ instanceId: string; default: boolean }>(
         await cell.client.call("remote/link", { server: `http://api.localhost:${port}`, key }),
       );
-      expect(linked.default).toBe(true);
-      expect(links()).toEqual([{ id: linked.instanceId, is_default: 1 }]);
+      expect(linked.default).toBe(false);
+      expect(links()).toEqual([{ id: linked.instanceId, is_default: 0 }]);
     } finally {
       await cell.stop();
     }
@@ -972,14 +973,21 @@ describe("operator ports (HO-09)", () => {
         (refused as { error?: { data?: { code?: string } } }).error?.data?.code,
         JSON.stringify(refused),
       ).toBe("MOSTRA_REMOTE_LOGIN_FAILED");
+      // A machine an operator's key links is never the account's default (MT-08): asking for it
+      // is refused, never silently ignored.
+      const asked = await cell.client.call("remote/link", { server: api, key, default: true });
+      expect(
+        (asked as { error?: { data?: { code?: string } } }).error?.data?.code,
+        JSON.stringify(asked),
+      ).toBe("MOSTRA_HOST_INVALID_PARAMS");
       const linked = ok<{
         account: { id: string };
         instanceId: string;
         default: boolean;
-      }>(await cell.client.call("remote/link", { server: api, key, default: true }));
+      }>(await cell.client.call("remote/link", { server: api, key }));
       expect(linked.account.id).toBe("op:ada");
       expect(linked.instanceId).toMatch(/^lnk_/);
-      expect(linked.default).toBe(true);
+      expect(linked.default).toBe(false);
       await eventually(async () => {
         const links = ok<{ links: { state: string }[] }>(
           await cell.client.call("remote/status", {}),

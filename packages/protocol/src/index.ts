@@ -865,6 +865,7 @@ export {
 } from "./plugins.ts";
 export { receivable } from "./receive.ts";
 export {
+  type AuthoringMode,
   OwnerLinkInfo,
   RemoteLink,
   type RemoteLinkState,

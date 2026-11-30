@@ -12,6 +12,7 @@ export {
   versionIdFor,
 } from "./digest.ts";
 export { extractManifest } from "./manifest.ts";
+export { PAGE_CODE_ATTRIBUTE, type PageCode } from "./page-code.ts";
 export { artifactMethods, canonicalRef } from "./methods.ts";
 export {
   createPublisher,

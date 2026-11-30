@@ -147,6 +147,21 @@ export function canonicalResource(resource: string): string {
 }
 
 /** `abcd-efgh`, `ABCDEFGH` → `ABCDEFGH`. */
+/**
+ * A machine's name as it gave it, as the approval page may show it (MT-08): one line of at most
+ * 64 characters, with no control, format or separator characters, so a name can't carry another
+ * line onto the page or read as something else; nothing usable is "Mostra instance".
+ */
+function machineName(given: string): string {
+  const name = given
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  // Whole characters: a cut never leaves half of a surrogate pair.
+  const kept = Array.from(name).slice(0, 64).join("");
+  return kept === "" ? "Mostra instance" : kept;
+}
+
 function normalizeUserCode(input: string): string {
   return input.toUpperCase().replace(/[^A-Z]/g, "");
 }
@@ -159,8 +174,30 @@ interface DeviceState {
   readonly instance?: string;
   readonly name?: string;
   readonly lastPollAt?: number;
-  /** The instance asked to become the account's default (`mostra login --default`). */
+  /** When the machine asked (ms since the epoch), which the approval page shows (MT-08). */
+  readonly askedAt?: number;
+  /**
+   * The machine asked to become the account's default (`mostra login --default`): the approval
+   * page says so, and only the person's own tick there makes it the default (MT-08).
+   */
+  readonly askedDefault?: boolean;
+  /** The person approving ticked "use it for my chat apps": the instance becomes the default. */
   readonly makeDefault?: boolean;
+}
+
+/** The digest a device code's row is found by: its user code's, normalized (MT-08). */
+function userCodeLookup(normalized: string): string {
+  return hashSecret(`user-code:${normalized}`);
+}
+
+/** A device code waiting for a person, as the approval page shows it (MT-08). */
+export interface PendingDevice {
+  /** The machine's name, as it gave it. */
+  readonly name: string;
+  /** When it asked (ms since the epoch). */
+  readonly askedAt: number;
+  /** Whether it asked to become the account's default. */
+  readonly askedDefault: boolean;
 }
 
 /** Options for {@link createAuthorization}. */
@@ -175,6 +212,8 @@ export interface AuthorizationOptions {
   readonly accessTtlMs?: number;
   /** How long a used refresh token returns its successor; 30 s unless tests shorten it. */
   readonly rotationGraceMs?: number;
+  /** Device codes waiting for approval on the whole server, at most (MT-08). */
+  readonly deviceCodesLive?: number;
   /**
    * Called when an instance link was made or bound again (`instance.linked`, §18.5): the server
    * appends the event in the hosted home.
@@ -198,10 +237,15 @@ export interface Authorization {
   authenticate(bearer: string): Authenticated | undefined;
   /** Whether a grant is still live (not revoked, its account active). */
   grantLive(grantId: string): boolean;
-  /** The device page's state for a user code: pending, or why it can't be approved. */
+  /**
+   * The device page's state for a user code: the machine waiting on it (its name, when it asked,
+   * whether it asked to be the default), or why it can't be approved.
+   */
   pendingCode(
     code: string,
-  ): { readonly ok: true } | { readonly ok: false; readonly reason: string };
+  ):
+    | ({ readonly ok: true } & PendingDevice)
+    | { readonly ok: false; readonly reason: string; readonly unknown?: true };
   /**
    * Approves or denies a device code as `person` (the development provider's name, or WP-30's
    * signed-in identity), recording the account's consent for the CLI.
@@ -209,20 +253,28 @@ export interface Authorization {
   decide(input: {
     readonly code: string;
     readonly approve: boolean;
+    /** The person ticked "use it for my chat apps": the instance becomes the default (MT-08). */
+    readonly makeDefault?: boolean;
     readonly identity: {
       readonly provider: string;
       readonly subject: string;
       readonly name?: string;
     };
-  }): { readonly ok: true } | { readonly ok: false; readonly reason: string };
+  }):
+    | { readonly ok: true }
+    | { readonly ok: false; readonly reason: string; readonly unknown?: true };
   /** The verification address people open. */
   readonly verificationUri: string;
   /** Approves or denies a device code for an account a browser session signed in as. */
   decideFor(input: {
     readonly code: string;
     readonly approve: boolean;
+    /** The person ticked "use it for my chat apps": the instance becomes the default (MT-08). */
+    readonly makeDefault?: boolean;
     readonly accountId: string;
-  }): { readonly ok: true } | { readonly ok: false; readonly reason: string };
+  }):
+    | { readonly ok: true }
+    | { readonly ok: false; readonly reason: string; readonly unknown?: true };
   /**
    * Resolves a sign-in identity to an account (INTERFACES §18.5): through the operator's
    * `accounts.resolve` when it has one, else the server's own accounts; `steps` counts the first
@@ -277,12 +329,17 @@ export interface Authorization {
   /** Records the operator's word on an account (`accounts.status`, §18.6). */
   setAccountStatus(accountId: string, status: "active" | "suspended"): void;
   /**
-   * Whether an instance link is its account's default, after making it so when `makeDefault`
-   * (`POST /link`, D167; one default per account, as `mostra login --default` makes it).
+   * Whether an instance link is its account's default (`POST /link`, D167). Only the person
+   * approving a machine on the device page makes it the default (MT-08): a credential never does.
    */
-  linkState(linkId: string, makeDefault: boolean): { readonly default: boolean };
+  linkState(linkId: string): { readonly default: boolean };
   /** The account's hosted home, made on its first use (one home per owner per server). */
   ensureHome(accountId: string): string;
+  /**
+   * The name of the account's machine that builds chat apps' pages, when it has one (MT-08): its
+   * default machine, whose owner turned authoring on and said so at its binding's start.
+   */
+  authoringMachine(accountId: string): string | undefined;
   /** Whether an account has consented to a client. */
   consented(accountId: string, clientId: string): boolean;
   /** Records an account's consent to a client. */
@@ -298,6 +355,7 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
   const { directory, config, log } = options;
   const now = options.now ?? (() => Date.now());
   const accessTtlMs = options.accessTtlMs ?? ACCESS_TTL_MS;
+  const deviceCodesLive = options.deviceCodesLive ?? 1_000;
   const rotationGraceMs = options.rotationGraceMs ?? ROTATION_GRACE_MS;
   const iso = (ms: number): string => new Date(ms).toISOString();
   const verificationUri = `${config.apiOrigin}/device`;
@@ -339,6 +397,30 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
       "SELECT data_json, expires_at FROM token WHERE hash = ? AND kind = 'device'",
       hash,
     );
+
+  /** The live device code a person typed, found through its digest's index (MT-08). */
+  const deviceByUserCode = (
+    db: LedgerDb,
+    code: string,
+  ): { readonly hash: string; readonly state: DeviceState } | undefined => {
+    const wanted = normalizeUserCode(code);
+    if (wanted.length !== 8) return undefined;
+    const row = db.get<{ hash: string; data_json: string }>(
+      "SELECT hash, data_json FROM token WHERE lookup = ? AND kind = 'device' AND expires_at > ?",
+      userCodeLookup(wanted),
+      iso(now()),
+    );
+    if (!row) return undefined;
+    const state = JSON.parse(row.data_json) as DeviceState;
+    return state.userCode === wanted ? { hash: row.hash, state } : undefined;
+  };
+
+  /** A refusal of a code no live device code has, marked so the page counts it as a guess. */
+  const unknownCode = {
+    ok: false as const,
+    reason: "That code is unknown or has expired.",
+    unknown: true as const,
+  };
 
   /**
    * An account the operator names: kept in the directory under the operator's own ID. The
@@ -457,16 +539,15 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
       }
     }
     const link = LinkId.create();
-    const first =
-      db.get<{ n: number }>("SELECT COUNT(*) AS n FROM instance_link WHERE account_id = ?", account)
-        ?.n === 0;
+    // No link becomes the default by itself, not even an account's first: only the person
+    // approving it on the device page makes it so (MT-08), so neither a machine's request nor an
+    // operator's key ever puts a chat app's authoring on a machine nobody chose.
     db.run(
-      "INSERT INTO instance_link (id, account_id, home_id, name, is_default, relay_high, linked_at) VALUES (?, ?, ?, ?, ?, 0, ?)",
+      "INSERT INTO instance_link (id, account_id, home_id, name, is_default, relay_high, linked_at) VALUES (?, ?, ?, ?, 0, 0, ?)",
       link,
       account,
       home,
       name,
-      first ? 1 : 0,
       iso(now()),
     );
     return link;
@@ -644,24 +725,46 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
         return oauthError(400, "invalid_scope", "The only scope is mostra.");
       }
       const deviceCode = secret();
-      const code = userCode();
       const instance = form.get("mostra_instance") ?? undefined;
-      const name = (form.get("mostra_name") ?? "").slice(0, 128) || "Mostra instance";
-      const state: DeviceState = {
-        userCode: code,
-        status: "pending",
-        name,
-        ...(instance !== undefined ? { instance } : {}),
-        ...(form.get("mostra_default") === "1" ? { makeDefault: true } : {}),
-      };
-      directory.write((db) =>
+      const name = machineName(form.get("mostra_name") ?? "");
+      const started = directory.write((db): string | OAuthError => {
+        // Codes waiting for a person, server-wide, are bounded: each is a row until it expires,
+        // and a flood of them would hold the directory (MT-08). Counted through the lookup index,
+        // which holds device codes only.
+        const live =
+          db.get<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM token WHERE lookup IS NOT NULL AND expires_at > ?",
+            iso(now()),
+          )?.n ?? 0;
+        if (live >= deviceCodesLive) {
+          return oauthError(
+            503,
+            "temporarily_unavailable",
+            "Too many sign-ins are waiting for approval on this server; try again in a few minutes.",
+          );
+        }
+        // A user code no live code holds, so a person's code names one machine only.
+        let code = userCode();
+        while (deviceByUserCode(db, code)) code = userCode();
+        const state: DeviceState = {
+          userCode: code,
+          status: "pending",
+          name,
+          askedAt: now(),
+          ...(instance !== undefined ? { instance } : {}),
+          ...(form.get("mostra_default") === "1" ? { askedDefault: true } : {}),
+        };
         db.run(
-          "INSERT INTO token (hash, kind, expires_at, data_json) VALUES (?, 'device', ?, ?)",
+          "INSERT INTO token (hash, kind, expires_at, data_json, lookup) VALUES (?, 'device', ?, ?, ?)",
           hashSecret(deviceCode),
           iso(now() + DEVICE_TTL_MS),
           JSON.stringify(state),
-        ),
-      );
+          userCodeLookup(code),
+        );
+        return code;
+      });
+      if (typeof started !== "string") return started;
+      const code = started;
       const shown = `${code.slice(0, 4)}-${code.slice(4)}`;
       log.info("auth.device_started", {});
       return {
@@ -793,8 +896,9 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
           const account = state.accountId as string;
           const home = homeFor(db, account);
           const link = linkFor(db, account, home, state.instance, state.name ?? "Mostra instance");
-          // `mostra login --default` makes this instance the account's default (D165 item 1b):
-          // chat-host authoring goes to it. One default per account (a unique index).
+          // The person approving ticked "use it for my chat apps": this instance becomes the
+          // account's default, where chat-host authoring goes (D165 item 1b; MT-08: only by that
+          // tick, never by the machine's request). One default per account (a unique index).
           if (state.makeDefault === true) {
             db.run(
               "UPDATE instance_link SET is_default = 0 WHERE account_id = ? AND id != ?",
@@ -898,24 +1002,22 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
     },
 
     decideFor(input) {
-      const wanted = normalizeUserCode(input.code);
       return directory.write((db) => {
-        const rows = db.all<{ hash: string; data_json: string }>(
-          "SELECT hash, data_json FROM token WHERE kind = 'device' AND expires_at > ?",
-          iso(now()),
-        );
-        const row = rows.find(
-          (candidate) => (JSON.parse(candidate.data_json) as DeviceState).userCode === wanted,
-        );
-        if (!row) return { ok: false as const, reason: "That code is unknown or has expired." };
-        const state = JSON.parse(row.data_json) as DeviceState;
+        const row = deviceByUserCode(db, input.code);
+        if (!row) return unknownCode;
+        const { state } = row;
         if (state.status !== "pending")
           return { ok: false as const, reason: "That code was already used." };
         db.run(
           "UPDATE token SET data_json = ? WHERE hash = ?",
           JSON.stringify(
             input.approve
-              ? { ...state, status: "approved", accountId: input.accountId }
+              ? {
+                  ...state,
+                  status: "approved",
+                  accountId: input.accountId,
+                  makeDefault: input.makeDefault === true,
+                }
               : { ...state, status: "denied" },
           ),
           row.hash,
@@ -1096,28 +1198,24 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
       );
     },
 
-    linkState(linkId, makeDefault) {
-      return directory.write((db) => {
-        if (makeDefault) {
-          const owner = db.get<{ account_id: string }>(
-            "SELECT account_id FROM instance_link WHERE id = ?",
-            linkId,
-          );
-          if (owner) {
-            db.run(
-              "UPDATE instance_link SET is_default = 0 WHERE account_id = ? AND id != ?",
-              owner.account_id,
-              linkId,
-            );
-            db.run("UPDATE instance_link SET is_default = 1 WHERE id = ?", linkId);
-          }
-        }
+    linkState(linkId) {
+      return directory.read((db) => {
         const row = db.get<{ is_default: number }>(
           "SELECT is_default FROM instance_link WHERE id = ?",
           linkId,
         );
         return { default: row?.is_default === 1 };
       });
+    },
+
+    authoringMachine(accountId) {
+      return directory.read(
+        (db) =>
+          db.get<{ name: string }>(
+            "SELECT name FROM instance_link WHERE account_id = ? AND is_default = 1 AND authoring = 'full' AND revoked_at IS NULL",
+            accountId,
+          )?.name,
+      );
     },
 
     ensureHome(accountId) {
@@ -1151,35 +1249,26 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
     },
 
     pendingCode(code) {
-      const wanted = normalizeUserCode(code);
       return directory.read((db) => {
-        const rows = db.all<{ data_json: string; expires_at: string }>(
-          "SELECT data_json, expires_at FROM token WHERE kind = 'device' AND expires_at > ?",
-          iso(now()),
-        );
-        const row = rows.find(
-          (candidate) => (JSON.parse(candidate.data_json) as DeviceState).userCode === wanted,
-        );
-        if (!row) return { ok: false as const, reason: "That code is unknown or has expired." };
-        const state = JSON.parse(row.data_json) as DeviceState;
+        const row = deviceByUserCode(db, code);
+        if (!row) return unknownCode;
+        const { state } = row;
         return state.status === "pending"
-          ? { ok: true as const }
+          ? {
+              ok: true as const,
+              name: state.name ?? "Mostra instance",
+              askedAt: state.askedAt ?? now(),
+              askedDefault: state.askedDefault === true,
+            }
           : { ok: false as const, reason: "That code was already used." };
       });
     },
 
     decide(input) {
-      const wanted = normalizeUserCode(input.code);
       return directory.write((db) => {
-        const rows = db.all<{ hash: string; data_json: string }>(
-          "SELECT hash, data_json FROM token WHERE kind = 'device' AND expires_at > ?",
-          iso(now()),
-        );
-        const row = rows.find(
-          (candidate) => (JSON.parse(candidate.data_json) as DeviceState).userCode === wanted,
-        );
-        if (!row) return { ok: false as const, reason: "That code is unknown or has expired." };
-        const state = JSON.parse(row.data_json) as DeviceState;
+        const row = deviceByUserCode(db, input.code);
+        if (!row) return unknownCode;
+        const { state } = row;
         if (state.status !== "pending")
           return { ok: false as const, reason: "That code was already used." };
         if (!input.approve) {
@@ -1200,7 +1289,12 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
         );
         db.run(
           "UPDATE token SET data_json = ? WHERE hash = ?",
-          JSON.stringify({ ...state, status: "approved", accountId: account }),
+          JSON.stringify({
+            ...state,
+            status: "approved",
+            accountId: account,
+            makeDefault: input.makeDefault === true,
+          }),
           row.hash,
         );
         return { ok: true as const };

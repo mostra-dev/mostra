@@ -17,6 +17,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { isAbsolute, join, relative } from "node:path";
 import {
   ArtifactManifest,
+  type AuthoringMode,
   appPageMethod,
   artifactGetMethod,
   artifactListMethod,
@@ -115,6 +116,21 @@ export function randomLabel(): string {
   return label;
 }
 
+/** Page directories a hosted home remembers the machine of, at most (MT-08). */
+const AUTHORING_DIRS_MAX = 10_000;
+
+/** One instance link of a home, as a chat app's authoring is routed among them (MT-08). */
+export interface AuthoringLink {
+  readonly linkId: string;
+  /** The account's chosen default machine (the person ticked it when approving it). */
+  readonly isDefault: boolean;
+  /** How its owner said it takes authoring; `undefined` from an owner older than MT-08. */
+  readonly mode: AuthoringMode | undefined;
+  /** Its owner session while it is connected. */
+  readonly session: number | undefined;
+  readonly linkedAt: string;
+}
+
 /** What the server keeps of one open hosted home. */
 export interface HostedHome {
   readonly id: string;
@@ -160,10 +176,21 @@ export interface HostedHome {
    */
   remove(artifactId: string): Promise<{ readonly rows: number }>;
   /**
-   * The session of the account's default owner instance, while it is connected: where remote MCP's
-   * authoring goes (D165 items 1b, 5). The newest session of the link is its own.
+   * The instance links of this home that could take a chat app's authoring (MT-08), each with its
+   * owner's mode as it said it at its binding's start (`undefined`: an owner older than MT-08), its
+   * owner session while it is connected, and whether it is the account's chosen default.
    */
-  defaultOwnerSession(): number | undefined;
+  authoringLinks(): readonly AuthoringLink[];
+  /** The owner session of an instance link while it is connected; the newest is its own. */
+  ownerSession(linkId: string): number | undefined;
+  /** The owner link of an artifact this home hosts, as its route names it now. */
+  routeOwner(artifactId: string): string | undefined;
+  /**
+   * Which instance link holds a chat app's page directory (MT-08): a directory names files on one
+   * machine, so every later request naming it goes there. `note` records it, bounded per home.
+   */
+  authoringDir(dir: string): string | undefined;
+  noteAuthoringDir(dir: string, linkId: string): void;
   /**
    * Hears the stages of a relayed `artifact/verify` its progress token names, as the owner
    * reports them (`relay/author.progress`, #157); returns the function that stops listening.
@@ -267,6 +294,13 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
           artifactId,
         )?.owner_link_id,
     );
+
+  /** An instance link's owner session while it is connected: the newest is its own. */
+  const ownerSessionOf = (linkId: string): number | undefined =>
+    protocol
+      .registrants("relay")
+      .filter((entry) => entry.owner === linkId)
+      .at(-1)?.session;
 
   const coverage = (() => {
     const cache = new Map<string, (fieldId: string) => boolean>();
@@ -1248,6 +1282,18 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
             link.relayMark,
           ),
         );
+        // Whether the owner builds chat apps' pages, as it says (MT-08): only reported here (the
+        // consent page, and no authoring asked of an owner that said no); the owner enforces it.
+        const authoring = link.authoring ?? null;
+        directory.write((db) =>
+          db.run(
+            // Written only when it changed: an owner reconnecting writes nothing (MT-05).
+            "UPDATE instance_link SET authoring = ? WHERE id = ? AND authoring IS NOT ?",
+            authoring,
+            link.instanceId,
+            authoring,
+          ),
+        );
       }
       // An owner link is its own grant's: a session can't speak for another instance's link.
       if (params.link !== undefined && params.link.instanceId !== session.attributes["linkId"]) {
@@ -1532,19 +1578,48 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
         if (authorProgress.get(progressToken) === listener) authorProgress.delete(progressToken);
       };
     },
-    defaultOwnerSession() {
-      const link = directory.read(
-        (db) =>
-          db.get<{ id: string }>(
-            "SELECT id FROM instance_link WHERE home_id = ? AND is_default = 1 AND revoked_at IS NULL",
-            id,
-          )?.id,
+    authoringLinks() {
+      const rows = directory.read((db) =>
+        db.all<{ id: string; is_default: number; authoring: AuthoringMode | null; linked_at: string }>(
+          "SELECT id, is_default, authoring, linked_at FROM instance_link WHERE home_id = ? AND revoked_at IS NULL ORDER BY linked_at DESC",
+          id,
+        ),
       );
-      if (link === undefined) return undefined;
-      return protocol
-        .registrants("relay")
-        .filter((entry) => entry.owner === link)
-        .at(-1)?.session;
+      return rows.map((row) => ({
+        linkId: row.id,
+        isDefault: row.is_default === 1,
+        mode: row.authoring ?? undefined,
+        session: ownerSessionOf(row.id),
+        linkedAt: row.linked_at,
+      }));
+    },
+    ownerSession: (linkId) => ownerSessionOf(linkId),
+    routeOwner: (artifactId) => ownerLinkOf(artifactId),
+    authoringDir(dir) {
+      return ledger.read(
+        (db) =>
+          db.get<{ link_id: string }>("SELECT link_id FROM authoring_dir WHERE dir = ?", dir)
+            ?.link_id,
+      );
+    },
+    noteAuthoringDir(dir, linkId) {
+      ledger.write((db) => {
+        db.run(
+          `INSERT INTO authoring_dir (dir, link_id, at) VALUES (?, ?, ?)
+             ON CONFLICT (dir) DO UPDATE SET link_id = excluded.link_id, at = excluded.at
+             WHERE authoring_dir.link_id IS NOT excluded.link_id`,
+          dir,
+          linkId,
+          new Date().toISOString(),
+        );
+        // Bounded per home: the oldest directories past the bound are forgotten, and a request
+        // naming one goes where a new page would.
+        db.run(
+          `DELETE FROM authoring_dir WHERE dir IN (
+             SELECT dir FROM authoring_dir ORDER BY at DESC LIMIT -1 OFFSET ?)`,
+          AUTHORING_DIRS_MAX,
+        );
+      });
     },
     busy: () => protocol.connections > 0 || bus.activeViews() > 0 || relay.busy(),
     serve,

@@ -301,6 +301,15 @@ export function createRunner(options: RunnerOptions = {}): Runner {
 
 /** How much of the page around the anchor a crop shows, in CSS pixels. */
 const CROP_MARGIN = 24;
+
+/**
+ * A context's proxy for a page built `browser`-only (MT-08): every request of the context, its
+ * workers' included, through the runtime's egress guard, loopback too (Chromium otherwise sends
+ * loopback straight: `<-loopback>` takes it out of the bypass list).
+ */
+function egressOf(proxy: string | undefined): { proxy?: { server: string; bypass: string } } {
+  return proxy === undefined ? {} : { proxy: { server: proxy, bypass: "<-loopback>" } };
+}
 /** The smallest and largest crop. */
 const CROP_MIN = { width: 240, height: 140 };
 const CROP_MAX = { width: 1280, height: 900 };
@@ -323,6 +332,7 @@ async function capturePage(
     // Light or dark as the viewer saw it: the shell follows the device's setting, and tells the
     // page (D181 item 9).
     colorScheme: request.anchor.appearance ?? "light",
+    ...egressOf(request.proxy),
   });
   created.context = context;
   try {
@@ -607,6 +617,7 @@ async function renderPage(
     viewport: { width: request.viewport.width, height: request.viewport.height },
     deviceScaleFactor: 1,
     reducedMotion: "reduce",
+    ...egressOf(request.proxy),
   });
   created.context = context;
   try {

@@ -597,7 +597,15 @@ export function createAuthorize(options: AuthorizeOptions): Authorize {
             who,
             homeId !== undefined ? options.ownerName(homeId) : undefined,
           )
-        : pages.allow(at(response), form, client, who, redirectHost, loopback),
+        : pages.allow(
+            at(response),
+            form,
+            client,
+            who,
+            redirectHost,
+            loopback,
+            auth.authoringMachine(signed.accountId),
+          ),
       {},
       [new URL(pending.redirectUri).origin],
     );
