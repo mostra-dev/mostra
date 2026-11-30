@@ -48,6 +48,8 @@ export interface BoundsConfig {
   readonly wrongSecrets?: Rate | undefined;
   /** How long an answer may wait for its reader before the connection is dropped. Default 30 s. */
   readonly slowReaderSeconds?: number | undefined;
+  /** Unsent bytes one client address's answers may hold together. Default 64 MiB. */
+  readonly pendingBytesPerClient?: number | undefined;
   /** MCP requests one account has open at once, streams included. Default 16. */
   readonly mcpRequestsPerAccount?: number | undefined;
 }
@@ -69,6 +71,7 @@ export interface ServerBounds {
   readonly deviceCodeGuesses: RateLimit;
   readonly wrongSecrets: RateLimit;
   readonly slowReaderMs: number;
+  readonly pendingBytesPerClient: number;
   readonly mcpRequestsPerAccount: number;
 }
 
@@ -91,6 +94,7 @@ export const DEFAULT_BOUNDS: ServerBounds = {
   deviceCodeGuesses: { count: 10, perMs: 10 * 60_000 },
   wrongSecrets: { count: 30, perMs: 60_000 },
   slowReaderMs: 30_000,
+  pendingBytesPerClient: 64 * MIB,
   mcpRequestsPerAccount: 16,
 };
 
@@ -122,6 +126,7 @@ export function resolveBounds(config: BoundsConfig | undefined): ServerBounds {
       given.slowReaderSeconds !== undefined
         ? given.slowReaderSeconds * 1000
         : DEFAULT_BOUNDS.slowReaderMs,
+    pendingBytesPerClient: given.pendingBytesPerClient ?? DEFAULT_BOUNDS.pendingBytesPerClient,
     mcpRequestsPerAccount: given.mcpRequestsPerAccount ?? DEFAULT_BOUNDS.mcpRequestsPerAccount,
   };
 }

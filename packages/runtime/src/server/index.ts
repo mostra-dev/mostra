@@ -62,6 +62,7 @@ import { createClients } from "./oauth-clients.ts";
 import { loadOperator, type Operator } from "./operator.ts";
 import { APPEARANCE_PATH, createApiPages } from "./pages.ts";
 import { type BuiltInProvider, builtInProviders } from "./providers.ts";
+import { watchReaders } from "./readers.ts";
 import { createRouting, type Destination, type Routing } from "./routing.ts";
 import { startSweep } from "./sweep.ts";
 
@@ -500,7 +501,14 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
   const apiHost = new URL(config.apiOrigin).host;
   const domains = [config.domains.active, ...(config.domains.spares ?? [])];
 
+  // Every answer is watched for a reader that stopped reading (MT-08).
+  const readers = watchReaders({
+    slowReaderMs: bounds.slowReaderMs,
+    pendingBytesPerClient: bounds.pendingBytesPerClient,
+    log,
+  });
   const onRequest = (request: IncomingMessage, response: ServerResponse): void => {
+    readers.track(request, response, clients.keyOf(clients.of(request)));
     const host = (request.headers.host ?? "").toLowerCase();
     const path = (request.url ?? "/").split("?")[0] ?? "/";
     // Cookies never reach anything on a hosted host (D165 item 8): dropped before routing. Only
@@ -791,6 +799,7 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
         meter?.stop();
         sweep.stop();
         operator?.stop();
+        readers.stop();
         await stopListener();
         await data.close();
         log.info("server.stopped", {});

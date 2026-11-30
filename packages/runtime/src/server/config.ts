@@ -303,6 +303,7 @@ const Config: z.ZodType<RemoteServerConfig> & { readonly shape: Record<string, u
         deviceCodeGuesses: RateSchema.optional(),
         wrongSecrets: RateSchema.optional(),
         slowReaderSeconds: z.int().min(1).max(3_600).optional(),
+        pendingBytesPerClient: Bytes.optional(),
         mcpRequestsPerAccount: z.int().min(1).optional(),
       })
       .optional(),

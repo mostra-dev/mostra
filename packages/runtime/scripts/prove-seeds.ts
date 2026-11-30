@@ -10265,6 +10265,30 @@ const SEEDS: readonly Seed[] = [
     to: "      if (newViewers === undefined) {",
     check: integration("storage-bounds.test.ts", "AJ-14"),
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-60: the server watches no answer for a reader that stopped reading",
+    file: "src/server/index.ts",
+    from: "    readers.track(request, response, clients.keyOf(clients.of(request)));\n",
+    to: "",
+    check: integration("storage-bounds.test.ts", "AJ-60"),
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-60: an answer whose bytes stopped draining keeps its connection",
+    file: "src/server/readers.ts",
+    from: "      } else if (at - entry.stalledSince >= options.slowReaderMs) {",
+    to: "      } else if (at < 0) {",
+    check: unit("readers.test.ts", "stopped draining"),
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-60: one address's unread answers hold any number of bytes",
+    file: "src/server/readers.ts",
+    from: "      if (total <= options.pendingBytesPerClient) continue;",
+    to: "      if (total >= 0) continue;",
+    check: unit("readers.test.ts", "largest first"),
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");

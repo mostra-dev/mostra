@@ -10,9 +10,12 @@
  * - a home's ledger holds at most `ledgerBytesPerHome`: past it what a viewer sends is refused
  *   before anything is kept, and the page still opens (AJ-57);
  * - new anonymous viewers from one address on one page past `newAnonymousViewers` are counted, for
- *   views and viewers, as one (AJ-14).
+ *   views and viewers, as one (AJ-14);
+ * - an answer its reader stopped reading loses its connection, so unread answers hold nothing of
+ *   the server's memory for long (AJ-60).
  */
 import { cpSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MutationId } from "@mostra/protocol";
@@ -215,4 +218,81 @@ describe("what one home's ledger holds (MT-08)", () => {
     expect(opened.viewId).toMatch(/^vw_/);
     expect((await write(viewer, opened, "more")).status).toBe(507);
   }, 300_000);
+});
+
+describe("readers who don't read (MT-08)", () => {
+  let hosted: Awaited<ReturnType<typeof hosting>>;
+
+  beforeAll(async () => {
+    hosted = await hosting({ slowReaderSeconds: 2, pendingBytesPerClient: 8 * 1024 * 1024 });
+  }, 300_000);
+
+  afterAll(async () => {
+    await hosted.owner.stop();
+    await stopServer(hosted.server);
+  });
+
+  it("drops an answer whose reader stopped reading, and bounds what one address's unread answers hold (AJ-60)", async () => {
+    const browser = new Browser();
+    const opened = await openLink(browser, hosted.url);
+    // A large draft (eight fields of 900 KB): every poll without a cursor answers it in its
+    // snapshot, more than the loopback's buffers take.
+    for (let n = 0; n < 8; n += 1) {
+      const answer = await browser.fetchJson(opened.frameOrigin, `/_mostra/v/${REVISION}/fields`, {
+        body: {
+          mutationId: MutationId.create(),
+          scope: "viewer",
+          baseRevision: seenRevision.get(opened.viewId) ?? "0",
+          viewId: opened.viewId,
+          ops: [{ id: `part${n}`, value: `${n}`.repeat(900_000) }],
+        },
+        csrf: opened.frameCsrf,
+      });
+      expect(answer.status, answer.body).toBe(200);
+      seenRevision.set(opened.viewId, answer.json<{ revision: string }>().revision);
+    }
+    const frame = new URL(opened.frameOrigin);
+    const secret = browser.frames.get(opened.frameOrigin) as string;
+    const port = Number(frame.port);
+    /** Asks for a poll and reads nothing for `pauseMs`, then reads what is left: the bytes it got. */
+    const unread = (pauseMs: number) =>
+      new Promise<{ bytes: number; full: number | undefined }>((resolve) => {
+        const socket = connect({ host: "127.0.0.1", port });
+        let bytes = 0;
+        let head = "";
+        socket.on("connect", () => {
+          socket.write(
+            `GET /_mostra/v/${REVISION}/events/poll?view=${opened.viewId}&wait=0 HTTP/1.1\r\n` +
+              `host: ${frame.host}\r\nx-mostra-frame: ${secret}\r\nsec-fetch-site: same-origin\r\n` +
+              "sec-fetch-mode: cors\r\nsec-fetch-dest: empty\r\n\r\n",
+          );
+          socket.pause();
+          setTimeout(() => socket.resume(), pauseMs);
+        });
+        socket.on("data", (chunk: Buffer) => {
+          if (head.length < 4096) head += chunk.toString("latin1");
+          bytes += chunk.length;
+        });
+        const done = () => {
+          const length = /content-length: (\d+)/i.exec(head)?.[1];
+          resolve({ bytes, full: length === undefined ? undefined : Number(length) });
+        };
+        socket.on("close", done);
+        socket.on("error", () => undefined);
+        setTimeout(() => socket.destroy(), pauseMs + 10_000);
+      });
+    // Twelve unread answers of about 7 MB each from one address, read only after 6 s: the
+    // server dropped every one (its reader too slow, and the address past its bound), so none
+    // arrives whole. A reader that reads gets its answer whole.
+    const answers = await Promise.all(Array.from({ length: 12 }, () => unread(6_000)));
+    for (const answer of answers) {
+      expect(answer.full === undefined || answer.bytes < answer.full).toBe(true);
+    }
+    const read = await browser.fetchJson(
+      opened.frameOrigin,
+      `/_mostra/v/${REVISION}/events/poll?view=${opened.viewId}&wait=0`,
+    );
+    expect(read.status).toBe(200);
+    expect(read.body.length).toBeGreaterThan(7_000_000);
+  }, 120_000);
 });
