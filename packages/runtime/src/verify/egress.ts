@@ -11,7 +11,7 @@
  * Loopback is reached only at an origin the run's sandbox serves.
  */
 import { lookup } from "node:dns/promises";
-import { createServer, type IncomingMessage, request as httpRequest } from "node:http";
+import { createServer, request as httpRequest, type IncomingMessage } from "node:http";
 import { connect, isIP, type Socket } from "node:net";
 import type { Log } from "../log.ts";
 import { forbiddenAddress } from "../net/index.ts";
@@ -114,7 +114,11 @@ export async function startEgressGuard(options: {
         response.end();
       });
       request.pipe(outgoing);
-    })();
+    })().catch(() => {
+      // Whatever went wrong, the request ends refused rather than left open.
+      if (!response.headersSent) response.writeHead(502);
+      response.end();
+    });
   });
 
   server.on("connect", (request: IncomingMessage, client: Socket, head: Buffer) => {
@@ -147,7 +151,7 @@ export async function startEgressGuard(options: {
       client.on("error", end);
       upstream.on("close", end);
       client.on("close", end);
-    })();
+    })().catch(() => client.destroy());
   });
 
   server.on("connection", (socket: Socket) => {

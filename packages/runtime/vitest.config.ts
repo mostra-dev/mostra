@@ -31,6 +31,8 @@ const HEARTBEAT = "test/integration/heartbeat.test.ts";
 // lightest group, `windows-publish`.
 const REMOTE_HOSTING = [
   "test/integration/server.test.ts",
+  // MT-08: what a server an owner is linked to can make the owner's machine do.
+  "test/integration/owner-guard.test.ts",
   "test/integration/binding.test.ts",
   "test/integration/link.test.ts",
   "test/integration/hosted.test.ts",
@@ -58,6 +60,8 @@ const REMOTE_ACCESS = [
   "test/integration/signout.test.ts",
   SIGNIN_FACTS,
   OPERATOR_RELAY,
+  // MT-08: where a chat app's authoring runs, and what it may run there.
+  "test/integration/authoring.test.ts",
 ];
 const REMOTE = [...REMOTE_HOSTING, ...REMOTE_ACCESS];
 // WP-24: demos built through their spec, and the page's exports (D185), about two minutes. Listed

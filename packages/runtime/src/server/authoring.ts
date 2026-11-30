@@ -30,8 +30,11 @@ export type AuthoringRoute =
   | { readonly linkId: string; readonly session: number }
   | { readonly refused: RpcError };
 
-/** A machine takes authoring when its owner said `full` or `browser` (or said nothing: older). */
-const takes = (link: AuthoringLink): boolean => link.mode !== "off";
+/**
+ * A machine takes authoring when its owner said `full` or `browser`. One that said nothing (an owner
+ * older than MT-08) is sent none: its owner never chose, and it would take it unchecked.
+ */
+const takes = (link: AuthoringLink): boolean => link.mode === "full" || link.mode === "browser";
 
 function noInstance(message: string): RpcError {
   return new RpcError(createDiagnostic("MOSTRA_REMOTE_NO_INSTANCE", { message }));
@@ -61,14 +64,15 @@ export function routeAuthoring(
     };
   }
   const chosen = links.find((link) => link.isDefault);
-  if (chosen !== undefined && chosen.mode !== "off" && chosen.mode !== "browser") {
-    if (chosen.session !== undefined) return { linkId: chosen.linkId, session: chosen.session };
+  if (chosen?.mode === "full" && chosen.session !== undefined) {
+    return { linkId: chosen.linkId, session: chosen.session };
   }
   // A machine the server's operator runs builds pages that run nothing of their own outside a
   // browser: the newest connected one.
   const operated = links.find((link) => link.mode === "browser" && link.session !== undefined);
-  if (operated?.session !== undefined) return { linkId: operated.linkId, session: operated.session };
-  if (chosen !== undefined && chosen.mode === "off") {
+  if (operated?.session !== undefined)
+    return { linkId: operated.linkId, session: operated.session };
+  if (chosen !== undefined && chosen.mode !== "full") {
     return {
       refused: new RpcError(
         createDiagnostic("MOSTRA_REMOTE_AUTHORING_OFF", {
