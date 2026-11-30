@@ -66,6 +66,29 @@ import { startSweep } from "./sweep.ts";
 
 export { type RemoteServerConfig, readServerConfig } from "./config.ts";
 
+/**
+ * The Permissions-Policy of every hosted answer (MT-08): no feature a person grants, for the shell
+ * or any frame under it (tenant isolation, not a limit on pages: local frames keep them, D05).
+ */
+const HOSTED_PERMISSIONS_POLICY = [
+  "accelerometer=()",
+  "bluetooth=()",
+  "camera=()",
+  "clipboard-read=()",
+  "display-capture=()",
+  "fullscreen=(self)",
+  "geolocation=()",
+  "gyroscope=()",
+  "hid=()",
+  "magnetometer=()",
+  "microphone=()",
+  "midi=()",
+  "payment=()",
+  "serial=()",
+  "usb=()",
+  "xr-spatial-tracking=()",
+].join(", ");
+
 /** Options for {@link startServer}. */
 export interface ServerOptions {
   /** The data directory (`--data`). */
@@ -572,6 +595,11 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
         // (ARCHITECTURE §15.6, D161).
         response.setHeader("origin-agent-cluster", "?1");
         response.setHeader("x-robots-tag", "noindex");
+        // No feature a person grants reaches a tenant's page (MT-08): browsers key a framed page's
+        // grants on the top-level origin, which every tenant's page shares, so the shell neither
+        // uses them nor lets any frame have them, whatever its `allow` says; nor fullscreen, which
+        // would let a page cover the trusted chrome.
+        response.setHeader("permissions-policy", HOSTED_PERMISSIONS_POLICY);
         await hosted(request, response, destination, path);
       })
       .catch((error: unknown) => {

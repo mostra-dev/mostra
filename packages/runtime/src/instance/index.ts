@@ -581,6 +581,7 @@ async function assemble(home: OwnedHome, options: StartInstanceOptions): Promise
     readonly state: Readonly<Record<string, unknown>>;
     readonly viewer: CropViewer;
     readonly live: readonly StoredLiveValue[];
+    readonly confined?: boolean;
   }): Promise<{ readonly png: Uint8Array; readonly width: number; readonly height: number }> => {
     await mkdir(cropsScratch, { recursive: true, mode: 0o700 });
     const out = join(cropsScratch, `${job.threadId}-${Date.now()}.png`);
@@ -598,6 +599,7 @@ async function assemble(home: OwnedHome, options: StartInstanceOptions): Promise
         state: job.state,
         viewer: job.viewer,
         live: job.live,
+        ...(job.confined === true ? { confined: true } : {}),
         out,
       });
       return { png: await readFile(cropped.path), width: cropped.width, height: cropped.height };
@@ -966,7 +968,7 @@ async function assemble(home: OwnedHome, options: StartInstanceOptions): Promise
     hostedOn: (artifactId) => link.hostedServers(artifactId),
     // A hosted page's comment's crop (D183 item 4): rendered here, where the version is, and kept
     // in this home's blobs too, so the submission's results, imported here, name a crop that exists.
-    crop: async (request) => {
+    crop: async (request, how) => {
       const detail = registry.get(canonicalRef({ artifactId: request.artifactId }));
       if (detail.versions.every((version) => version.id !== request.versionId)) {
         throw new Error("This home has no such version of the artifact.");
@@ -984,6 +986,8 @@ async function assemble(home: OwnedHome, options: StartInstanceOptions): Promise
             // else (WP-20's review, finding 2); a server before it named nobody.
             viewer: request.viewer ?? { owner: false },
             live: request.live ?? [],
+            // On a machine an operator's key links, the page draws behind the egress guard (MT-08).
+            confined: how.confined,
           })),
           source: "default",
         }),

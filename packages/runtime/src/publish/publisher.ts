@@ -915,6 +915,7 @@ export function createPublisher(options: PublisherOptions): Publisher {
         );
         const outcome = await verifier().run(ready.prepared, {
           build: (out) => stageBuild(ready, out, pageCode),
+          ...(pageCode === "browser" ? { confined: true } : {}),
           ...(params.screenshots ? { screenshots: params.screenshots } : {}),
           ...(progress ? { progress } : {}),
         });
@@ -984,7 +985,10 @@ export function createPublisher(options: PublisherOptions): Publisher {
             // 4. The gate (D41, D138): the verdict cached for these digests, or a run now.
             const outcome =
               verifier().cached(prepared) ??
-              (await verifier().run(prepared, { build: (dir) => stageBuild(ready, dir, pageCode) }));
+              (await verifier().run(prepared, {
+                build: (dir) => stageBuild(ready, dir, pageCode),
+                ...(pageCode === "browser" ? { confined: true } : {}),
+              }));
             const { verdict } = outcome;
             // What didn't build can't be published, whatever the flags (D138 item 7): the run
             // recorded whether compile produced a build, so no code is matched to decide it.
@@ -1412,7 +1416,8 @@ export function createPublisher(options: PublisherOptions): Publisher {
         templatePageCode(template.files) ??
         (Object.keys(manifest?.demos ?? {}).length > 0 ? "a demo build" : undefined) ??
         (Object.keys(manifest?.terminals ?? {}).length > 0 ? "a terminal" : undefined);
-      if (brought !== undefined) throw refusePageCode(`${brought}, from the template ${template.name}`);
+      if (brought !== undefined)
+        throw refusePageCode(`${brought}, from the template ${template.name}`);
     }
     if (existsSync(params.dir)) {
       const info = await stat(params.dir);

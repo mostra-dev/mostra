@@ -71,6 +71,10 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname === ${JSON.stringify(SERVICE_WORKER_PATH)} || url.pathname === "/_mostra/enter") return;
   if (url.searchParams.has("ticket")) return;
+  // A navigation is signed only into a frame (MT-08): opened in a tab or a window of its own (a
+  // popup, a link someone follows later), the page would show with no shell and no trusted chrome
+  // around it, so it goes unsigned and the gateway refuses it.
+  if (request.mode === "navigate" && request.destination !== "iframe" && request.destination !== "frame") return;
   event.respondWith(signed(request));
 });
 async function signed(request) {

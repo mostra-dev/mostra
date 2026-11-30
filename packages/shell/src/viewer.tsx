@@ -195,6 +195,22 @@ const FRAME_ALLOW = [
 ].join("; ");
 
 /**
+ * What a hosted shell delegates to its frame (MT-08): no feature a person grants. Browsers key a
+ * framed page's grants on the top-level origin, and every tenant's page shows under the same
+ * hosted shell, so a camera, location or clipboard grant given to one tenant would reach the next
+ * one with no prompt; and fullscreen would let a page cover the trusted chrome. Tenant isolation,
+ * not a limit on what a page may do: on a person's own machine the frame keeps them all (D05).
+ * File inputs need no feature, and keep working.
+ */
+const HOSTED_FRAME_ALLOW = [
+  "autoplay",
+  "clipboard-write",
+  "encrypted-media",
+  "picture-in-picture",
+  "screen-wake-lock",
+].join("; ");
+
+/**
  * The frame's sandbox (D98 item 7): everything a page can do except navigating the viewer's tab,
  * which would let artifact code replace this trusted page with a look-alike. The shell sends
  * `Cross-Origin-Opener-Policy: same-origin`, so the frame's popups have no opener (VERIFIED_FACTS,
@@ -215,10 +231,22 @@ const FRAME_SANDBOX_TOKENS = [
   "allow-top-navigation-to-custom-protocols",
 ];
 
+/**
+ * The tokens a hosted shell withholds besides (MT-08): a popup keeps the frame's sandbox, so it
+ * can't become a page of the content domain without the trusted chrome, and no custom protocol
+ * (an app's handler, Android's `intent:`) can take the viewer's tab away from it.
+ */
+const HOSTED_WITHHELD = new Set([
+  "allow-popups-to-escape-sandbox",
+  "allow-top-navigation-to-custom-protocols",
+]);
+
 /** The tokens this browser knows (WebKit logs every unknown one as an error). */
 function frameSandbox(): string {
   const probe = document.createElement("iframe").sandbox;
-  return FRAME_SANDBOX_TOKENS.filter((token) => probe.supports(token)).join(" ");
+  return FRAME_SANDBOX_TOKENS.filter(
+    (token) => probe.supports(token) && !(hosted() && HOSTED_WITHHELD.has(token)),
+  ).join(" ");
 }
 
 function hostContext(ticket: FrameTicket): UiInitializeResult["hostContext"] {
@@ -409,7 +437,7 @@ function Frame(props: {
         if (props.focus) event.currentTarget.focus();
         props.onLoaded();
       }}
-      allow={FRAME_ALLOW}
+      allow={hosted() ? HOSTED_FRAME_ALLOW : FRAME_ALLOW}
       sandbox={frameSandbox()}
     />
   );
