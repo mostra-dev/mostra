@@ -90,6 +90,7 @@ import {
   pendingCrops,
   pendingCropsOf,
   personFor,
+  type ReviewBounds,
   type ReviewPage,
   relativeCrop,
   reply,
@@ -181,6 +182,7 @@ export {
   type CropOutcome,
   type CropPaths,
   commentMarkdown,
+  reviewBytes,
   type ThreadChange,
 } from "./review.ts";
 export { peerKey } from "./roster.ts";
@@ -253,6 +255,8 @@ export interface InteractionOptions {
    * and draft change events that name a value's digest, never the value. None locally.
    */
   readonly drafts?: { readonly maxBytesPerArtifact?: number; readonly eventValues?: "digest" };
+  /** A hosted home's bounds on one artifact's comments (MT-08). None locally. */
+  readonly review?: ReviewBounds;
   /**
    * Where a crop's file is, for results (WP-20): the home's absolute path, so an agent reads it;
    * `blobs/<sha256>.png` relative to the home without one.
@@ -1199,7 +1203,7 @@ export function createInteraction(options: InteractionOptions): Interaction {
       const outcome = asPage(() =>
         ledger.write((db) => {
           const review = reviewPageOf(db, page);
-          const made = createThread(db, review, request, assertDraftOpen);
+          const made = createThread(db, review, request, assertDraftOpen, options.review);
           return { ...made, thread: threadForPage(db, review, made.row) };
         }),
       );
@@ -1211,7 +1215,7 @@ export function createInteraction(options: InteractionOptions): Interaction {
       const outcome = asPage(() =>
         ledger.write((db) => {
           const review = reviewPageOf(db, page);
-          const made = reply(db, review, threadId, request, assertDraftOpen);
+          const made = reply(db, review, threadId, request, assertDraftOpen, options.review);
           return { ...made, thread: threadForPage(db, review, made.row) };
         }),
       );

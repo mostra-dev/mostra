@@ -12,17 +12,20 @@
  * - new anonymous viewers from one address on one page past `newAnonymousViewers` are counted, for
  *   views and viewers, as one (AJ-14);
  * - an answer its reader stopped reading loses its connection, so unread answers hold nothing of
- *   the server's memory for long (AJ-60).
+ *   the server's memory for long (AJ-60);
+ * - one page holds at most `threadsPerArtifact` comment threads, and its comments at most
+ *   `commentBytesPerArtifact` (AJ-36).
  */
 import { cpSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MutationId } from "@mostra/protocol";
+import { CommentId, MutationId, ThreadId } from "@mostra/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Browser, type Opened, openLink } from "../browser-client.ts";
 import { GatewayHome, ok } from "../gateway-home.ts";
 import { control } from "../operator-support.ts";
+import { tinyPng } from "../png.ts";
 import {
   freePort,
   ownerEnv,
@@ -31,7 +34,7 @@ import {
   stopServer,
   testConfig,
 } from "../server-support.ts";
-import { eventually, tempDir } from "../support.ts";
+import { connectTo, eventually, initializeParams, tempDir } from "../support.ts";
 
 const REVISION = "2026-10-15";
 const OPERATOR = fileURLToPath(new URL("../fixtures/operator.mjs", import.meta.url));
@@ -295,4 +298,135 @@ describe("readers who don't read (MT-08)", () => {
     expect(read.status).toBe(200);
     expect(read.body.length).toBeGreaterThan(7_000_000);
   }, 120_000);
+});
+
+describe("what one page's comments hold (MT-08)", () => {
+  let hosted: Awaited<ReturnType<typeof hosting>>;
+
+  beforeAll(async () => {
+    hosted = await hosting({ threadsPerArtifact: 3, commentBytesPerArtifact: 8_000 });
+  }, 300_000);
+
+  afterAll(async () => {
+    await hosted.owner.stop();
+    await stopServer(hosted.server);
+  });
+
+  /** One new visitor's thread, with `text`. */
+  const thread = async (text: string) => {
+    const browser = new Browser();
+    const opened = await openLink(browser, hosted.url);
+    const api = `${new URL(hosted.url).pathname}/_mostra/v/${REVISION}`;
+    const threadId = ThreadId.create();
+    const made = await browser.fetchJson(opened.link.shell, `${api}/review/threads`, {
+      body: {
+        viewId: opened.viewId,
+        threadId,
+        commentId: CommentId.create(),
+        anchor: {
+          rect: { x: 1, y: 1, width: 10, height: 10 },
+          viewport: { width: 1280, height: 800, dpr: 1 },
+        },
+        text,
+      },
+      csrf: opened.shellCsrf,
+    });
+    return { made, browser, opened, api, threadId };
+  };
+
+  it("refuses a thread past the page's threads, and a comment past its comments' bytes (AJ-36)", async () => {
+    const first = await thread("one");
+    expect(first.made.status, first.made.body).toBe(200);
+    // A reply that would take the page's comments past their bytes.
+    const long = await first.browser.fetchJson(
+      first.opened.link.shell,
+      `${first.api}/review/threads/${first.threadId}/comments`,
+      {
+        body: {
+          viewId: first.opened.viewId,
+          commentId: CommentId.create(),
+          text: "w".repeat(9_000),
+        },
+        csrf: first.opened.shellCsrf,
+      },
+    );
+    expect(long.status).toBe(507);
+    expect(long.body).toContain("commentBytesPerArtifact");
+    expect((await thread("two")).made.status).toBe(200);
+    expect((await thread("three")).made.status).toBe(200);
+    const fourth = await thread("four");
+    expect(fourth.made.status).toBe(507);
+    expect(fourth.made.body).toContain("threadsPerArtifact");
+  }, 120_000);
+});
+
+describe("what one crop may be (MT-08)", () => {
+  let hosted: Awaited<ReturnType<typeof hosting>>;
+
+  beforeAll(async () => {
+    hosted = await hosting({ cropBytes: 2_048 });
+  }, 300_000);
+
+  afterAll(async () => {
+    await hosted.owner.stop();
+    await stopServer(hosted.server);
+  });
+
+  it("keeps no crop an owner answers past the crop's bytes (AJ-37)", async () => {
+    // The owner's host answers its crops: here, a PNG larger than the server keeps.
+    const host = await connectTo(hosted.owner.daemon.status.socket as string);
+    try {
+      ok(
+        await host.call(
+          "mostra/initialize",
+          initializeParams({ client: { name: "crop-host", version: "1" }, ports: ["capture"] }),
+        ),
+      );
+      const browser = new Browser();
+      const opened = await openLink(browser, hosted.url);
+      const api = `${new URL(hosted.url).pathname}/_mostra/v/${REVISION}`;
+      const made = await browser.fetchJson(opened.link.shell, `${api}/review/threads`, {
+        body: {
+          viewId: opened.viewId,
+          threadId: ThreadId.create(),
+          commentId: CommentId.create(),
+          anchor: {
+            rect: { x: 1, y: 1, width: 10, height: 10 },
+            viewport: { width: 1280, height: 800, dpr: 1 },
+          },
+          text: "This one.",
+        },
+        csrf: opened.shellCsrf,
+      });
+      expect(made.status, made.body).toBe(200);
+      const big = tinyPng(64, 64, true);
+      expect(big.length).toBeGreaterThan(2_048);
+      // Every time it is asked (three attempts), the owner's host answers the same.
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const call = await host.next(
+          (message) => message.method === "port/capture.screenshot",
+          60_000,
+        );
+        host.sendRaw(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: call.id,
+            result: { png: big.toString("base64"), width: 64, height: 64 },
+          }),
+        );
+      }
+      await eventually(async () => {
+        const threads = await browser.fetchJson(
+          opened.link.shell,
+          `${api}/review/threads?view=${opened.viewId}`,
+        );
+        return (
+          threads.json<{ threads: { crop: { state: string } }[] }>().threads[0]?.crop.state ===
+          "failed"
+        );
+      }, 60_000);
+    } finally {
+      host.close();
+    }
+  }, 180_000);
 });

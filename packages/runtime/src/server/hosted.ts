@@ -57,7 +57,12 @@ import {
   type ServerPages,
 } from "../gateway/index.ts";
 import { platformName } from "../home/index.ts";
-import { createEphemeralBus, createInteraction, type Interaction } from "../interaction/index.ts";
+import {
+  createEphemeralBus,
+  createInteraction,
+  type Interaction,
+  reviewBytes,
+} from "../interaction/index.ts";
 import type { Ledger, LedgerDb } from "../ledger/index.ts";
 import { createLive, liveMethods } from "../live/index.ts";
 import type { Log } from "../log.ts";
@@ -326,6 +331,22 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
   })();
 
   let protocol: ProtocolServer;
+  /** The bytes a page's stored crops hold (MT-08): each captured crop's file in `blobs/`. */
+  const cropBytesOf = (db: LedgerDb, artifactId: string): number => {
+    let bytes = 0;
+    for (const row of db.all<{ crop_blob: string }>(
+      "SELECT DISTINCT crop_blob FROM thread WHERE artifact_id = ? AND crop_state = 'captured'",
+      artifactId,
+    )) {
+      if (!/^[0-9a-f]{64}$/.test(row.crop_blob)) continue;
+      try {
+        bytes += statSync(join(options.dir, "blobs", `${row.crop_blob}.png`)).size;
+      } catch {
+        // A crop removed with its artifact holds nothing.
+      }
+    }
+    return bytes;
+  };
   const interaction = createInteraction({
     // A respondent on a hosted link learns only that the answer was sent (D165 item 1a).
     sentOnly: true,
@@ -334,6 +355,12 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
     drafts: {
       maxBytesPerArtifact: (options.bounds ?? DEFAULT_BOUNDS).draftBytesPerArtifact,
       eventValues: "digest",
+    },
+    // How many threads one page holds, and the bytes its comments hold with their crops (MT-08).
+    review: {
+      threadsPerArtifact: (options.bounds ?? DEFAULT_BOUNDS).threadsPerArtifact,
+      bytesPerArtifact: (options.bounds ?? DEFAULT_BOUNDS).commentBytesPerArtifact,
+      cropBytes: (db, artifactId) => cropBytesOf(db, artifactId),
     },
     // The owner is the account the home belongs to, signed in on its page (CO-07): it sees every
     // respondent and every present viewer, whatever the artifact's visibility.
@@ -681,6 +708,14 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       };
     },
     away: (job) => ownerSession(job.artifactId) === undefined,
+    // A crop is a PNG of at most `cropBytes`, and counts toward the page's comments (MT-08).
+    maxBytes: (options.bounds ?? DEFAULT_BOUNDS).cropBytes,
+    room: (job, bytes) =>
+      ledger.read(
+        (db) =>
+          reviewBytes(db, job.artifactId) + cropBytesOf(db, job.artifactId) + bytes <=
+          (options.bounds ?? DEFAULT_BOUNDS).commentBytesPerArtifact,
+      ),
     pending: (which) => interaction.pendingCrops(which),
     record: (threadId, outcome) => interaction.setCrop(threadId, outcome),
   });

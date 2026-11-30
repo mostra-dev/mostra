@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { silentLog } from "../../src/log.ts";
-import { type Blobs, type CaptureJob, createCropper } from "../../src/review/index.ts";
+import { type Blobs, type CaptureJob, checkPng, createCropper } from "../../src/review/index.ts";
+import { tinyPng } from "../png.ts";
 
 /** A queue of pending crops in memory, read as the ledger reads them: by thread ID. */
 function queue(count: number, away: (index: number) => boolean) {
@@ -52,7 +53,7 @@ describe("the capture queue (finding 3)", () => {
       away: (job) => job.artifactId === "art_away",
       capture: async (job) => {
         captured.push(job.threadId);
-        return { png: new Uint8Array([1]), width: 1, height: 1, source: "host" };
+        return { png: tinyPng(1, 1), width: 1, height: 1, source: "host" };
       },
       record: (threadId) => {
         pending.delete(threadId);
@@ -72,5 +73,55 @@ describe("the capture queue (finding 3)", () => {
     expect(captured.every((id) => id >= "thr_00120")).toBe(true);
     expect(pending.size).toBe(120);
     await cropper.stop();
+  });
+});
+
+describe("what a crop may be (MT-08, AJ-37)", () => {
+  it("takes only a PNG whose layout holds, of the size its answer gave", () => {
+    expect(checkPng(tinyPng(3, 2))).toEqual({ width: 3, height: 2 });
+    // The reference hosts' crop (its IDAT's CRC is off, as some encoders leave it) is taken.
+    const reference = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAEElEQVR4nGNQ2f+fgYGBAQAJ7AJ7ZbB2WAAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    expect(checkPng(reference)).toEqual({ width: 2, height: 1 });
+    const png = tinyPng(3, 2);
+    const random = Buffer.concat([png.subarray(0, 8), Buffer.alloc(4096, 0x41)]);
+    const trailing = Buffer.concat([png, Buffer.from("more bytes")]);
+    const noHeader = Buffer.concat([png.subarray(0, 8), png.subarray(33)]);
+    for (const bad of [Buffer.from("not a png"), random, trailing, noHeader, png.subarray(0, 40)]) {
+      expect(() => checkPng(bad)).toThrow();
+    }
+  });
+
+  it("fails a crop past its bytes, of another size than it said, or with no room left for it", async () => {
+    const outcomes = new Map<string, string>();
+    const run = async (
+      answer: { png: Buffer; width: number; height: number },
+      extra: { maxBytes?: number; room?: () => boolean } = {},
+    ) => {
+      const { pending, read } = queue(1, () => false);
+      const cropper = createCropper({
+        log: silentLog,
+        blobs,
+        pending: read,
+        capture: async () => ({ ...answer, source: "default" }),
+        record: (threadId, outcome) => {
+          outcomes.set(threadId, outcome.kind);
+          pending.delete(threadId);
+        },
+        pauseMs: 1,
+        ...extra,
+      });
+      await cropper.settled(["thr_00000"], 10_000);
+      await cropper.stop();
+      return outcomes.get("thr_00000");
+    };
+    expect(await run({ png: tinyPng(4, 4), width: 4, height: 4 })).toBe("captured");
+    expect(await run({ png: tinyPng(4, 4), width: 4, height: 4 }, { maxBytes: 10 })).toBe("failed");
+    expect(await run({ png: tinyPng(4, 4), width: 9, height: 4 })).toBe("failed");
+    expect(await run({ png: tinyPng(4, 4), width: 4, height: 4 }, { room: () => false })).toBe(
+      "failed",
+    );
   });
 });
