@@ -30,8 +30,6 @@ import {
   type ArtifactRef,
   createDiagnostic,
   type MethodDefinition,
-  type PortRelayAuthorParams,
-  portRelayAuthorMethod,
   type RelayAuthorMethod,
   RpcError,
   viewDefaultMethod,
@@ -41,6 +39,7 @@ import { runtimeRoot } from "../platform/index.ts";
 import { attachInProcess, type SocketClient } from "../protocol-server/index.ts";
 import type { Authenticated } from "./auth.ts";
 import { authoringCaller } from "./authoring.ts";
+import type { ServerBounds } from "./bounds.ts";
 import type { HostedHome } from "./hosted.ts";
 import type { Meter } from "./metering.ts";
 import type { Operator } from "./operator.ts";
@@ -74,6 +73,8 @@ export interface RemoteMcpOptions {
    * hosted link only), by the OAuth client a request's token names. Default `app`.
    */
   readonly render?: (clientId: string) => Promise<"app" | "link">;
+  /** The server's bounds (MT-08): how many requests one account has open at once. */
+  readonly bounds: Pick<ServerBounds, "mcpRequestsPerAccount">;
 }
 
 /** The remote MCP endpoint. */
@@ -141,11 +142,7 @@ export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
             return { ...receipt, url: link.url, tokenId: link.tokenId } as R;
           }
           if (AUTHORING.has(method.method)) {
-            return (await call(
-              method.method as RelayAuthorMethod,
-              params,
-              AUTHOR_TIMEOUT_MS,
-            )) as R;
+            return (await call(method.method as RelayAuthorMethod, params, AUTHOR_TIMEOUT_MS)) as R;
           }
           const value = params as { artifact?: ArtifactRef };
           const sent =
@@ -176,11 +173,9 @@ export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
           // An owner away, or one of an earlier release, can't tell: the run on its last source
           // is then left, and a new one asks the owner, as a write through the tools does.
           try {
-            const answer = (await call(
-              "workspace/fingerprint",
-              { dir },
-              WORKSPACE_TIMEOUT_MS,
-            )) as { fingerprint?: unknown };
+            const answer = (await call("workspace/fingerprint", { dir }, WORKSPACE_TIMEOUT_MS)) as {
+              fingerprint?: unknown;
+            };
             return typeof answer.fingerprint === "string" ? answer.fingerprint : undefined;
           } catch {
             return undefined;
@@ -218,7 +213,11 @@ export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
         // joined by the next (#157).
         scope: `hosted:${subject.home.id}`,
         readScreenshot: async (path) => {
-          const answer = (await author.callLast("verify/screenshot", { path }, WORKSPACE_TIMEOUT_MS)) as {
+          const answer = (await author.callLast(
+            "verify/screenshot",
+            { path },
+            WORKSPACE_TIMEOUT_MS,
+          )) as {
             png?: string;
           };
           if (answer.png === undefined) {
@@ -242,101 +241,167 @@ export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
     { onError: (error) => log.warn("mcp.error", { message: error.message }) },
   );
 
+  /** Requests each account has in flight now (MT-08): bounded, so no account holds them all. */
+  const inFlight = new Map<string, number>();
+
+  /** A JSON-RPC error answer, before anything reaches the MCP server. */
+  const refuseRequest = (
+    response: ServerResponse,
+    status: number,
+    message: string,
+    headers: Record<string, string> = {},
+    data?: unknown,
+  ): void => {
+    response.writeHead(status, {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      ...headers,
+    });
+    response.end(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: null,
+        error: {
+          code: status === 413 || status === 400 ? -32600 : -32000,
+          message,
+          ...(data ? { data } : {}),
+        },
+      }),
+    );
+  };
+
   return {
     async handle(request, response, who) {
       const homeId = who.homeId !== "" ? who.homeId : options.ensureHome(who.accountId);
-      const verdict = await options.operator.limit({
-        account: who.accountId,
-        home: homeId,
-        operation: "mcp.call",
-      });
-      if (verdict.allowed === false || verdict.allowed === "unavailable") {
-        const diagnostic =
-          verdict.allowed === false
-            ? createDiagnostic("MOSTRA_REMOTE_LIMIT_REACHED", { message: verdict.message })
-            : createDiagnostic("MOSTRA_REMOTE_OPERATOR_UNAVAILABLE", {
-                message: "The server's operator didn't answer in time; try again shortly.",
-              });
-        const text = JSON.stringify({
-          jsonrpc: "2.0",
-          id: null,
-          error: { code: -32000, message: diagnostic.message, data: diagnostic },
-        });
-        response.writeHead(verdict.allowed === false ? 403 : 503, {
-          "content-type": "application/json",
-          "cache-control": "no-store",
-          ...(verdict.allowed === false && verdict.retryAfterMs !== undefined
-            ? { "retry-after": String(Math.ceil(verdict.retryAfterMs / 1000)) }
-            : {}),
-        });
-        response.end(text);
+      // A request the client gives up on ends here too: an abandoned stream (a `subscriptions/listen`
+      // nobody reads) holds nothing of the server's (MT-08).
+      const abort = new AbortController();
+      response.on("close", () => abort.abort());
+      const busy = inFlight.get(who.accountId) ?? 0;
+      if (busy >= options.bounds.mcpRequestsPerAccount) {
+        refuseRequest(
+          response,
+          429,
+          `This account has ${busy} requests open on this server, the most it may (mcpRequestsPerAccount); finish one, then try again.`,
+          { "retry-after": "1" },
+        );
         return;
       }
-      const chunks: Buffer[] = [];
-      let size = 0;
-      for await (const chunk of request) {
-        size += (chunk as Buffer).length;
-        if (size > MAX_BODY_BYTES) {
-          response.writeHead(413, { "content-type": "application/json" });
-          response.end(
-            JSON.stringify({
-              jsonrpc: "2.0",
-              id: null,
-              error: { code: -32600, message: "The request is too large." },
-            }),
+      inFlight.set(who.accountId, busy + 1);
+      try {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        for await (const chunk of request) {
+          size += (chunk as Buffer).length;
+          if (size > MAX_BODY_BYTES) {
+            refuseRequest(response, 413, "The request is too large.");
+            return;
+          }
+          chunks.push(chunk as Buffer);
+        }
+        // One call per request (MT-08): the operator's `limits` and metering count requests, so a
+        // batch would carry a hundred calls for the price of one. The current MCP revision has no
+        // batches; a client of the 2025 ones sends its calls one by one.
+        if (
+          request.method === "POST" &&
+          /^\s*\[/.test(Buffer.concat(chunks).toString("utf8", 0, 64))
+        ) {
+          refuseRequest(
+            response,
+            400,
+            "This server takes one JSON-RPC message per request; send each call on its own.",
           );
           return;
         }
-        chunks.push(chunk as Buffer);
-      }
-      const headers = new Headers();
-      for (const [name, value] of Object.entries(request.headers)) {
-        if (value === undefined || name === "host" || name === "cookie") continue;
-        headers.set(name, Array.isArray(value) ? value.join(", ") : value);
-      }
-      const web = new Request(`${options.apiOrigin}${request.url ?? "/mcp"}`, {
-        method: request.method ?? "POST",
-        headers,
-        ...(request.method === "POST" ? { body: Buffer.concat(chunks) } : {}),
-      });
-      const home = await options.home(homeId);
-      // Where pages' files go, as the tools' instructions say it: the machine that builds the
-      // page keeps them in its own workspace. No machine is asked for its path on each request
-      // (MT-08): it named the owner's directories, user name included, to the chat app.
-      const root = "the workspace of the Mostra machine that builds your pages";
-      const { client } = await attachInProcess(
-        home.protocol,
-        { name: "mostra-remote-mcp", version: options.version },
-        { accountId: who.accountId, grantId: who.grantId, homeId, linkId: undefined },
-      );
-      try {
-        const answer = await endpoint.fetch(web, {
-          token: "",
-          clientId: who.clientId,
-          scopes: ["mostra"],
-          expiresAt: Math.floor(who.expiresAt / 1000),
-          resource: `${options.apiOrigin}/mcp`,
-          subject: {
-            home,
-            client,
-            account: who.accountId,
-            root,
-            render: (await options.render?.(who.clientId).catch(() => "app" as const)) ?? "app",
-          },
+        const verdict = await options.operator.limit({
+          account: who.accountId,
+          home: homeId,
+          operation: "mcp.call",
         });
-        const out: Record<string, string> = {};
-        answer.headers.forEach((value, name) => {
-          out[name] = value;
-        });
-        response.writeHead(answer.status, out);
-        if (answer.body) {
-          for await (const chunk of answer.body as unknown as AsyncIterable<Uint8Array>) {
-            response.write(chunk);
-          }
+        if (verdict.allowed === false || verdict.allowed === "unavailable") {
+          const diagnostic =
+            verdict.allowed === false
+              ? createDiagnostic("MOSTRA_REMOTE_LIMIT_REACHED", { message: verdict.message })
+              : createDiagnostic("MOSTRA_REMOTE_OPERATOR_UNAVAILABLE", {
+                  message: "The server's operator didn't answer in time; try again shortly.",
+                });
+          refuseRequest(
+            response,
+            verdict.allowed === false ? 403 : 503,
+            diagnostic.message,
+            verdict.allowed === false && verdict.retryAfterMs !== undefined
+              ? { "retry-after": String(Math.ceil(verdict.retryAfterMs / 1000)) }
+              : {},
+            diagnostic,
+          );
+          return;
         }
-        response.end();
+        const headers = new Headers();
+        for (const [name, value] of Object.entries(request.headers)) {
+          if (value === undefined || name === "host" || name === "cookie") continue;
+          headers.set(name, Array.isArray(value) ? value.join(", ") : value);
+        }
+        const web = new Request(`${options.apiOrigin}${request.url ?? "/mcp"}`, {
+          method: request.method ?? "POST",
+          headers,
+          signal: abort.signal,
+          ...(request.method === "POST" ? { body: Buffer.concat(chunks) } : {}),
+        });
+        const home = await options.home(homeId);
+        // Where pages' files go, as the tools' instructions say it: the machine that builds the
+        // page keeps them in its own workspace. No machine is asked for its path on each request
+        // (MT-08): it named the owner's directories, user name included, to the chat app.
+        const root = "the workspace of the Mostra machine that builds your pages";
+        const { client } = await attachInProcess(
+          home.protocol,
+          { name: "mostra-remote-mcp", version: options.version },
+          { accountId: who.accountId, grantId: who.grantId, homeId, linkId: undefined },
+        );
+        try {
+          const answer = await endpoint.fetch(web, {
+            token: "",
+            clientId: who.clientId,
+            scopes: ["mostra"],
+            expiresAt: Math.floor(who.expiresAt / 1000),
+            resource: `${options.apiOrigin}/mcp`,
+            subject: {
+              home,
+              client,
+              account: who.accountId,
+              root,
+              render: (await options.render?.(who.clientId).catch(() => "app" as const)) ?? "app",
+            },
+          });
+          const out: Record<string, string> = {};
+          answer.headers.forEach((value, name) => {
+            out[name] = value;
+          });
+          response.writeHead(answer.status, out);
+          const reader = answer.body?.getReader();
+          if (reader) {
+            // The answer's stream is cancelled once its reader leaves, so the MCP server ends what
+            // it was keeping open for it.
+            const cancel = (): void => void reader.cancel().catch(() => undefined);
+            abort.signal.addEventListener("abort", cancel, { once: true });
+            try {
+              for (;;) {
+                const next = await reader.read();
+                if (next.done || abort.signal.aborted) break;
+                response.write(next.value);
+              }
+            } finally {
+              abort.signal.removeEventListener("abort", cancel);
+              if (abort.signal.aborted) cancel();
+            }
+          }
+          response.end();
+        } finally {
+          client.close();
+        }
       } finally {
-        client.close();
+        const left = (inFlight.get(who.accountId) ?? 1) - 1;
+        if (left > 0) inFlight.set(who.accountId, left);
+        else inFlight.delete(who.accountId);
       }
     },
     close: () => endpoint.close(),

@@ -484,6 +484,7 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
     meter,
     home: async (id) => (await data.home(id)).assembled,
     ensureHome: (accountId) => (auth as Authorization).ensureHome(accountId),
+    bounds,
     // D160: the operator's answer for the chat host, else the configuration's, else an app.
     render: createRender({
       client: async (clientId) => {

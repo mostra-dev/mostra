@@ -225,12 +225,16 @@ export function createApi(options: ApiOptions): Api {
         });
   const sockets = new WebSocketServer({
     noServer: true,
-    maxPayload: MAX_FRAME_BYTES,
+    // A binding message is bounded by the server's own setting, never the protocol's whole line
+    // limit: a frame is held whole before it is read, so one connection holds no more (MT-08).
+    maxPayload: Math.min(MAX_FRAME_BYTES, options.bounds?.bindingFrameBytes ?? MAX_FRAME_BYTES),
     perMessageDeflate: false,
     handleProtocols: (protocols) =>
       protocols.has(BINDING_SUBPROTOCOL) ? BINDING_SUBPROTOCOL : false,
   });
   const bindings = new Set<WebSocket>();
+  /** The account each open binding acts for, to bound how many one account holds (MT-08). */
+  const bindingAccounts = new Map<WebSocket, string>();
   const bindingHomes = new Map<WebSocket, string>();
 
   /**
@@ -972,10 +976,21 @@ export function createApi(options: ApiOptions): Api {
           );
           return;
         }
+        // An account holds a bounded number of bindings at once (MT-08): its machines, each with
+        // one, and a reconnect's overlap; past it a new one is refused before anything is held.
+        const held = [...bindingAccounts.values()].filter(
+          (account) => account === who.accountId,
+        ).length;
+        if (held >= (options.bounds?.bindingsPerAccount ?? Number.POSITIVE_INFINITY)) {
+          log.warn("binding.too_many", { home: who.homeId, held });
+          refuse(429, "Too Many Requests", "retry-after: 30\r\n");
+          return;
+        }
         void options.home(who.homeId).then(
           (home) => {
             sockets.handleUpgrade(request, socket, head, (ws) => {
               bindings.add(ws);
+              bindingAccounts.set(ws, who.accountId);
               bindingHomes.set(ws, who.homeId);
               let expiresAt = who.expiresAt;
               const attributes = {
@@ -1029,6 +1044,7 @@ export function createApi(options: ApiOptions): Api {
                 clearInterval(watch);
                 bindings.delete(ws);
                 bindingHomes.delete(ws);
+                bindingAccounts.delete(ws);
               });
               ws.on("message", () => {
                 options.touch(who.homeId);

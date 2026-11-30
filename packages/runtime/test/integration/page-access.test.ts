@@ -150,7 +150,7 @@ describe("page access against an adversary (MT-08)", () => {
     const seen = JSON.stringify(state);
     expect(seen).toContain("The owner's own failure");
     expect(seen).not.toMatch(/ at |entry\.mjs|file:\/\//);
-    expect(seen).not.toContain(owner.home.path);
+    expect(seen).not.toContain(owner.home.home);
   }, 120_000);
 
   it("never sends a waiting run its page was paused after (AJ-24)", async () => {

@@ -283,6 +283,8 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
   const registry = await openRegistry({ home: dir, ledger });
   /** Pending pushes: version ID → each missing client file's SHA-256 and the size its listing gives. */
   const pending = new Map<string, Map<string, number>>();
+  /** The output each pending push named in its first round (MT-08): later rounds name the same. */
+  const pendingOutputs = new Map<string, string>();
   let incarnation = options.incarnation;
 
   const ownerLinkOf = (artifactId: string): string | undefined =>
@@ -1066,6 +1068,16 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
         route,
       };
     }
+    // One version has one listing (MT-08): a later round of a push not yet complete names the
+    // same output its first round did, so the storage the operator was asked about is the storage
+    // the version takes. A version is its files; another listing is another version.
+    const first = pendingOutputs.get(version.versionId);
+    if (first !== undefined && first !== version.outputDigest) {
+      throw refuse(
+        "MOSTRA_HOME_INTEGRITY",
+        "This version's push already named other files; a version's files never change. Publish again for new ones.",
+      );
+    }
     // Only client files are stored: server code never reaches the server (D165 item 3).
     const clientFiles = version.listing.filter(([path]) => path.startsWith("client/"));
     // The sizes a listing gives are what the storage limit is asked with, so each is held to the
@@ -1130,9 +1142,11 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
         version.versionId,
         new Map(missing.map((sha) => [sha, sizes.get(sha) as number])),
       );
+      pendingOutputs.set(version.versionId, version.outputDigest);
       return { status: "missing", files: missing, route };
     }
     pending.delete(version.versionId);
+    pendingOutputs.delete(version.versionId);
 
     // Every file is here: lay the version out as the gateway serves versions, then commit it.
     const stage = join(

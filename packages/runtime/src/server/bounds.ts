@@ -31,7 +31,10 @@ export interface BoundsConfig {
   readonly liveKeysPerView?: number | undefined;
   /** Open bindings one account holds at once. Default 8. */
   readonly bindingsPerAccount?: number | undefined;
-  /** Bytes of one binding message, whole. Default 16 MiB. */
+  /**
+   * Bytes of one binding message, whole. Default 32 MiB: a relayed run's result batch may be 16 MiB
+   * (D131) before its message's envelope and escaping.
+   */
   readonly bindingFrameBytes?: number | undefined;
   /** Bytes of an authorization request's `state`. Default 512. */
   readonly oauthStateBytes?: number | undefined;
@@ -45,8 +48,8 @@ export interface BoundsConfig {
   readonly wrongSecrets?: Rate | undefined;
   /** How long an answer may wait for its reader before the connection is dropped. Default 30 s. */
   readonly slowReaderSeconds?: number | undefined;
-  /** MCP requests one access token has in flight at once. Default 16. */
-  readonly mcpRequestsPerToken?: number | undefined;
+  /** MCP requests one account has open at once, streams included. Default 16. */
+  readonly mcpRequestsPerAccount?: number | undefined;
 }
 
 /** The server's bounds, every one resolved: what the server's modules read. */
@@ -66,7 +69,7 @@ export interface ServerBounds {
   readonly deviceCodeGuesses: RateLimit;
   readonly wrongSecrets: RateLimit;
   readonly slowReaderMs: number;
-  readonly mcpRequestsPerToken: number;
+  readonly mcpRequestsPerAccount: number;
 }
 
 const MIB = 1024 * 1024;
@@ -81,14 +84,14 @@ export const DEFAULT_BOUNDS: ServerBounds = {
   cropBytes: 2 * MIB,
   liveKeysPerView: 64,
   bindingsPerAccount: 8,
-  bindingFrameBytes: 16 * MIB,
+  bindingFrameBytes: 32 * MIB,
   oauthStateBytes: 512,
   deviceCodesPerIp: { count: 10, perMs: 60_000 },
   deviceCodesLive: 1_000,
   deviceCodeGuesses: { count: 10, perMs: 10 * 60_000 },
   wrongSecrets: { count: 30, perMs: 60_000 },
   slowReaderMs: 30_000,
-  mcpRequestsPerToken: 16,
+  mcpRequestsPerAccount: 16,
 };
 
 const rate = (written: Rate | undefined, fallback: RateLimit): RateLimit =>
@@ -119,6 +122,6 @@ export function resolveBounds(config: BoundsConfig | undefined): ServerBounds {
       given.slowReaderSeconds !== undefined
         ? given.slowReaderSeconds * 1000
         : DEFAULT_BOUNDS.slowReaderMs,
-    mcpRequestsPerToken: given.mcpRequestsPerToken ?? DEFAULT_BOUNDS.mcpRequestsPerToken,
+    mcpRequestsPerAccount: given.mcpRequestsPerAccount ?? DEFAULT_BOUNDS.mcpRequestsPerAccount,
   };
 }
