@@ -31,6 +31,7 @@ import {
   BASE_HEADERS,
   defaultPages,
   documentHeaders,
+  HOSTED_PERMISSIONS_POLICY,
   locateShell,
   MADE_WITH_HREF,
   refusalDocument,
@@ -65,29 +66,6 @@ import { createRouting, type Destination, type Routing } from "./routing.ts";
 import { startSweep } from "./sweep.ts";
 
 export { type RemoteServerConfig, readServerConfig } from "./config.ts";
-
-/**
- * The Permissions-Policy of every hosted answer (MT-08): no feature a person grants, for the shell
- * or any frame under it (tenant isolation, not a limit on pages: local frames keep them, D05).
- */
-const HOSTED_PERMISSIONS_POLICY = [
-  "accelerometer=()",
-  "bluetooth=()",
-  "camera=()",
-  "clipboard-read=()",
-  "display-capture=()",
-  "fullscreen=(self)",
-  "geolocation=()",
-  "gyroscope=()",
-  "hid=()",
-  "magnetometer=()",
-  "microphone=()",
-  "midi=()",
-  "payment=()",
-  "serial=()",
-  "usb=()",
-  "xr-spatial-tracking=()",
-].join(", ");
 
 /** Options for {@link startServer}. */
 export interface ServerOptions {

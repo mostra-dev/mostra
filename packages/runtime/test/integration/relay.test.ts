@@ -411,12 +411,12 @@ describe("the relay (§18.3)", () => {
     expect(full.status, full.body).toBe(200);
     // Another view's declared source is still asked for, and nothing made up reaches the owner.
     const other = await openPage(hosted["queue"]?.url as string);
+    let since = "";
     await eventually(async () => {
-      const answer = await other.live([{ key: "counter" }]);
-      return answer.json<{ sources: { revision?: string }[] }>().sources[0]?.revision !== undefined;
+      expect((await other.live([{ key: "counter" }])).status).toBe(200);
+      since = readFileSync(trace, "utf8").slice(before);
+      return /port\/relay\.live[^\n]*"counter"/.test(since);
     }, 20_000);
-    const since = readFileSync(trace, "utf8").slice(before);
-    expect(since).toContain("port/relay.live");
     expect(since).not.toContain("madeUp_");
   }, 120_000);
 

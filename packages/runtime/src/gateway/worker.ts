@@ -74,7 +74,8 @@ self.addEventListener("fetch", (event) => {
   // A navigation is signed only into a frame (MT-08): opened in a tab or a window of its own (a
   // popup, a link someone follows later), the page would show with no shell and no trusted chrome
   // around it, so it goes unsigned and the gateway refuses it.
-  if (request.mode === "navigate" && request.destination !== "iframe" && request.destination !== "frame") return;
+  // Nested destinations only (Fetch: "frame", "iframe", "embed", "object"); "document" is a tab's.
+  if (request.mode === "navigate" && !["iframe", "frame", "embed", "object"].includes(request.destination)) return;
   event.respondWith(signed(request));
 });
 async function signed(request) {
