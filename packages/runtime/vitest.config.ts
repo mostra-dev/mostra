@@ -67,6 +67,7 @@ const REMOTE_ACCESS = [
   // MT-08: page access against an adversary.
   "test/integration/page-access.test.ts",
   "test/integration/mcp-bounds.test.ts",
+  "test/integration/storage-bounds.test.ts",
 ];
 const REMOTE = [...REMOTE_HOSTING, ...REMOTE_ACCESS];
 // WP-24: demos built through their spec, and the page's exports (D185), about two minutes. Listed

@@ -9,7 +9,7 @@
  * Everything here answers through the gateway's one checked route table and its hooks
  * (`HostedAddressing`), so every rule is applied in the same order as every other route's (D96).
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   type ArtifactDetail,
   createDiagnostic,
@@ -31,7 +31,7 @@ import {
 import type { Interaction } from "../interaction/index.ts";
 import type { Ledger } from "../ledger/index.ts";
 import type { Log } from "../log.ts";
-import type { ClientAddresses, RateLimit, RateLimiter } from "./clients.ts";
+import { type ClientAddresses, type RateLimit, RateLimiter } from "./clients.ts";
 import type { Operator } from "./operator.ts";
 
 /** How long the server's reports from one address may come: 20 an hour (the operator's inbox). */
@@ -48,6 +48,8 @@ export interface HomeOwner {
 
 /** Options for {@link hostedPages}. */
 export interface HostedPagesOptions {
+  /** New anonymous viewers one address makes on one page before it is counted as one (MT-08). */
+  readonly newAnonymousViewers: RateLimit;
   readonly homeId: string;
   readonly ledger: Ledger;
   readonly interaction: Interaction;
@@ -90,7 +92,12 @@ export interface HostedPagesOptions {
     readonly signOutUrl?: (shellOrigin: string) => string;
   };
   /** Told each view the server admitted, for metering (`views`). */
-  readonly viewed?: (input: { readonly artifactId: string; readonly viewerId: string }) => void;
+  readonly viewed?: (input: {
+    readonly artifactId: string;
+    readonly viewerId: string;
+    /** The subject a viewer made past the new-viewer bound is counted as (MT-08). */
+    readonly pooled?: string;
+  }) => void;
   /**
    * Told a page view's performance report, where the operator asks for them (#167): counted into
    * `page.loads` and `page.errors`, never stored.
@@ -107,6 +114,9 @@ export interface HostedPagesOptions {
 
 /** How many shell sessions' performance reports are remembered, so each counts once (#167). */
 const REPORTED_SESSIONS_MAX = 100_000;
+
+/** How many viewers past the new-viewer bound are remembered as counted together (MT-08). */
+const POOLED_MAX = 100_000;
 
 /** A refusal with any cataloged code (the gateway's own `refusal` takes HYGIENE codes only). */
 function refuseWith(
@@ -160,6 +170,10 @@ export function hostedPages(
 > {
   const { ledger, interaction, capabilities, operator, log } = options;
   const now = options.now ?? (() => Date.now());
+  /** New anonymous viewers by page and address (MT-08). */
+  const newViewers = new RateLimiter({ now });
+  /** Viewers made past that bound, and the one subject each is counted as. */
+  const pooled = new Map<string, string>();
 
   const quarantineOf = (artifactId: string, versionId: string): string | undefined =>
     quarantineReasonOf(ledger, artifactId, versionId);
@@ -580,12 +594,29 @@ export function hostedPages(
   return {
     client: (incoming) => options.clients.of(incoming),
 
-    anonymousViewer: (browser) =>
-      interaction.viewerForAnonymous(
-        // Without the route's key (storage blocked), a fresh viewer for this session alone: its
-        // draft is this page's until a reload, never anyone else's.
-        browser ?? `session:${randomBytes(16).toString("hex")}`,
-      ),
+    anonymousViewer: (browser, from) => {
+      // Without the route's key (storage blocked), a fresh viewer for this session alone: its
+      // draft is this page's until a reload, never anyone else's.
+      const key = browser ?? `session:${randomBytes(16).toString("hex")}`;
+      const known = ledger.read((db) =>
+        db.get<{ id: string }>(
+          "SELECT id FROM viewer WHERE kind = 'anonymous' AND external_ref = ?",
+          key,
+        ),
+      );
+      if (known) return known.id;
+      const viewerId = interaction.viewerForAnonymous(key);
+      // New anonymous viewers from one address on one page are bounded (MT-08): past the bound a
+      // visitor still views and answers, but is counted, for views and viewers, as one with every
+      // other past it from that address, so made-up browsers neither use up the owner's views nor
+      // bill viewers who never existed.
+      const pool = `${from.artifactId}\u0000${from.client ?? ""}`;
+      if (!newViewers.take(pool, options.newAnonymousViewers).ok) {
+        pooled.set(viewerId, `pool:${createHash("sha256").update(pool).digest("hex")}`);
+        if (pooled.size > POOLED_MAX) pooled.delete(pooled.keys().next().value as string);
+      }
+      return viewerId;
+    },
 
     async admitView(input) {
       if (quarantineOf(input.artifactId, input.versionId) !== undefined) return underReview();
@@ -613,7 +644,12 @@ export function hostedPages(
       const owner = options.owner();
       const viewer = interaction.viewer(input.viewerId);
       const policy = await policyFor(input.artifactId, input.tokenId);
-      options.viewed?.({ artifactId: input.artifactId, viewerId: input.viewerId });
+      const pool = pooled.get(input.viewerId);
+      options.viewed?.({
+        artifactId: input.artifactId,
+        viewerId: input.viewerId,
+        ...(pool !== undefined ? { pooled: pool } : {}),
+      });
       const chrome: HostedChrome = {
         ...(owner.name !== undefined
           ? {

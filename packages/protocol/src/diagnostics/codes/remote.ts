@@ -22,6 +22,7 @@ export const remoteDiagnosticCodes = [
   "MOSTRA_REMOTE_HOME_MOVING",
   "MOSTRA_REMOTE_AUTHORING_OFF",
   "MOSTRA_REMOTE_PAGE_RUNS_CODE",
+  "MOSTRA_REMOTE_STORAGE_FULL",
   // gen:codes
 ] as const;
 
@@ -215,6 +216,17 @@ export const remoteDiagnostics: AreaCatalog<RemoteDiagnosticCode> = {
       explanation:
         "A chat app asked a machine the server's operator runs to build a page that brings code of its own to run outside the browser: server functions or actions, a live source (`live.ts`), a demo's build, a terminal, a plugin, or a Tailwind `@plugin` or `@config`. Such a machine builds and hosts pages that run nothing of their own outside the browser, so pages from many people never run on it side by side. Pages that run their own code are built and run on the person's own computer, linked to the server.",
       fix: "Leave the code out: answers, polls, forms, reviews and tables need none, and a dashboard can show values the agent sends with `live_push`. To keep the code, the person runs `mostra login <server> --authoring` on their own computer and ticks the box that makes it their machine for chat apps; the agent then creates the page again, and it is built there.",
+    },
+  },
+  MOSTRA_REMOTE_STORAGE_FULL: {
+    severity: "error",
+    phase: "runtime",
+    title: "This page's server keeps no more for it now",
+    hint: "The page keeps what was typed; ask the page's owner, or the server's operator, to make room (the message names the limit).",
+    docs: {
+      explanation:
+        "A remote server bounds what its viewers' answers may hold (MT-08): the drafts of one hosted page (`bounds.draftBytesPerArtifact`, 256 MiB by default) and everything one hosted home's ledger holds (`bounds.ledgerBytesPerHome`, 2 GiB). Past either, a write that would keep more (a field, a signal, a submission, a run, a comment) is refused with 507 before anything is kept. Nothing already kept is lost, and the page keeps what was typed in its own journal.",
+      fix: "The page's owner removes answers or pages they no longer need, or the server's operator raises the limit the message names (`bounds` in the server's configuration).",
     },
   },
   // gen:entries

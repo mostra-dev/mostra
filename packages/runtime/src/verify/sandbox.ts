@@ -425,7 +425,8 @@ export async function startSandbox(
     return {
       shellOrigin: gateway.shellOrigin(),
       serves: (origin) =>
-        origin === gateway.shellOrigin() || [...gateway.artifactOrigins().values()].includes(origin),
+        origin === gateway.shellOrigin() ||
+        [...gateway.artifactOrigins().values()].includes(origin),
       link: (versionId) =>
         viewerId === undefined
           ? gateway.link({

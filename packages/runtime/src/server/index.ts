@@ -275,6 +275,7 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
         domains: { active: config.domains.active, spares: config.domains.spares ?? [] },
         shellDir,
         services: services(),
+        bounds,
         ...(Number(options.env["MOSTRA_TEST_SESSION_TOUCH_MS"]) > 0
           ? { sessionTouchMs: Number(options.env["MOSTRA_TEST_SESSION_TOUCH_MS"]) }
           : {}),

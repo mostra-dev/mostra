@@ -45,6 +45,7 @@ const STATUS: Readonly<Record<string, number>> = {
   // A verify run's sandbox refuses an action that didn't opt into `dryRun()` (D55, D138).
   MOSTRA_VERIFY_ACTION_SKIPPED: 409,
   MOSTRA_HOME_DISK_FULL: 507,
+  MOSTRA_REMOTE_STORAGE_FULL: 507,
   MOSTRA_HOME_GONE: 503,
   // A hosted page's relay (D165 item 4, INTERFACES §4).
   MOSTRA_REMOTE_OWNER_OFFLINE: 503,

@@ -60,6 +60,11 @@ export interface RouteSpec {
    * ticket, so the page long-polls instead (D158 item 5).
    */
   readonly sse?: true;
+  /**
+   * The route keeps what the viewer sent (a field, a signal, a submission, a run, a comment):
+   * refused, before its handler runs, while the listener's home keeps no more (MT-08).
+   */
+  readonly stores?: true;
   /** Serves the request. Absent: declared for a later package, answered with 501. */
   readonly handler?: (context: RouteContext) => Response | Promise<Response>;
 }
@@ -111,6 +116,11 @@ export interface ListenerChecks {
    * bound to no version (the shell's), which the artifact's own quarantine still holds.
    */
   readonly blocked?: (artifactId: string, versionId: string) => Refusal | undefined;
+  /**
+   * Why the home keeps nothing more a viewer sends now (MT-08: a hosted home's ledger at its
+   * bound), or nothing.
+   */
+  readonly full?: () => Refusal | undefined;
   /** The server's own pages, in its operator's theme (D171); Studio, named Mostra, by default. */
   readonly pages?: () => Pages;
 }
@@ -145,6 +155,26 @@ const NOT_SERVED_YET = (method: string, path: string): Refusal =>
     `This Mostra release doesn't serve ${method} ${path} yet.`,
     501,
   );
+
+/**
+ * What a session's request must pass once its session is known, the same for the HTTP runner and
+ * the app channel (MT-08: one rule for every way in): the route's scope (5); a page withheld since
+ * the session began, which serves it nothing more (6); and a home that keeps no more refusing what
+ * the route would keep, before anything is (7).
+ */
+export function sessionRouteRefusal(
+  route: Pick<RouteSpec, "scope" | "stores">,
+  params: Readonly<Record<string, string>>,
+  artifactId: string,
+  session: Pick<ResolvedSession, "grant" | "versionId">,
+  checks: Pick<ListenerChecks, "blocked" | "full">,
+): Refusal | undefined {
+  const denied = scopeRefusal(route, params, session.grant.scopes);
+  if (denied) return denied;
+  const withheld = checks.blocked?.(artifactId, session.versionId ?? "");
+  if (withheld) return withheld;
+  return route.stores ? checks.full?.() : undefined;
+}
 
 /**
  * Step 5 of every route's checks, the one rule both channels apply (the HTTP runner below and the
@@ -262,12 +292,9 @@ export function mount(
           const csrf = checkRequest(policy, { ...facts, intent: "mutation", csrf: session.csrf });
           if (csrf) return refuse(checks, csrf, meta);
         }
-        // 5. The scope.
-        const denied = scopeRefusal(route, params, session.grant.scopes);
+        // 5 to 7. The scope, a page withheld since, a home that keeps no more.
+        const denied = sessionRouteRefusal(route, params, artifactId, session, checks);
         if (denied) return refuse(checks, denied, meta);
-        // 6. A page withheld since its session began serves its session nothing more (MT-08).
-        const withheld = checks.blocked?.(artifactId, session.versionId ?? "");
-        if (withheld) return refuse(checks, withheld, meta);
       }
       if (!route.handler) return refuse(checks, NOT_SERVED_YET(request.method, url.pathname), meta);
       return route.handler({

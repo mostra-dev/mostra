@@ -124,6 +124,11 @@ export interface HostedRelayOptions {
     versionId: string,
     produced: ServerLiveValueParams,
   ) => { readonly revision?: string };
+  /**
+   * The live sources a version declares (MT-08): only these are asked of its owner, so keys a page
+   * makes up never reach the owner's machine.
+   */
+  readonly liveSources?: (versionId: string) => ReadonlySet<string>;
   /** How often viewers' interest in live sources is renewed with the owner; default 20 s. */
   readonly liveRenewMs?: number;
   readonly now?: () => number;
@@ -951,10 +956,18 @@ export function createHostedRelay(options: HostedRelayOptions): HostedRelay {
   /** What each artifact's owner was last asked to produce, so a source no one wants is stopped. */
   const asked = new Map<string, ReadonlySet<string>>();
   /** Asks owners for the live sources viewers want now, and stops the ones no one does (§18.3). */
+  /** Whether a key is a live source the artifact's latest version declares (MT-08). */
+  const declared = (artifactId: string, key: string): boolean => {
+    if (key.startsWith(TALLY_LIVE_PREFIX)) return false;
+    if (!options.liveSources) return true;
+    const versionId = options.latestVersion?.(artifactId);
+    return versionId !== undefined && options.liveSources(versionId).has(key);
+  };
   const renewLive = (only?: string): void => {
     const wanted = new Map<string, Set<string>>();
     for (const entry of bus.liveInterest()) {
-      if (entry.key.startsWith(TALLY_LIVE_PREFIX)) continue;
+      if (only !== undefined && entry.artifactId !== only) continue;
+      if (!declared(entry.artifactId, entry.key)) continue;
       const keys = wanted.get(entry.artifactId) ?? new Set<string>();
       keys.add(entry.key);
       wanted.set(entry.artifactId, keys);
@@ -1381,8 +1394,8 @@ export function createHostedRelay(options: HostedRelayOptions): HostedRelay {
         .some(
           (entry) =>
             entry.artifactId === artifactId &&
-            !entry.key.startsWith(TALLY_LIVE_PREFIX) &&
-            !(known?.has(entry.key) ?? false),
+            !(known?.has(entry.key) ?? false) &&
+            declared(artifactId, entry.key),
         );
       if (fresh) renewLive(artifactId);
     },

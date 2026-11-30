@@ -328,7 +328,11 @@ export interface HostedAddressing {
    * viewer per browser, by the route's derived key (`browser`), or a fresh one when the shell
    * sent none. Sign-in turns a session's viewer into its account's later.
    */
-  readonly anonymousViewer?: (browser: string | undefined) => string;
+  readonly anonymousViewer?: (
+    browser: string | undefined,
+    /** The client's address and the artifact asked for: new viewers are bounded per both (MT-08). */
+    from: { readonly client: string | undefined; readonly artifactId: string },
+  ) => string;
   /**
    * Before a view's frame ticket (WP-30): a quarantined route or version shows the neutral "under
    * review" page, and the operator's `limits` may refuse a view. A refusal, or nothing.
@@ -343,6 +347,8 @@ export interface HostedAddressing {
   }) => Promise<(Refusal & { readonly retryAfter?: number }) | undefined>;
   /** A version whose files are withheld now (a quarantine): refused even to an open frame. */
   readonly blocked?: (artifactId: string, versionId: string) => Refusal | undefined;
+  /** Why the home keeps nothing more a viewer sends now (MT-08), or nothing. */
+  readonly full?: () => Refusal | undefined;
   /** The hosted shell's trusted chrome for a view (D161). */
   readonly chrome?: (input: {
     readonly artifactId: string;
@@ -487,6 +493,7 @@ function laterArtifactRoutes(
       path: "/_mostra/v/:rev/fields",
       intent: "mutation",
       auth: "session",
+      stores: true,
       scope: () => "draft",
       handler: served.fields,
     },
@@ -495,6 +502,7 @@ function laterArtifactRoutes(
       path: "/_mostra/v/:rev/submit",
       intent: "mutation",
       auth: "session",
+      stores: true,
       scope: () => "submit",
       handler: served.submit,
     },
@@ -503,6 +511,7 @@ function laterArtifactRoutes(
       path: "/_mostra/v/:rev/signal",
       intent: "mutation",
       auth: "session",
+      stores: true,
       scope: () => "signal",
       handler: served.signal,
     },
@@ -520,6 +529,7 @@ function laterArtifactRoutes(
       path: "/_mostra/v/:rev/runs",
       intent: "mutation",
       auth: "session",
+      stores: true,
       scope: () => "any-action",
       ...(acting ? { handler: acting.runs } : {}),
     },
@@ -1263,6 +1273,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     streams: () => way().streams(),
     ...(hosted?.client ? { client: hosted.client } : {}),
     ...(hosted?.blocked ? { blocked: hosted.blocked } : {}),
+    ...(hosted?.full ? { full: hosted.full } : {}),
   });
 
   const shellMissing = (): Response =>
@@ -1396,7 +1407,12 @@ export function createGateway(options: GatewayOptions): Gateway {
       if (way.via === "local") return undefined;
       // On a remote server, one anonymous viewer per browser, by the route's own key (D165 item 8):
       // a public page answered by thousands needs one draft per person.
-      if (way.by === "hosted" && hosted?.anonymousViewer) return hosted.anonymousViewer(browser);
+      if (way.by === "hosted" && hosted?.anonymousViewer) {
+        return hosted.anonymousViewer(browser, {
+          client: context.client,
+          artifactId: grant.artifactId,
+        });
+      }
       if (way.via === "tailnet") {
         const person = tailnetPerson(context.request.headers, context.remote);
         if (person) return interaction.viewerForTailnet(person);
@@ -1725,6 +1741,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         path: "/a/:artifactId/_mostra/v/:rev/submit",
         intent: "mutation",
         auth: "session",
+        stores: true,
         scope: () => "submit",
         handler: served.shellSubmit,
       },
@@ -1733,6 +1750,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         path: "/a/:artifactId/_mostra/v/:rev/review/choose",
         intent: "mutation",
         auth: "session",
+        stores: true,
         scope: () => "review",
         handler: served.choose,
       },
@@ -1749,6 +1767,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         path: "/a/:artifactId/_mostra/v/:rev/review/threads",
         intent: "mutation",
         auth: "session",
+        stores: true,
         scope: () => "review",
         handler: served.createThread,
       },
@@ -1757,6 +1776,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         path: "/a/:artifactId/_mostra/v/:rev/review/threads/:threadId/comments",
         intent: "mutation",
         auth: "session",
+        stores: true,
         scope: () => "review",
         handler: served.replyThread,
       },
@@ -1844,6 +1864,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     streams: () => wayOf().streams(),
     ...(hosted?.client ? { client: hosted.client } : {}),
     ...(hosted?.blocked ? { blocked: hosted.blocked } : {}),
+    ...(hosted?.full ? { full: hosted.full } : {}),
   });
 
   const artifactRoutes = (
@@ -2698,7 +2719,19 @@ export function createGateway(options: GatewayOptions): Gateway {
         };
       }),
       handler(appRequestMethod, (params, session) =>
-        dispatchAppRequest({ routes: appRoutes, capabilities, log }, params, appCaller(session)),
+        dispatchAppRequest(
+          {
+            routes: appRoutes,
+            capabilities,
+            log,
+            checks: {
+              ...(options.hosted?.blocked ? { blocked: options.hosted.blocked } : {}),
+              ...(options.hosted?.full ? { full: options.hosted.full } : {}),
+            },
+          },
+          params,
+          appCaller(session),
+        ),
       ),
       handler(viewDefaultMethod, async (params) => {
         const detail = artifacts.get(params.artifact);

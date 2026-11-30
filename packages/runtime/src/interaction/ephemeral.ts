@@ -173,7 +173,15 @@ export interface EphemeralBus {
 
 /** Creates the bus. */
 export function createEphemeralBus(
-  options: { readonly now?: () => number; readonly leaseMs?: number } = {},
+  options: {
+    readonly now?: () => number;
+    readonly leaseMs?: number;
+    /**
+     * How many live keys one view follows at once (MT-08; a hosted home's bound, none locally):
+     * past it a view's new keys are read but not followed, so made-up keys hold nothing.
+     */
+    readonly liveKeysPerView?: number;
+  } = {},
 ): EphemeralBus {
   const now = options.now ?? Date.now;
   const lease = options.leaseMs ?? INTEREST_LEASE_MS;
@@ -257,8 +265,12 @@ export function createEphemeralBus(
     },
     watchLive(artifactId, viewId, keys) {
       const view = viewOf(artifactId, viewId);
-      const until = now() + lease;
+      const at = now();
+      const until = at + lease;
+      const most = options.liveKeysPerView ?? Number.POSITIVE_INFINITY;
+      for (const [key, held] of view.live) if (held.until <= at) view.live.delete(key);
       for (const entry of keys) {
+        if (!view.live.has(entry.key) && view.live.size >= most) continue;
         view.live.set(entry.key, {
           until,
           ...(entry.window === undefined ? {} : { window: entry.window }),

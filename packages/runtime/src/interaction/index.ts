@@ -249,6 +249,11 @@ export interface InteractionOptions {
    */
   readonly isOwner?: (viewer: { readonly kind: string; readonly ref: string }) => boolean;
   /**
+   * A hosted home's bounds on viewers' drafts (MT-08): what one artifact's drafts hold together,
+   * and draft change events that name a value's digest, never the value. None locally.
+   */
+  readonly drafts?: { readonly maxBytesPerArtifact?: number; readonly eventValues?: "digest" };
+  /**
    * Where a crop's file is, for results (WP-20): the home's absolute path, so an agent reads it;
    * `blobs/<sha256>.png` relative to the home without one.
    */
@@ -820,6 +825,14 @@ export function createInteraction(options: InteractionOptions): Interaction {
   });
 
   /** Whether a viewer is the artifact's owner (CO-07): the local user, or a hosted home's account. */
+  /** A hosted home's bounds on a viewer's draft writes (MT-08), spread into each mutation. */
+  const draftBounds = {
+    ...(options.drafts?.maxBytesPerArtifact !== undefined
+      ? { draftBytesMax: options.drafts.maxBytesPerArtifact }
+      : {}),
+    ...(options.drafts?.eventValues === "digest" ? { draftEventValues: "digest" as const } : {}),
+  };
+
   const ownerOf = (db: LedgerDb, viewerId: string): boolean => {
     const row = db.get<{ kind: string; external_ref: string }>(
       "SELECT kind, external_ref FROM viewer WHERE id = ?",
@@ -941,6 +954,7 @@ export function createInteraction(options: InteractionOptions): Interaction {
           actor,
           viewId: input.viewId,
           versionNumber: versionNumber(db, view.version_id),
+          ...draftBounds,
         };
         // A committed mutation replays its result even after a submission closed the draft (D106):
         // the retry of a save whose answer was lost must not turn into a failure.
@@ -1132,6 +1146,7 @@ export function createInteraction(options: InteractionOptions): Interaction {
           viewId: input.viewId,
           versionNumber: versionNumber(db, view.version_id),
           channel: "shell" as const,
+          ...draftBounds,
         };
         const replay = replayedMutation(db, mutation);
         if (replay) return { result: replay, changed: false, replayed: true };

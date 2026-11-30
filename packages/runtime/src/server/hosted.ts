@@ -11,7 +11,7 @@
  * artifact's owner link (D165, after the Opus review).
  */
 import { createHash, randomBytes } from "node:crypto";
-import { linkSync, mkdirSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { copyFile, readFile, rm, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isAbsolute, join, relative } from "node:path";
@@ -41,7 +41,12 @@ import {
   viewUrlMethod,
 } from "@mostra/protocol";
 import type { Addressing } from "../addressing/index.ts";
-import { coverageMatcher, readFieldCoverage, readServerFunctions } from "../builder/index.ts";
+import {
+  coverageMatcher,
+  readFieldCoverage,
+  readLiveSources,
+  readServerFunctions,
+} from "../builder/index.ts";
 import { type Faults, noFaults } from "../faults.ts";
 import {
   Capabilities,
@@ -69,6 +74,7 @@ import { openRegistry, type Registry } from "../registry/index.ts";
 import { CROP_WAIT_MS, createCropper, openBlobs } from "../review/index.ts";
 import { type AppPages, createAppPages } from "./app-pages.ts";
 import type { Authorization } from "./auth.ts";
+import { DEFAULT_BOUNDS, type ServerBounds } from "./bounds.ts";
 import type { ClientAddresses, RateLimiter } from "./clients.ts";
 import { rotateIncarnation } from "./data.ts";
 import { createOperatorFeed, type OperatorFeed } from "./feed.ts";
@@ -216,6 +222,8 @@ export type HostedAddress =
 
 /** Options for {@link openHostedHome}. */
 export interface HostedHomeOptions {
+  /** What the server holds at most for anyone (MT-08); the defaults when absent. */
+  readonly bounds?: ServerBounds;
   readonly id: string;
   readonly dir: string;
   readonly ledger: Ledger;
@@ -321,6 +329,12 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
   const interaction = createInteraction({
     // A respondent on a hosted link learns only that the answer was sent (D165 item 1a).
     sentOnly: true,
+    // What one page's drafts may hold, and change events that name a draft value's digest, never
+    // the value: rewriting a field grows the draft, not the log (MT-08).
+    drafts: {
+      maxBytesPerArtifact: (options.bounds ?? DEFAULT_BOUNDS).draftBytesPerArtifact,
+      eventValues: "digest",
+    },
     // The owner is the account the home belongs to, signed in on its page (CO-07): it sees every
     // respondent and every present viewer, whatever the artifact's visibility.
     isOwner: (viewer) =>
@@ -476,7 +490,47 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
     releaseFace: () => undefined,
     faceLocal: () => "",
   };
-  const bus = createEphemeralBus();
+  /**
+   * Whether this home's ledger holds its bound (MT-08, `ledgerBytesPerHome`): its file and its
+   * write-ahead log, as the disk holds them, read at most once a second. Past it, every route that
+   * would keep what a viewer sends refuses (507) before anything is kept; viewing goes on.
+   */
+  let ledgerChecked = { at: 0, bytes: 0 };
+  let ledgerWarned = 0;
+  const ledgerBytes = (): number => {
+    const at = Date.now();
+    if (at - ledgerChecked.at < 1_000) return ledgerChecked.bytes;
+    const size = (file: string): number => {
+      try {
+        return statSync(file).size;
+      } catch {
+        return 0;
+      }
+    };
+    ledgerChecked = { at, bytes: size(ledger.file) + size(`${ledger.file}-wal`) };
+    return ledgerChecked.bytes;
+  };
+  const ledgerFull = () => {
+    const max = (options.bounds ?? DEFAULT_BOUNDS).ledgerBytesPerHome;
+    if (ledgerBytes() < max) return undefined;
+    // Said once a minute at most: every refused write would say it again.
+    if (Date.now() - ledgerWarned >= 60_000) {
+      ledgerWarned = Date.now();
+      log.warn("hosted.ledger_full", { home: id, bytes: ledgerChecked.bytes, max });
+    }
+    return {
+      status: 507,
+      diagnostic: createDiagnostic("MOSTRA_REMOTE_STORAGE_FULL", {
+        message: `This page's home holds ${max} bytes, the most this server keeps for one account's pages (ledgerBytesPerHome); nothing more can be kept now.`,
+      }),
+    };
+  };
+  /** The live sources each version declares, as read from its `registry.json` (MT-08). */
+  const declaredLive = new Map<string, ReadonlySet<string>>();
+  // A view follows a bounded number of live keys (MT-08): made-up keys cost the server nothing.
+  const bus = createEphemeralBus({
+    liveKeysPerView: (options.bounds ?? DEFAULT_BOUNDS).liveKeysPerView,
+  });
   // Live values a hosted page reads: tallies (counted here, RM-07) and the values its owner's
   // producers push through the relay. No producer runs here: the home runs no artifact code.
   const noPool = new Proxy(
@@ -514,6 +568,20 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
     call: (session, method, params, timeoutMs) =>
       protocol.callSession(session, method, params, timeoutMs),
     functions: (versionId) => readServerFunctions(registry.store.versionDir(versionId)),
+    // Only the live sources a version declares are asked of its owner (MT-08). A version never
+    // changes, so its list is read once.
+    liveSources: (versionId) => {
+      let keys = declaredLive.get(versionId);
+      if (keys === undefined) {
+        keys = new Set(
+          readLiveSources(registry.store.versionDir(versionId)).map((source) => source.key),
+        );
+        if (declaredLive.size >= 1024)
+          declaredLive.delete(declaredLive.keys().next().value as string);
+        declaredLive.set(versionId, keys);
+      }
+      return keys;
+    },
     ...(options.relay?.waitingRunsPerArtifact !== undefined
       ? { waitingRunsPerArtifact: options.relay.waitingRunsPerArtifact }
       : {}),
@@ -693,6 +761,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
             },
           }
         : {}),
+      full: ledgerFull,
       ...(options.services
         ? hostedPages({
             homeId: id,
@@ -709,7 +778,8 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
             rateLimits: options.services.rateLimits,
             madeWith: options.services.madeWith,
             ...(options.services.signin ? { signin: options.services.signin } : {}),
-            viewed: (input) => metered(input.artifactId, input.viewerId),
+            viewed: (input) => metered(input.artifactId, input.viewerId, input.pooled),
+            newAnonymousViewers: (options.bounds ?? DEFAULT_BOUNDS).newAnonymousViewers,
             performed: (input) => performed(input),
             log,
           })
@@ -906,7 +976,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       );
     }
   };
-  const metered = (artifactId: string, viewerId: string): void => {
+  const metered = (artifactId: string, viewerId: string, pooled?: string): void => {
     const meter = options.services?.meter;
     if (!meter?.on) return;
     const viewer = ledger.read((db) =>
@@ -916,9 +986,11 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       ),
     );
     const subject =
-      viewer?.kind === "account" || viewer?.kind === "anonymous"
-        ? `${viewer.kind}:${viewer.external_ref ?? viewerId}`
-        : `viewer:${id}:${viewerId}`;
+      pooled !== undefined
+        ? pooled
+        : viewer?.kind === "account" || viewer?.kind === "anonymous"
+          ? `${viewer.kind}:${viewer.external_ref ?? viewerId}`
+          : `viewer:${id}:${viewerId}`;
     const route = routeOf(artifactId);
     meter.add("views", {
       account: (options.services as HostedServices).owner(id).account,
