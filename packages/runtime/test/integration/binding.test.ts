@@ -198,7 +198,19 @@ describe("what one account's push and bindings hold (MT-08)", () => {
     await expect(
       session.call(hostedPushMethod, {
         artifactId,
-        version: { ...other, versionId: push.versionId, number: push.number },
+        version: {
+          ...other,
+          versionId: push.versionId,
+          number: push.number,
+          sourceDigest: push.sourceDigest,
+          envDigest: push.envDigest,
+          // Its manifest names the version it claims to be.
+          manifest: JSON.stringify({
+            ...(JSON.parse(other.manifest) as Record<string, unknown>),
+            versionId: push.versionId,
+            number: push.number,
+          }),
+        },
       }),
     ).rejects.toMatchObject({ diagnostic: { code: "MOSTRA_HOME_INTEGRITY" } });
     // The first listing still pushes.
