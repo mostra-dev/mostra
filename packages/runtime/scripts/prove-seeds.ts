@@ -10337,6 +10337,14 @@ const SEEDS: readonly Seed[] = [
     to: "      if (options.room === undefined && false) {",
     check: unit("cropper.test.ts", "another size"),
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-44: one home's refused event holds back every home's",
+    file: "src/server/operator.ts",
+    from: '            return `events:${typeof home === "string" ? home : ""}`;',
+    to: '            return "events";',
+    check: integration("storage-bounds.test.ts", "AJ-44"),
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");

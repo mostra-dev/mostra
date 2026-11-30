@@ -89,7 +89,15 @@ describe("what a crop may be (MT-08, AJ-37)", () => {
     const random = Buffer.concat([png.subarray(0, 8), Buffer.alloc(4096, 0x41)]);
     const trailing = Buffer.concat([png, Buffer.from("more bytes")]);
     const noHeader = Buffer.concat([png.subarray(0, 8), png.subarray(33)]);
-    for (const bad of [Buffer.from("not a png"), random, trailing, noHeader, png.subarray(0, 40)]) {
+    const noEnd = png.subarray(0, png.length - 12);
+    for (const bad of [
+      Buffer.from("not a png"),
+      random,
+      trailing,
+      noHeader,
+      noEnd,
+      png.subarray(0, 40),
+    ]) {
       expect(() => checkPng(bad)).toThrow();
     }
   });

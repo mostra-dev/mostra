@@ -302,9 +302,9 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
       await Promise.resolve();
       try {
         for (;;) {
-          // The oldest rows of each ordered port, due or not: a port whose oldest delivery waits
+          // The oldest rows of each ordered line, due or not: a line whose oldest delivery waits
           // for its retry waits whole, so an operator sees a home's events in the order they
-          // happened. Invitations have no order: each waits for its own retry and none holds
+          // happened, and one home's refused event holds back no other home's (MT-08). Invitations have no order: each waits for its own retry and none holds
           // another back, so one home that can't build its links never stops the server's
           // other invitations (Opus review 4).
           const due = new Date(now()).toISOString();
@@ -316,11 +316,13 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
             next_attempt_at: string;
           };
           const rows = directory.read((db) => [
-            ...(["events", "metering"] as const).flatMap((port) =>
-              db.all<Row>(
-                "SELECT id, port, payload_json, attempts, next_attempt_at FROM outbound WHERE port = ? ORDER BY rowid LIMIT 50",
-                port,
-              ),
+            // Events in each home's order (MT-08): enough of the oldest that one home whose
+            // event the operator keeps refusing holds back only its own, never every home's.
+            ...db.all<Row>(
+              "SELECT id, port, payload_json, attempts, next_attempt_at FROM outbound WHERE port = 'events' ORDER BY rowid LIMIT 500",
+            ),
+            ...db.all<Row>(
+              "SELECT id, port, payload_json, attempts, next_attempt_at FROM outbound WHERE port = 'metering' ORDER BY rowid LIMIT 50",
             ),
             ...db.all<Row>(
               "SELECT id, port, payload_json, attempts, next_attempt_at FROM outbound WHERE port = 'invitations' AND next_attempt_at <= ? ORDER BY rowid LIMIT 50",
@@ -328,12 +330,21 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
             ),
           ]);
           if (rows.every((row) => row.next_attempt_at > due)) return;
+          // What waits behind a delivery that waits: an event's own home's later events, the
+          // meter's later batches; an invitation, nothing.
+          const lineOf = (row: Row): string | undefined => {
+            if (row.port === "invitations") return undefined;
+            if (row.port !== "events") return row.port;
+            const home = (JSON.parse(row.payload_json) as { home?: unknown }).home;
+            return `events:${typeof home === "string" ? home : ""}`;
+          };
           const blocked = new Set<string>();
           let delivered = 0;
           for (const row of rows) {
-            if (blocked.has(row.port)) continue;
+            const line = lineOf(row);
+            if (line !== undefined && blocked.has(line)) continue;
             if (row.next_attempt_at > due) {
-              blocked.add(row.port);
+              if (line !== undefined) blocked.add(line);
               continue;
             }
             const before = row.attempts;
@@ -342,7 +353,7 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
               db.get<{ attempts: number }>("SELECT attempts FROM outbound WHERE id = ?", row.id),
             );
             if (still && still.attempts > before) {
-              if (row.port !== "invitations") blocked.add(row.port);
+              if (line !== undefined) blocked.add(line);
             } else delivered += 1;
           }
           if (delivered === 0) return;

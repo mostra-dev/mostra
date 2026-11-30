@@ -430,3 +430,70 @@ describe("what one crop may be (MT-08)", () => {
     }
   }, 180_000);
 });
+
+describe("one home's refused event (MT-08)", () => {
+  let hosted: Awaited<ReturnType<typeof hosting>>;
+  const grace = new GatewayHome();
+
+  beforeAll(async () => {
+    hosted = await hosting({});
+  }, 300_000);
+
+  afterAll(async () => {
+    await grace.stop();
+    await hosted.owner.stop();
+    await stopServer(hosted.server);
+  });
+
+  it("holds back only its own home's later events, never another home's (AJ-44)", async () => {
+    // The operator refuses events past 100 KB, as an intake that refuses large bodies would.
+    await hosted.operator.set({ eventsRefuseOver: 100_000 });
+    const port = Number(new URL(hosted.url).port);
+    // Ada's page takes an answer whose event the operator refuses, again and again.
+    const browser = new Browser();
+    const opened = await openLink(browser, hosted.url);
+    expect((await write(browser, opened, "x".repeat(300_000))).status).toBe(200);
+    const api = `${new URL(hosted.url).pathname}/_mostra/v/${REVISION}`;
+    const big = await browser.fetchJson(opened.link.shell, `${api}/submit`, {
+      body: { viewId: opened.viewId, expectedRevision: seenRevision.get(opened.viewId) },
+      csrf: opened.shellCsrf,
+    });
+    expect(big.status, big.body).toBe(200);
+    // Grace, another account on the same server, takes an ordinary answer after it.
+    await grace.start({ env: ownerEnv(port) });
+    await ownerSignIn(grace.client, port, "Grace");
+    const { artifactId } = ok<{ artifactId: string }>(
+      await grace.client.call("artifact/publish", { source: { path: notePage() } }, 180_000),
+    );
+    const { url } = ok<{ url: string }>(
+      await grace.client.call("share/start", { artifact: { artifactId }, via: "remote" }),
+    );
+    const other = new Browser();
+    const visit = await openLink(other, url);
+    expect((await write(other, visit, "small")).status).toBe(200);
+    const small = await other.fetchJson(
+      visit.link.shell,
+      `${new URL(url).pathname}/_mostra/v/${REVISION}/submit`,
+      {
+        body: { viewId: visit.viewId, expectedRevision: seenRevision.get(visit.viewId) },
+        csrf: visit.shellCsrf,
+      },
+    );
+    expect(small.status, small.body).toBe(200);
+    const submissionId = small.json<{ id: string }>().id;
+    // Grace's answer reaches the operator while Ada's is still refused.
+    await eventually(async () => {
+      const delivered = await hosted.operator.calls("events");
+      return delivered.some(
+        (call) =>
+          call.payload["kind"] === "submission.accepted" &&
+          (call.payload["payload"] as { submission?: { id?: string } }).submission?.id ===
+            submissionId,
+      );
+    }, 60_000);
+    const refused = (await hosted.operator.calls("events.attempt")).filter(
+      (call) => call.payload["kind"] === "submission.accepted",
+    );
+    expect(refused.length).toBeGreaterThanOrEqual(2);
+  }, 300_000);
+});
