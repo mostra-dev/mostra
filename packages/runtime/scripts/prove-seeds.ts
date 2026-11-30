@@ -10029,8 +10029,8 @@ const SEEDS: readonly Seed[] = [
     requirement: "MT-08",
     name: "AJ-17: a machine's own request makes it the account's default",
     file: "src/server/auth.ts",
-    from: '          ...(form.get("mostra_default") === "1" ? { askedDefault: true } : {}),',
-    to: '          ...(form.get("mostra_default") === "1" ? { askedDefault: true, makeDefault: true } : {}),',
+    from: "                  accountId: input.accountId,\n                  makeDefault: input.makeDefault === true,",
+    to: "                  accountId: input.accountId,\n                  makeDefault: input.makeDefault === true || state.askedDefault === true,",
     check: integration("signin-guards.test.ts", "AJ-17"),
   },
   {
