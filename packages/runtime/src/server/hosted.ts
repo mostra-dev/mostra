@@ -1530,6 +1530,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
           return {
             ...(owner.name !== undefined ? { name: owner.name } : {}),
             ...(owner.verifiedBy !== undefined ? { verifiedBy: owner.verifiedBy } : {}),
+            ...(owner.handle !== undefined ? { handle: owner.handle } : {}),
           };
         },
         routeOf,

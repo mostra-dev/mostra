@@ -42,8 +42,10 @@ export interface HomeOwner {
   readonly account: string;
   /** The account's display name. */
   readonly name?: string;
-  /** The label of the identity provider that verified the name; absent: unverified. */
+  /** The label of the identity provider the owner signed in with; absent: none names its people. */
   readonly verifiedBy?: string;
+  /** The handle that provider verified as the owner's own (GitHub's login), when it gives one. */
+  readonly handle?: string;
 }
 
 /** Options for {@link hostedPages}. */
@@ -656,6 +658,7 @@ export function hostedPages(
               sender: {
                 name: owner.name,
                 ...(owner.verifiedBy !== undefined ? { verifiedBy: owner.verifiedBy } : {}),
+                ...(owner.handle !== undefined ? { handle: owner.handle } : {}),
               },
             }
           : {}),

@@ -427,9 +427,16 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
    * identity's address is never kept (D176, the Claude Opus review of MT-05): the operator module
    * received it from `accounts.resolve` and keeps what it needs, and nothing here reads it.
    */
+  /** The handle a verifying provider gave, kept only where the provider verifies (MT-08). */
+  const verifiedHandle = (
+    identity: { readonly handle?: string },
+    verifiedBy: string | undefined,
+  ): string | null =>
+    verifiedBy !== undefined && identity.handle !== undefined ? identity.handle : null;
+
   const operatorAccount = (
     db: LedgerDb,
-    identity: { provider: string; subject: string; name?: string },
+    identity: { provider: string; subject: string; name?: string; handle?: string },
     account: string,
     name: string | undefined,
     status: "active" | "suspended",
@@ -444,11 +451,11 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
       iso(now()),
     );
     db.run(
-      `INSERT INTO identity (provider, subject, account_id, name, linked_at, verified_by, verified_recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO identity (provider, subject, account_id, name, linked_at, verified_by, verified_recorded_at, handle)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (provider, subject) DO UPDATE SET account_id = excluded.account_id,
            name = excluded.name, verified_by = excluded.verified_by,
-           verified_recorded_at = excluded.verified_recorded_at`,
+           verified_recorded_at = excluded.verified_recorded_at, handle = excluded.handle`,
       identity.provider,
       identity.subject,
       account,
@@ -456,6 +463,7 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
       iso(now()),
       verifiedBy ?? null,
       iso(now()),
+      verifiedHandle(identity, verifiedBy),
     );
   };
 
@@ -466,7 +474,7 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
    */
   const accountFor = (
     db: LedgerDb,
-    identity: { provider: string; subject: string; name?: string },
+    identity: { provider: string; subject: string; name?: string; handle?: string },
     verifiedBy: string | undefined,
   ): string => {
     const found = db.get<{ account_id: string }>(
@@ -476,9 +484,10 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
     );
     if (found) {
       db.run(
-        "UPDATE identity SET verified_by = ?, verified_recorded_at = ? WHERE provider = ? AND subject = ?",
+        "UPDATE identity SET verified_by = ?, verified_recorded_at = ?, handle = ? WHERE provider = ? AND subject = ?",
         verifiedBy ?? null,
         iso(now()),
+        verifiedHandle(identity, verifiedBy),
         identity.provider,
         identity.subject,
       );
@@ -492,7 +501,7 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
       iso(now()),
     );
     db.run(
-      "INSERT INTO identity (provider, subject, account_id, name, linked_at, verified_by, verified_recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO identity (provider, subject, account_id, name, linked_at, verified_by, verified_recorded_at, handle) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       identity.provider,
       identity.subject,
       account,
@@ -500,6 +509,7 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
       iso(now()),
       verifiedBy ?? null,
       iso(now()),
+      verifiedHandle(identity, verifiedBy),
     );
     return account;
   };

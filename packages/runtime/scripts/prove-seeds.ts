@@ -1503,8 +1503,8 @@ const SEEDS: readonly Seed[] = [
     requirement: "MT-05",
     name: "12: the directory keeps the address an operator's sign-in carried (D176, M77)",
     file: "src/server/auth.ts",
-    from: "linked_at, verified_by, verified_recorded_at)\n         VALUES (?, ?, ?, ?, ?, ?, ?)",
-    to: "linked_at, verified_by, verified_recorded_at, email)\n         VALUES (?, ?, ?, ?, ?, ?, ?, 'ada@example.org')",
+    from: "linked_at, verified_by, verified_recorded_at, handle)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    to: "linked_at, verified_by, verified_recorded_at, handle, email)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ada@example.org')",
     check: integration("signin-facts.test.ts", "verified primary address, though private"),
   },
   {
@@ -1781,8 +1781,13 @@ const SEEDS: readonly Seed[] = [
     requirement: "MT-03",
     name: "5: the sender line names the verifier the configuration has for the provider ID now",
     file: "src/server/index.ts",
-    from: `      db.get<{ account: string; name: string | null; verified_by: string | null }>(
-        \`SELECT a.id AS account, a.name, i.verified_by
+    from: `      db.get<{
+        account: string;
+        name: string | null;
+        verified_by: string | null;
+        handle: string | null;
+      }>(
+        \`SELECT a.id AS account, a.name, i.verified_by, i.handle
            FROM home h JOIN account a ON a.id = h.owner_account_id
            LEFT JOIN identity i ON i.rowid = (SELECT rowid FROM identity WHERE account_id = a.id
              ORDER BY linked_at, rowid LIMIT 1)
@@ -1795,6 +1800,7 @@ const SEEDS: readonly Seed[] = [
       account: row.account,
       ...(row.name !== null ? { name: row.name } : {}),
       ...(row.verified_by !== null ? { verifiedBy: row.verified_by } : {}),
+      ...(row.verified_by !== null && row.handle !== null ? { handle: row.handle } : {}),
     };`,
     to: `      db.get<{ account: string; name: string | null; provider: string | null }>(
         \`SELECT a.id AS account, a.name, (SELECT i.provider FROM identity i WHERE i.account_id = a.id
@@ -1822,10 +1828,12 @@ const SEEDS: readonly Seed[] = [
     file: "src/server/auth.ts",
     from: `      verifiedBy ?? null,
       iso(now()),
+      verifiedHandle(identity, verifiedBy),
     );
   };`,
     to: `      null,
       iso(now()),
+      verifiedHandle(identity, verifiedBy),
     );
   };`,
     check: integration("signin-facts.test.ts", "after the provider is renamed"),
@@ -10352,6 +10360,31 @@ const SEEDS: readonly Seed[] = [
     from: "      rmSync(join(filesDir, sha), { force: true });\n",
     to: "",
     check: integration("storage-bounds.test.ts", "AJ-22"),
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-48: a GitHub sign-in records no handle, so nothing verified stands beside the provider",
+    file: "src/server/providers.ts",
+    from: "          ? { handle: found.login }",
+    to: "          ? {}",
+    check: integration("signin-facts.test.ts", "AJ-48"),
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-48: an invitation's sender carries no handle",
+    file: "src/server/feed.ts",
+    from: "            ...(sender.handle !== undefined ? { handle: sender.handle } : {}),\n",
+    to: "",
+    check: integration("signin-facts.test.ts", "AJ-48"),
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-48: the sender line marks any provider's name as verified",
+    file: "../shell/src/chrome.tsx",
+    from: "      {sender.verifiedBy !== undefined && sender.handle !== undefined ? (",
+    to: "      {sender.verifiedBy !== undefined ? (",
+    check: ["test/sender.test.ts"],
+    cwd: "../shell",
   },
 ];
 

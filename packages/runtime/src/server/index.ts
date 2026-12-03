@@ -196,8 +196,13 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
    */
   const ownerOf = (homeId: string): HomeOwner => {
     const row = data.directory.read((db) =>
-      db.get<{ account: string; name: string | null; verified_by: string | null }>(
-        `SELECT a.id AS account, a.name, i.verified_by
+      db.get<{
+        account: string;
+        name: string | null;
+        verified_by: string | null;
+        handle: string | null;
+      }>(
+        `SELECT a.id AS account, a.name, i.verified_by, i.handle
            FROM home h JOIN account a ON a.id = h.owner_account_id
            LEFT JOIN identity i ON i.rowid = (SELECT rowid FROM identity WHERE account_id = a.id
              ORDER BY linked_at, rowid LIMIT 1)
@@ -210,6 +215,7 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
       account: row.account,
       ...(row.name !== null ? { name: row.name } : {}),
       ...(row.verified_by !== null ? { verifiedBy: row.verified_by } : {}),
+      ...(row.verified_by !== null && row.handle !== null ? { handle: row.handle } : {}),
     };
   };
   const services = (): HostedServices => ({

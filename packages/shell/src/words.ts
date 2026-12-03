@@ -189,9 +189,14 @@ export const ORPHAN_WORDS = {
  * text beside these, never as markup.
  */
 export const HOSTED_WORDS = {
-  /** The sender line: whose page this is, and who verified the name. */
+  /**
+   * The sender line: whose page this is, and what their sign-in's provider verified (MT-08): a
+   * handle beside the mark, a provider that names none without it, never the display name.
+   */
   sentBy: (name: string): string => `Sent by ${name}`,
-  verifiedWith: (provider: string): string => `verified with ${provider}`,
+  senderSignedInAs: (provider: string, handle: string): string =>
+    `signed in with ${provider} as @${handle}`,
+  senderSignedInWith: (provider: string): string => `signed in with ${provider}`,
   unverified: "name not verified",
   /** The footer, on every hosted page. */
   passwords: "Never enter passwords on this page.",

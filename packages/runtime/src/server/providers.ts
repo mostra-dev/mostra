@@ -398,6 +398,11 @@ function githubProvider(
             ? { email: found.email }
             : {}),
         name: found.name ?? found.login ?? String(found.id),
+        // The login is what GitHub verifies as the person's own: the sender line names it beside
+        // "GitHub", never the display name anyone may choose (MT-08). Recorded at each sign-in.
+        ...(typeof found.login === "string" && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(found.login)
+          ? { handle: found.login }
+          : {}),
         // What the same answer tells an operator's policy (an account's age and its public
         // counts, so a fresh, empty account is told from an established one with no other
         // request inside `accounts.resolve`'s time limit, MT-03); a count GitHub didn't give is

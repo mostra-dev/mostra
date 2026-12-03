@@ -308,6 +308,9 @@ export const SERVER_MIGRATIONS: readonly Migration[] = [
         ALTER TABLE token ADD COLUMN lookup TEXT;
         CREATE INDEX token_lookup ON token (lookup) WHERE lookup IS NOT NULL;
       `);
+      // The handle the provider verified as the person's own (GitHub's login), recorded with the
+      // verifier each time they sign in: the sender line names it, never the display name (MT-08).
+      db.exec("ALTER TABLE identity ADD COLUMN handle TEXT;");
     },
   },
 ];

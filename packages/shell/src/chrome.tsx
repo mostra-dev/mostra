@@ -204,7 +204,12 @@ export function AppearanceButton(): ReactElement {
   );
 }
 
-/** The sender and who verified the name, under the page's title. */
+/**
+ * The sender, under the page's title (D161, MT-08): the name they give, which nobody verified, and
+ * beside it only what their sign-in's provider verified. The mark stands beside a handle the
+ * provider verified as theirs ("signed in with GitHub as @ada"); a provider that names no handle is
+ * said without it ("signed in with Google"); with no such provider, the name is "not verified".
+ */
 export function SenderLine(props: { readonly chrome: HostedChrome }): ReactElement | null {
   const { sender } = props.chrome;
   if (!sender) return null;
@@ -214,10 +219,14 @@ export function SenderLine(props: { readonly chrome: HostedChrome }): ReactEleme
         {HOSTED_WORDS.sentBy("")}
         <b>{sender.name}</b>
       </span>{" "}
-      {sender.verifiedBy !== undefined ? (
+      {sender.verifiedBy !== undefined && sender.handle !== undefined ? (
         <span className="mostra-verified" data-mostra-sender-verified="">
           <VerifiedIcon />
-          {HOSTED_WORDS.verifiedWith(sender.verifiedBy)}
+          {HOSTED_WORDS.senderSignedInAs(sender.verifiedBy, sender.handle)}
+        </span>
+      ) : sender.verifiedBy !== undefined ? (
+        <span className="mostra-signed-in" data-mostra-sender-signed-in="">
+          {HOSTED_WORDS.senderSignedInWith(sender.verifiedBy)}
         </span>
       ) : (
         <span className="mostra-unverified" data-mostra-sender-unverified="">

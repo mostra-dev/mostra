@@ -37,7 +37,7 @@ import {
   stopServer,
   testConfig,
 } from "../server-support.ts";
-import { tempDir } from "../support.ts";
+import { eventually, tempDir } from "../support.ts";
 
 const OPERATOR = fileURLToPath(new URL("../fixtures/operator.mjs", import.meta.url));
 
@@ -186,7 +186,9 @@ describe("sign-in's facts, the verifier on each identity and GitHub's verified a
   };
 
   /** The sender line a hosted link's page shows: the owner's name and who verified it. */
-  const senderOf = async (url: string): Promise<{ name?: string; verifiedBy?: string }> => {
+  const senderOf = async (
+    url: string,
+  ): Promise<{ name?: string; verifiedBy?: string; handle?: string }> => {
     const browser = new Browser();
     const opened = await openLink(browser, url);
     const ticket = await browser.fetchJson(
@@ -195,8 +197,9 @@ describe("sign-in's facts, the verifier on each identity and GitHub's verified a
       { body: {}, csrf: opened.shellCsrf },
     );
     expect(ticket.status, ticket.body).toBe(200);
-    return ticket.json<{ hosted: { sender?: { name?: string; verifiedBy?: string } } }>().hosted
-      .sender as { name?: string; verifiedBy?: string };
+    return ticket.json<{
+      hosted: { sender?: { name?: string; verifiedBy?: string; handle?: string } };
+    }>().hosted.sender as { name?: string; verifiedBy?: string; handle?: string };
   };
 
   /** Waits until an owner's binding is connected again (after a server restart). */
@@ -386,17 +389,56 @@ describe("sign-in's facts, the verifier on each identity and GitHub's verified a
     });
   }, 60_000);
 
+  it("hands an invitation's sender to the operator with the handle GitHub verified, never the name as verified (MT-08, AJ-48)", async () => {
+    const owner = await ownerThrough("github");
+    const receipt = await owner.publish("single-tsx", "page.tsx");
+    ok(
+      await owner.client.call(
+        "share/start",
+        { artifact: { artifactId: receipt.artifactId }, via: "remote" },
+        60_000,
+      ),
+    );
+    ok(
+      await owner.client.call("roster/add", {
+        artifact: { artifactId: receipt.artifactId },
+        respondents: [{ ref: "turing", name: "Alan Turing", email: "alan@example.com" }],
+      }),
+    );
+    let sender: unknown;
+    await eventually(async () => {
+      const invitation = (await operator.calls("invitations")).find(
+        (call) =>
+          (call.payload["respondent"] as { email?: string } | undefined)?.email ===
+          "alan@example.com",
+      );
+      sender = invitation?.payload["sender"];
+      return sender !== undefined;
+    }, 30_000);
+    expect(sender).toEqual({ name: "Ada Lovelace", verifiedBy: "GitHub", handle: "ada" });
+  }, 90_000);
+
   it("keeps a name verified by a configured provider after the provider is renamed, and fills an older identity's verifier once", async () => {
     const owner = await ownerThrough("github");
     const url = await shareOf(owner);
-    expect(await senderOf(url)).toEqual({ name: "Ada Lovelace", verifiedBy: "GitHub" });
+    // The display name is shown as given; beside the provider stands only what GitHub verified,
+    // the login (MT-08, AJ-48).
+    expect(await senderOf(url)).toEqual({
+      name: "Ada Lovelace",
+      verifiedBy: "GitHub",
+      handle: "ada",
+    });
 
     // The configuration renames the provider (`github` → `gh`): the sender line keeps the
     // verifier recorded when the owner signed in.
     await stopServer(server);
     await start("gh");
     await connected(owner);
-    expect(await senderOf(url)).toEqual({ name: "Ada Lovelace", verifiedBy: "GitHub" });
+    expect(await senderOf(url)).toEqual({
+      name: "Ada Lovelace",
+      verifiedBy: "GitHub",
+      handle: "ada",
+    });
 
     // An identity recorded before verifiers were (as an upgrade finds it) takes the verifier the
     // configuration names for its provider, once, at the next start.
@@ -414,11 +456,19 @@ describe("sign-in's facts, the verifier on each identity and GitHub's verified a
     }
     await start("github");
     await connected(owner);
-    expect(await senderOf(url)).toEqual({ name: "Ada Lovelace", verifiedBy: "GitHub" });
+    expect(await senderOf(url)).toEqual({
+      name: "Ada Lovelace",
+      verifiedBy: "GitHub",
+      handle: "ada",
+    });
     await stopServer(server);
     await start("gh");
     await connected(owner);
-    expect(await senderOf(url)).toEqual({ name: "Ada Lovelace", verifiedBy: "GitHub" });
+    expect(await senderOf(url)).toEqual({
+      name: "Ada Lovelace",
+      verifiedBy: "GitHub",
+      handle: "ada",
+    });
 
     // An identity whose shape isn't the kind the configuration now gives its provider ID takes no
     // verifier, since the configuration may have given that ID to another kind since: one shaped
