@@ -127,6 +127,8 @@ export const BLOCKER_WORDS = {
       : reason === "invalid"
         ? "isn't valid yet"
         : "was changed elsewhere: keep yours or take theirs",
+  /** After the first ones the panel lists (MT-08): how many more need attention. */
+  more: (count: number): string => (count === 1 ? "and one more" : `and ${String(count)} more`),
 } as const;
 
 /**

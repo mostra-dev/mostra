@@ -74,6 +74,7 @@ import {
   ViewerChip,
 } from "./chrome.tsx";
 import { frameEntries } from "./entries.ts";
+import { holdFocus } from "./focus.ts";
 import {
   hosted,
   interstitialPassed,
@@ -89,6 +90,7 @@ import type { ShellTarget } from "./location.ts";
 import {
   ARM_MS,
   applyControlRequests,
+  BLOCKERS_LISTED,
   blockers as blockersOf,
   choiceOf,
   type FrameKind,
@@ -533,6 +535,14 @@ export function ViewerPage(props: {
   const [problem, setProblem] = useState<string | undefined>();
   const [blocked, setBlocked] = useState<readonly SubmitBlocker[]>([]);
   const [confirming, setConfirming] = useState(false);
+  const confirmDialog = useRef<HTMLDivElement>(null);
+  // The confirmation keeps the keyboard, and the page's frames hide behind it (MT-08, AJ-49).
+  useEffect(() => {
+    const element = confirmDialog.current;
+    if (!confirming || element === null) return;
+    element.querySelector<HTMLElement>("[data-mostra-confirm-submit]")?.focus();
+    return holdFocus(element, { hideFrames: true });
+  }, [confirming]);
   // What the frame's page is: still loading, a client runtime that saves and answers `mostra/flush`,
   // or a version built before WP-07, which saves on its own and answers nothing.
   const [frameKind, setFrameKind] = useState<FrameKind>("loading");
@@ -1434,7 +1444,7 @@ export function ViewerPage(props: {
               <>
                 <h2>{BLOCKER_WORDS.heading(blocked.length)}</h2>
                 <ul>
-                  {blocked.map((blocker) => (
+                  {blocked.slice(0, BLOCKERS_LISTED).map((blocker) => (
                     <li key={blocker.fieldId}>
                       <button
                         type="button"
@@ -1452,6 +1462,11 @@ export function ViewerPage(props: {
                       {BLOCKER_WORDS.reason(blocker.reason)}
                     </li>
                   ))}
+                  {blocked.length > BLOCKERS_LISTED && (
+                    <li data-mostra-blockers-more="">
+                      {BLOCKER_WORDS.more(blocked.length - BLOCKERS_LISTED)}
+                    </li>
+                  )}
                 </ul>
               </>
             )}
@@ -1472,6 +1487,7 @@ export function ViewerPage(props: {
       {confirming && (
         <div className="mostra-dialog-backdrop">
           <div
+            ref={confirmDialog}
             className="mostra-dialog"
             role="alertdialog"
             aria-modal="true"

@@ -12,6 +12,7 @@ import type { FrameTicket, HostedChrome } from "@mostra/protocol";
 import { type FormEvent, type ReactElement, useEffect, useId, useRef, useState } from "react";
 import { nameViewer, report, signInStart } from "./api.ts";
 import { currentAppearance, toggleAppearance } from "./appearance.ts";
+import { holdFocus } from "./focus.ts";
 import { keepSignIn, pkcePair, sessionUnstored, signedOutHere } from "./hosted.ts";
 import {
   CloseIcon,
@@ -263,7 +264,14 @@ export function ViewerChip(props: {
   const [named, setNamed] = useState(viewer.name);
   const nameInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (naming) nameInput.current?.focus();
+    if (!naming) return;
+    nameInput.current?.focus();
+    // The page stays in view: should the keyboard leave the popover for the page's frame, the
+    // popover closes, so nothing typed after lands where the person didn't look (MT-08, AJ-49).
+    const form = nameInput.current?.form;
+    return form
+      ? holdFocus(form, { hideFrames: false, onLeave: () => setNaming(false) })
+      : undefined;
   }, [naming]);
   const saveName = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
@@ -553,6 +561,8 @@ export function HostedFooter(props: {
     if (!element) return;
     if (open && !element.open) element.showModal();
     if (!open && element.open) element.close();
+    // What a person types into the report stays in the shell's dialog (MT-08, AJ-49).
+    return open ? holdFocus(element, { hideFrames: true }) : undefined;
   }, [open]);
   const send = async (event: FormEvent): Promise<void> => {
     event.preventDefault();

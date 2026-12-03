@@ -760,7 +760,17 @@ export type BridgeRejection =
   | "not-json-rpc"
   | "unknown-method"
   | "wrong-direction"
-  | "invalid-params";
+  | "invalid-params"
+  /** The peer spent this end's time budget for the moment (MT-08): dropped before it is read. */
+  | "over-budget";
+
+/**
+ * How much of each second a shell spends on what its frame sends, at most (MT-08, AJ-51): past it,
+ * the frame's messages are dropped unread until the next second, so a page that floods the bridge
+ * slows only itself and the trusted chrome stays responsive. A page's ordinary traffic (fields and
+ * blockers as a person types, its controls, its readiness) takes a few milliseconds a second.
+ */
+export const BRIDGE_SHELL_BUDGET_MS = 250;
 
 /** Options for {@link connectBridge}. */
 export interface BridgeOptions {
@@ -788,6 +798,14 @@ export interface BridgeOptions {
   readonly onNotification?: (message: AnyBridgeMessage, params: unknown) => void;
   /** Hears about every dropped message. */
   readonly onRejected?: (reason: BridgeRejection, event: BridgeEvent) => void;
+  /**
+   * The most milliseconds of each second this end spends reading and answering the peer's
+   * messages (MT-08): {@link BRIDGE_SHELL_BUDGET_MS} on the shell's side by default, none on a
+   * page's. Past it, the peer's messages are dropped (`over-budget`) until the second ends.
+   */
+  readonly budgetMs?: number;
+  /** A monotonic clock in milliseconds, for tests; `performance.now()` by default. */
+  readonly now?: () => number;
 }
 
 /** One end of a connected bridge. */
@@ -879,7 +897,14 @@ export function connectBridge(options: BridgeOptions): Bridge {
     if (!message.params.safeParse(classified.message.params ?? {}).success) return "invalid-params";
     return undefined;
   };
-  const listener = (event: BridgeEvent): void => {
+  const budget =
+    options.budgetMs ?? (options.side === "shell" ? BRIDGE_SHELL_BUDGET_MS : undefined);
+  // The protocol package names no platform's types: a monotonic clock where the platform has one.
+  const clock = (globalThis as { readonly performance?: { now(): number } }).performance;
+  const now = options.now ?? (() => (clock !== undefined ? clock.now() : Date.now()));
+  let second = Number.NEGATIVE_INFINITY;
+  let spent = 0;
+  const handle = (event: BridgeEvent): void => {
     const rejection = screen(event);
     if (rejection !== undefined) {
       options.onRejected?.(rejection, event);
@@ -892,6 +917,32 @@ export function connectBridge(options: BridgeOptions): Bridge {
       if (!answerable) return;
     }
     rpc.receive(event.data);
+  };
+  const listener = (event: BridgeEvent): void => {
+    if (budget === undefined) {
+      handle(event);
+      return;
+    }
+    // Only the peer's own messages count: anyone else's are dropped at once, as before.
+    const peer = options.peer();
+    if (!peer || event.source !== peer) {
+      options.onRejected?.("wrong-source", event);
+      return;
+    }
+    const started = now();
+    if (started - second >= 1000) {
+      second = started;
+      spent = 0;
+    }
+    if (spent >= budget) {
+      options.onRejected?.("over-budget", event);
+      return;
+    }
+    try {
+      handle(event);
+    } finally {
+      spent += now() - started;
+    }
   };
   options.receiver.addEventListener("message", listener);
 

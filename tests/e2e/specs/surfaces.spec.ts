@@ -194,6 +194,8 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
     await gotoShell(page, login.verificationUriComplete ?? login.verificationUri);
     await page.locator("input[name=user_code]").fill(login.userCode);
     await page.locator("input[name=name]").fill("Ada Lovelace");
+    // The second step names the machine before it is approved (MT-08).
+    await page.getByRole("button", { name: "Continue" }).click();
     await page.getByRole("button", { name: "Approve this machine" }).click();
     await expect(page.getByText("The machine is linked to your account.")).toBeVisible();
     await client.call("remote/login.wait", { loginId: login.loginId, timeoutMs: 30_000 });
@@ -487,10 +489,20 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
         };
         await gotoShell(page, `${api}/device?user_code=${await code()}`);
         await shoot(page, "api-device-signed-in");
+        // The second step names the machine and asks about chat apps before it is approved (MT-08).
+        await Promise.all([
+          page.waitForEvent("load"),
+          page.getByRole("button", { name: "Continue" }).click(),
+        ]);
+        await shoot(page, "api-device-confirm");
         await page.getByRole("button", { name: "Approve this machine" }).click();
         await expect(page.getByText("The machine is linked to your account.")).toBeVisible();
         await shoot(page, "api-device-approved");
         await gotoShell(page, `${api}/device?user_code=${await code()}`);
+        await Promise.all([
+          page.waitForEvent("load"),
+          page.getByRole("button", { name: "Continue" }).click(),
+        ]);
         // The click loads another page: the picture waits for it, not for the page it leaves.
         await Promise.all([
           page.waitForEvent("load"),
@@ -557,7 +569,7 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
         // The click loads another page: the picture waits for it, not for the page it leaves.
         await Promise.all([
           device.waitForEvent("load"),
-          device.getByRole("button", { name: "Approve this machine" }).click(),
+          device.getByRole("button", { name: "Continue" }).click(),
         ]);
         await shoot(device, "api-device-error");
 

@@ -239,3 +239,92 @@ describe("the bridge (SH-04)", () => {
     expect(uiOpenLink.result.safeParse({ isError: true }).success).toBe(true);
   });
 });
+
+describe("the shell's budget for what its frame sends (MT-08, AJ-51)", () => {
+  /** A shell end whose clock moves only as the test says, and whose handler costs `cost` ms. */
+  const budgeted = (cost: number) => {
+    const shellWindow = new FakeWindow(SHELL);
+    const frameWindow = new FakeWindow(ARTIFACT);
+    let clock = 0;
+    const seen: string[] = [];
+    const rejected: BridgeRejection[] = [];
+    connectBridge({
+      side: "shell",
+      receiver: shellWindow,
+      peer: () => frameWindow,
+      peerOrigin: ARTIFACT,
+      now: () => clock,
+      onNotification: (message) => {
+        clock += cost;
+        seen.push(message.method);
+      },
+      onRejected: (reason) => rejected.push(reason),
+    });
+    const send = (): void =>
+      shellWindow.deliver(
+        { jsonrpc: "2.0", method: "mostra/ready", params: {} },
+        frameWindow,
+        ARTIFACT,
+      );
+    return {
+      send,
+      seen,
+      rejected,
+      tick: (ms: number) => {
+        clock += ms;
+      },
+      other: () =>
+        shellWindow.deliver({ jsonrpc: "2.0", method: "mostra/ready", params: {} }, {}, ARTIFACT),
+    };
+  };
+
+  it("drops the frame's messages unread once it spent the second's budget, and reads them again the next second", () => {
+    const shell = budgeted(10);
+    for (let index = 0; index < 100; index += 1) shell.send();
+    // 250 ms of a second at 10 ms a message: 25 read, the rest dropped before anything parses them.
+    expect(shell.seen).toHaveLength(25);
+    expect(shell.rejected.filter((reason) => reason === "over-budget")).toHaveLength(75);
+    shell.tick(1000);
+    shell.send();
+    expect(shell.seen).toHaveLength(26);
+  });
+
+  it("never lets another window's messages spend the frame's budget", () => {
+    const shell = budgeted(10);
+    for (let index = 0; index < 100; index += 1) shell.other();
+    expect(shell.rejected.every((reason) => reason === "wrong-source")).toBe(true);
+    shell.send();
+    expect(shell.seen).toHaveLength(1);
+  });
+
+  it("leaves a page's end without a budget", () => {
+    const shellWindow = new FakeWindow(SHELL);
+    const frameWindow = new FakeWindow(ARTIFACT);
+    let clock = 0;
+    const seen: string[] = [];
+    connectBridge({
+      side: "artifact",
+      receiver: frameWindow,
+      peer: () => shellWindow,
+      peerOrigin: SHELL,
+      now: () => clock,
+      onNotification: (message) => {
+        clock += 100;
+        seen.push(message.method);
+      },
+    });
+    for (let index = 0; index < 20; index += 1) {
+      frameWindow.deliver(
+        {
+          jsonrpc: "2.0",
+          method: "mostra/version.available",
+          params: { versionId: "ver_01M8PQ00000000000000000000", version: 2, orphans: 0 },
+        },
+        shellWindow,
+        SHELL,
+      );
+    }
+    // 100 ms each, 2,000 ms in all: a page reads everything its shell sends.
+    expect(seen).toHaveLength(20);
+  });
+});

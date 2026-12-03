@@ -54,6 +54,7 @@ export {
   type AnyBridgeMessage,
   BRIDGE_FIELDS_MAX,
   BRIDGE_MESSAGES,
+  BRIDGE_SHELL_BUDGET_MS,
   BRIDGE_TEXT_MAX,
   type Bridge,
   type BridgeEvent,

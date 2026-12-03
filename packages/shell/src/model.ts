@@ -425,6 +425,12 @@ export function showsChoose(state: ViewState): boolean {
  * the shell itself (D106), and whatever the frame reported (invalid values, open conflicts,
  * required fields it sees empty), each once, in field order.
  */
+/**
+ * How many blockers the problem panel lists by name (MT-08, AJ-53): the rest are counted, so a page
+ * that reports thousands can't fill the shell's chrome or slow it down.
+ */
+export const BLOCKERS_LISTED = 20;
+
 export function blockers(state: ViewState, reported: readonly SubmitBlocker[]): SubmitBlocker[] {
   const found = new Map<string, SubmitBlocker>();
   for (const field of state.fields) {
