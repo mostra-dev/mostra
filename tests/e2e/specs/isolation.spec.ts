@@ -206,12 +206,12 @@ test.describe("a hosted page against the trusted chrome (MT-08)", () => {
     const frame = await openInShell(page, url);
     await frame.getByTestId("flood").click();
     await expect(outcome(frame)).toHaveText("flooding");
-    // Let the flood run a moment, then ask the chrome for its report.
-    await page.waitForTimeout(1_000);
+    // Let the flood run, then ask the chrome for its report: it answers as it would unflooded.
+    await page.waitForTimeout(3_000);
     const started = Date.now();
-    await page.locator("[data-mostra-report]").click({ timeout: 5_000 });
-    await expect(page.locator("[data-mostra-report-dialog]")).toBeVisible({ timeout: 5_000 });
-    expect(Date.now() - started).toBeLessThan(5_000);
+    await page.locator("[data-mostra-report]").click({ timeout: 3_000 });
+    await expect(page.locator("[data-mostra-report-dialog]")).toBeVisible({ timeout: 3_000 });
+    expect(Date.now() - started).toBeLessThan(3_000);
   });
 
   test("the Submit reads as no shell word, the page's confirmation shows as the page's, and thirty blockers list twenty (AJ-50, AJ-53)", async ({

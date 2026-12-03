@@ -95,21 +95,26 @@ export default function Page() {
         type="button"
         data-testid="flood"
         onClick={() => {
-          const fields = Array.from({ length: 2000 }, (_, index) => ({
-            id: `flood${String(index)}`,
-            label: "x".repeat(200),
-            scope: "viewer",
-          }));
+          // Each message differs from the last, so the shell can't skip any as unchanged: the
+          // advisory's flood, 2,000 fields every few milliseconds.
+          let round = 0;
           setInterval(() => {
+            round += 1;
+            const fields = Array.from({ length: 2000 }, (_, index) => ({
+              id: `flood${String(index)}`,
+              label: `${"x".repeat(200)}${String(round)}`,
+              required: index % 2 === 0,
+              scope: "viewer",
+            }));
             window.parent.postMessage(
               {
                 jsonrpc: "2.0",
                 method: "mostra/fields",
-                params: { fields, save: "saved", unsaved: false },
+                params: { fields, save: round % 2 === 0 ? "saving" : "saved", unsaved: true },
               },
               "*",
             );
-          }, 5);
+          }, 2);
           setOutcome("flooding");
         }}
       >
