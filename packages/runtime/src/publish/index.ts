@@ -13,7 +13,7 @@ export {
 } from "./digest.ts";
 export { extractManifest } from "./manifest.ts";
 export { artifactMethods, canonicalRef } from "./methods.ts";
-export { PAGE_CODE_ATTRIBUTE, type PageCode } from "./page-code.ts";
+export { PAGE_CODE_ATTRIBUTE } from "./page-code.ts";
 export {
   createPublisher,
   defaultTitle,

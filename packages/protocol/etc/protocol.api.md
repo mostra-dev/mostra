@@ -278,7 +278,7 @@ export const ArtifactDetail: z.ZodType<ArtifactDetail>;
 export type ArtifactDiagnosticCode = (typeof artifactDiagnosticCodes)[number];
 
 // @public
-export const artifactDiagnosticCodes: readonly ["MOSTRA_ARTIFACT_NOT_FOUND", "MOSTRA_ARTIFACT_SOURCE_MISSING", "MOSTRA_ARTIFACT_SOURCE_UNREADABLE", "MOSTRA_ARTIFACT_NO_ENTRY", "MOSTRA_ARTIFACT_ENTRY_AMBIGUOUS", "MOSTRA_ARTIFACT_NO_PAGE", "MOSTRA_ARTIFACT_DIR_NOT_EMPTY", "MOSTRA_ARTIFACT_TEMPLATE_UNKNOWN", "MOSTRA_ARTIFACT_VERSION_NOT_FOUND", "MOSTRA_ARTIFACT_VERSION_COLLECTED", "MOSTRA_ARTIFACT_PATH_INVALID", "MOSTRA_ARTIFACT_PATCH_REJECTED", "MOSTRA_ARTIFACT_ID_DROPPED", "MOSTRA_ARTIFACT_BUNDLE_INVALID"];
+export const artifactDiagnosticCodes: readonly ["MOSTRA_ARTIFACT_NOT_FOUND", "MOSTRA_ARTIFACT_SOURCE_MISSING", "MOSTRA_ARTIFACT_SOURCE_UNREADABLE", "MOSTRA_ARTIFACT_NO_ENTRY", "MOSTRA_ARTIFACT_ENTRY_AMBIGUOUS", "MOSTRA_ARTIFACT_NO_PAGE", "MOSTRA_ARTIFACT_DIR_NOT_EMPTY", "MOSTRA_ARTIFACT_TEMPLATE_UNKNOWN", "MOSTRA_ARTIFACT_VERSION_NOT_FOUND", "MOSTRA_ARTIFACT_VERSION_COLLECTED", "MOSTRA_ARTIFACT_PATH_INVALID", "MOSTRA_ARTIFACT_PATCH_REJECTED", "MOSTRA_ARTIFACT_ID_DROPPED", "MOSTRA_ARTIFACT_BUNDLE_INVALID", "MOSTRA_ARTIFACT_EXISTS"];
 
 // @public
 export const artifactExportMethod: MethodDefinition<ArtifactExportParams, ArtifactExportResult>;
@@ -329,6 +329,7 @@ export const artifactImportMethod: MethodDefinition<ArtifactImportParams, Artifa
 // @public
 export interface ArtifactImportParams {
     readonly bundle: string;
+    readonly intoExisting?: boolean;
     readonly requestId?: string;
 }
 
@@ -495,6 +496,9 @@ export interface ArtifactVerifyParams {
 export type ArtifactVerifyResult = VerifyVerdict;
 
 // @public
+export type AuthoringMode = "full" | "browser" | "off";
+
+// @public
 export type Batches = readonly (readonly Frame[])[];
 
 // @public
@@ -514,6 +518,9 @@ export const BRIDGE_FIELDS_MAX = 1e4;
 
 // @public
 export const BRIDGE_MESSAGES: readonly AnyBridgeMessage[];
+
+// @public
+export const BRIDGE_SHELL_BUDGET_MS = 250;
 
 // @public
 export const BRIDGE_TEXT_MAX = 1024;
@@ -557,7 +564,9 @@ export interface BridgeMessage<P, R> {
 
 // @public
 export interface BridgeOptions {
+    readonly budgetMs?: number;
     readonly messages?: readonly AnyBridgeMessage[];
+    readonly now?: () => number;
     readonly onNotification?: (message: AnyBridgeMessage, params: unknown) => void;
     readonly onRejected?: (reason: BridgeRejection, event: BridgeEvent) => void;
     readonly onRequest?: (message: AnyBridgeMessage, params: unknown) => unknown;
@@ -579,7 +588,7 @@ export interface BridgeReceiver {
 }
 
 // @public
-export type BridgeRejection = "wrong-source" | "wrong-origin" | "not-json-rpc" | "unknown-method" | "wrong-direction" | "invalid-params";
+export type BridgeRejection = "wrong-source" | "wrong-origin" | "not-json-rpc" | "unknown-method" | "wrong-direction" | "invalid-params" | "over-budget";
 
 // @public
 export type BridgeSide = "shell" | "artifact";
@@ -967,6 +976,7 @@ export interface CropRenderRequest {
     readonly clockMs: number;
     readonly deadline: number;
     readonly out: string;
+    readonly proxy?: string;
     readonly url: string;
     readonly viewport: {
         readonly width: number;
@@ -1866,6 +1876,7 @@ export interface HostedChrome {
     readonly sender?: {
         readonly name: string;
         readonly verifiedBy?: string;
+        readonly handle?: string;
     };
     readonly signIn: boolean;
     readonly viewer: {
@@ -2621,6 +2632,7 @@ export const OrphanedField: z.ZodType<OrphanedField>;
 
 // @public
 export interface OwnerLinkInfo {
+    readonly authoring?: AuthoringMode;
     readonly followed?: {
         readonly incarnation: string;
         readonly cursor: Cursor;
@@ -3352,7 +3364,7 @@ export const RelayViewer: z.ZodType<RelayViewer>;
 export type RemoteDiagnosticCode = (typeof remoteDiagnosticCodes)[number];
 
 // @public
-export const remoteDiagnosticCodes: readonly ["MOSTRA_REMOTE_CONFIG_INVALID", "MOSTRA_REMOTE_LOGIN_FAILED", "MOSTRA_REMOTE_UNREACHABLE", "MOSTRA_REMOTE_OWNER_OFFLINE", "MOSTRA_REMOTE_QUEUE_FULL", "MOSTRA_REMOTE_NOT_OWNER_INSTANCE", "MOSTRA_REMOTE_SIGN_IN_REQUIRED", "MOSTRA_REMOTE_RATE_LIMITED", "MOSTRA_REMOTE_PAUSED_BY_OPERATOR", "MOSTRA_REMOTE_LIMIT_REACHED", "MOSTRA_REMOTE_OPERATOR_UNAVAILABLE", "MOSTRA_REMOTE_NO_INSTANCE", "MOSTRA_REMOTE_UNDER_REVIEW", "MOSTRA_REMOTE_HOME_SUSPENDED", "MOSTRA_REMOTE_HOME_MOVING"];
+export const remoteDiagnosticCodes: readonly ["MOSTRA_REMOTE_CONFIG_INVALID", "MOSTRA_REMOTE_LOGIN_FAILED", "MOSTRA_REMOTE_UNREACHABLE", "MOSTRA_REMOTE_OWNER_OFFLINE", "MOSTRA_REMOTE_QUEUE_FULL", "MOSTRA_REMOTE_NOT_OWNER_INSTANCE", "MOSTRA_REMOTE_SIGN_IN_REQUIRED", "MOSTRA_REMOTE_RATE_LIMITED", "MOSTRA_REMOTE_PAUSED_BY_OPERATOR", "MOSTRA_REMOTE_LIMIT_REACHED", "MOSTRA_REMOTE_OPERATOR_UNAVAILABLE", "MOSTRA_REMOTE_NO_INSTANCE", "MOSTRA_REMOTE_UNDER_REVIEW", "MOSTRA_REMOTE_HOME_SUSPENDED", "MOSTRA_REMOTE_HOME_MOVING", "MOSTRA_REMOTE_AUTHORING_OFF", "MOSTRA_REMOTE_PAGE_RUNS_CODE", "MOSTRA_REMOTE_STORAGE_FULL"];
 
 // @public
 export class RemoteError extends Error {
@@ -3366,6 +3378,7 @@ export interface RemoteLink {
         readonly id: string;
         readonly name?: string;
     };
+    readonly authoring?: AuthoringMode;
     readonly default: boolean;
     readonly instanceId: string;
     readonly lastError?: string;
@@ -3384,6 +3397,7 @@ export const remoteLinkMethod: MethodDefinition<RemoteLinkParams, RemoteLinkResu
 
 // @public
 export interface RemoteLinkParams {
+    readonly authoring?: boolean;
     readonly default?: boolean;
     readonly key: string;
     readonly server: ServerOrigin;
@@ -3408,6 +3422,7 @@ export const remoteLoginMethod: MethodDefinition<RemoteLoginParams, RemoteLoginR
 
 // @public
 export interface RemoteLoginParams {
+    readonly authoring?: boolean;
     readonly default?: boolean;
     readonly requestId?: string;
     readonly server?: ServerOrigin;
@@ -3499,6 +3514,7 @@ export interface RenderRequest {
     readonly deadline: number;
     readonly name: string;
     readonly outDir: string;
+    readonly proxy?: string;
     readonly url: string;
     readonly viewport: VerifyViewport;
 }
@@ -4759,6 +4775,9 @@ export interface SubmitRequest {
 export const SubmitRequest: z.ZodType<SubmitRequest>;
 
 // @public
+export const TALLY_BATCH_DEFAULT = 5;
+
+// @public
 export const TALLY_CHOICES_MAX = 50;
 
 // @public
@@ -4769,6 +4788,7 @@ export const TALLY_LIVE_PREFIX = "$tally/";
 
 // @public
 export interface TallySpec {
+    readonly batch?: number;
     readonly choices: readonly string[];
     readonly field: string;
     readonly minTotal?: number;

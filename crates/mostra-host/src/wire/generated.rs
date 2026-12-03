@@ -2321,6 +2321,11 @@ impl<'de> ::serde::Deserialize<'de> for ArtifactId {
 pub struct ArtifactImportParams {
     pub bundle: ArtifactImportParamsBundle,
     #[serde(
+        rename = "intoExisting",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub into_existing: ::std::option::Option<bool>,
+    #[serde(
         rename = "requestId",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
@@ -9592,12 +9597,68 @@ impl<'de> ::serde::Deserialize<'de> for FrameTicketHostedMadeWithHref {
 ///`FrameTicketHostedSender`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct FrameTicketHostedSender {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub handle: ::std::option::Option<FrameTicketHostedSenderHandle>,
     pub name: FrameTicketHostedSenderName,
     #[serde(
         rename = "verifiedBy",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub verified_by: ::std::option::Option<FrameTicketHostedSenderVerifiedBy>,
+}
+///`FrameTicketHostedSenderHandle`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct FrameTicketHostedSenderHandle(::std::string::String);
+impl ::std::ops::Deref for FrameTicketHostedSenderHandle {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<FrameTicketHostedSenderHandle> for ::std::string::String {
+    fn from(value: FrameTicketHostedSenderHandle) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for FrameTicketHostedSenderHandle {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for FrameTicketHostedSenderHandle {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for FrameTicketHostedSenderHandle {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for FrameTicketHostedSenderHandle {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///`FrameTicketHostedSenderName`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -12302,11 +12363,53 @@ pub struct OrphanedField {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct OwnerLinkInfo {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub authoring: ::std::option::Option<OwnerLinkInfoAuthoring>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub followed: ::std::option::Option<OwnerLinkInfoFollowed>,
     #[serde(rename = "instanceId")]
     pub instance_id: OwnerLinkInfoInstanceId,
     #[serde(rename = "relayMark")]
     pub relay_mark: i64,
+}
+///`OwnerLinkInfoAuthoring`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum OwnerLinkInfoAuthoring {
+    #[serde(rename = "full")]
+    Full,
+    #[serde(rename = "browser")]
+    Browser,
+    #[serde(rename = "off")]
+    Off,
+    /// A value a newer Mostra sends that this release doesn't know; it
+    /// serializes back unchanged.
+    #[serde(untagged)]
+    Unknown(::std::string::String),
+}
+impl ::std::convert::TryFrom<&str> for OwnerLinkInfoAuthoring {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for OwnerLinkInfoAuthoring {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///`OwnerLinkInfoFollowed`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -17449,6 +17552,8 @@ impl<'de> ::serde::Deserialize<'de> for RelayViewerId {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct RemoteLink {
     pub account: RemoteLinkAccount,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub authoring: ::std::option::Option<RemoteLinkAuthoring>,
     pub default: bool,
     #[serde(rename = "instanceId")]
     pub instance_id: ::std::string::String,
@@ -17471,9 +17576,51 @@ pub struct RemoteLinkAccount {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub name: ::std::option::Option<::std::string::String>,
 }
+///`RemoteLinkAuthoring`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum RemoteLinkAuthoring {
+    #[serde(rename = "full")]
+    Full,
+    #[serde(rename = "browser")]
+    Browser,
+    #[serde(rename = "off")]
+    Off,
+    /// A value a newer Mostra sends that this release doesn't know; it
+    /// serializes back unchanged.
+    #[serde(untagged)]
+    Unknown(::std::string::String),
+}
+impl ::std::convert::TryFrom<&str> for RemoteLinkAuthoring {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RemoteLinkAuthoring {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///`RemoteLinkParams`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct RemoteLinkParams {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub authoring: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub default: ::std::option::Option<bool>,
     pub key: RemoteLinkParamsKey,
@@ -17597,6 +17744,8 @@ impl ::std::convert::TryFrom<::std::string::String> for RemoteLinkState {
 ///`RemoteLoginParams`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct RemoteLoginParams {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub authoring: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub default: ::std::option::Option<bool>,
     #[serde(
@@ -25203,9 +25352,11 @@ pub struct SubmitRequest {
     #[serde(rename = "viewId")]
     pub view_id: ViewId,
 }
-///A count by choice of a viewer-scoped field: its field, 2 to 50 distinct choices and minTotal.
+///A count by choice of a viewer-scoped field: its field, 2 to 50 distinct choices, minTotal and batch.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct TallySpec {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub batch: ::std::option::Option<::std::num::NonZeroU64>,
     pub choices: ::std::vec::Vec<TallySpecChoicesItem>,
     pub field: TallySpecField,
     #[serde(rename = "minTotal", skip_serializing_if = "::std::option::Option::is_none")]
@@ -29009,6 +29160,38 @@ impl ::std::str::FromStr for LivePushParamsMode {
         )
     }
 }
+impl OwnerLinkInfoAuthoring {
+    /// The value as it travels on the wire.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Full => "full",
+            Self::Browser => "browser",
+            Self::Off => "off",
+            Self::Unknown(value) => value.as_str(),
+        }
+    }
+}
+impl ::std::fmt::Display for OwnerLinkInfoAuthoring {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+impl ::std::str::FromStr for OwnerLinkInfoAuthoring {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        Ok(
+            match value {
+                "full" => Self::Full,
+                "browser" => Self::Browser,
+                "off" => Self::Off,
+                other => Self::Unknown(other.to_string()),
+            },
+        )
+    }
+}
 impl PackFileChangeAction {
     /// The value as it travels on the wire.
     #[must_use]
@@ -29404,6 +29587,38 @@ impl ::std::str::FromStr for RelayRunEndStatus {
                 "succeeded" => Self::Succeeded,
                 "failed" => Self::Failed,
                 "cancelled" => Self::Cancelled,
+                other => Self::Unknown(other.to_string()),
+            },
+        )
+    }
+}
+impl RemoteLinkAuthoring {
+    /// The value as it travels on the wire.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Full => "full",
+            Self::Browser => "browser",
+            Self::Off => "off",
+            Self::Unknown(value) => value.as_str(),
+        }
+    }
+}
+impl ::std::fmt::Display for RemoteLinkAuthoring {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+impl ::std::str::FromStr for RemoteLinkAuthoring {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        Ok(
+            match value {
+                "full" => Self::Full,
+                "browser" => Self::Browser,
+                "off" => Self::Off,
                 other => Self::Unknown(other.to_string()),
             },
         )
