@@ -128,7 +128,7 @@ mostra export ./x --out ./x.tar.zst       # the latest version; --version 2 for 
 mostra run ./x.tar.zst                    # on the other machine: imports it and prints its link
 ```
 
-The bundle holds the version's builds, manifest, lockfile and source, never secrets: set the secrets its actions read on the other machine with `mostra secret set`. Answers stay in the home where people gave them.
+The bundle holds the version's builds, manifest, lockfile and source, never secrets: set the secrets its actions read on the other machine with `mostra secret set`. Answers stay in the home where people gave them. Its actions run on the machine that runs it, so run only bundles you trust. When that home already has the artifact, add the bundle's version to it with `mostra run ./x.tar.zst --into-existing`; without it, such a bundle is refused.
 
 ## Asking people well
 

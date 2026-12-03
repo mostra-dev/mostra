@@ -10527,6 +10527,14 @@ const SEEDS: readonly Seed[] = [
     to: "    admitRelayed(input) {\n      void input;\n    },",
     check: integration("owner-guard.test.ts", "AJ-43"),
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-65: a bundle's version goes onto an artifact the home has, unasked",
+    file: "src/publish/publisher.ts",
+    from: "          params.intoExisting !== true &&\n",
+    to: "          false &&\n",
+    check: integration("bundle.test.ts", "AJ-65"),
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");

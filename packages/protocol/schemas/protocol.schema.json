@@ -1536,6 +1536,9 @@
           "type": "string",
           "minLength": 1
         },
+        "intoExisting": {
+          "type": "boolean"
+        },
         "requestId": {
           "type": "string",
           "minLength": 1
@@ -4038,6 +4041,10 @@
                 "verifiedBy": {
                   "type": "string",
                   "maxLength": 64
+                },
+                "handle": {
+                  "type": "string",
+                  "maxLength": 64
                 }
               },
               "required": [
@@ -5321,6 +5328,14 @@
           "required": [
             "incarnation",
             "cursor"
+          ]
+        },
+        "authoring": {
+          "type": "string",
+          "enum": [
+            "full",
+            "browser",
+            "off"
           ]
         }
       },
@@ -7066,6 +7081,14 @@
         "default": {
           "type": "boolean"
         },
+        "authoring": {
+          "type": "string",
+          "enum": [
+            "full",
+            "browser",
+            "off"
+          ]
+        },
         "state": {
           "type": "string",
           "enum": [
@@ -7111,6 +7134,9 @@
           "maxLength": 512
         },
         "default": {
+          "type": "boolean"
+        },
+        "authoring": {
           "type": "boolean"
         }
       },
@@ -7161,6 +7187,9 @@
           "$ref": "#/$defs/ServerOrigin"
         },
         "default": {
+          "type": "boolean"
+        },
+        "authoring": {
           "type": "boolean"
         },
         "requestId": {
@@ -10244,13 +10273,18 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
+        },
+        "batch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
         }
       },
       "required": [
         "field",
         "choices"
       ],
-      "description": "A count by choice of a viewer-scoped field: its field, 2 to 50 distinct choices and minTotal."
+      "description": "A count by choice of a viewer-scoped field: its field, 2 to 50 distinct choices, minTotal and batch."
     },
     "TeamSettings": {
       "type": "object",

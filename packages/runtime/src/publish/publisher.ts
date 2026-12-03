@@ -1288,6 +1288,20 @@ export function createPublisher(options: PublisherOptions): Publisher {
       const undo: (() => Promise<void>)[] = [];
       let committed = false;
       try {
+        // A bundle names its artifact's ID itself: a version this home lacks goes onto an artifact
+        // it already has only when the caller says so, so no one's bundle takes over another's
+        // page, its answers and its links (MT-08, AJ-65). A version the home has is found again.
+        if (
+          !registry.hasVersion(info.versionId) &&
+          params.intoExisting !== true &&
+          registry.hasArtifact(info.artifactId)
+        ) {
+          throw new RpcError(
+            createDiagnostic("MOSTRA_ARTIFACT_EXISTS", {
+              message: `This home already has the artifact ${info.artifactId}; the bundle's version ${info.versionId} isn't one of its versions here.`,
+            }),
+          );
+        }
         if (!registry.hasVersion(info.versionId)) {
           const archive = registry.store.snapshotPath(info.artifactId, info.sourceDigest);
           if (!existsSync(archive)) {

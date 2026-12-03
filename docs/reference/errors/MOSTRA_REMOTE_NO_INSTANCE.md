@@ -16,7 +16,7 @@ Creating, verifying and publishing from a chat host run on the account's default
 
 ## How to fix it
 
-Start Mostra on the linked machine (`mostra daemon start`, or `mostra daemon install` to keep it running); link a machine first with `mostra login <server> --default`.
+Start Mostra on the linked machine (`mostra daemon start`, or `mostra daemon install` to keep it running); link a machine first with `mostra login <server> --authoring`, ticking the box that makes it your machine for chat apps as you approve it.
 
 ## Hint
 

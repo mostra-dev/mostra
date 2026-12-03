@@ -136,6 +136,15 @@
       "fix": "Keep the entry you mean and rename the others, for example into `components/`."
     },
     {
+      "code": "MOSTRA_ARTIFACT_EXISTS",
+      "severity": "error",
+      "phase": "runtime",
+      "title": "This home already has an artifact with the bundle's ID",
+      "hint": "If the bundle is a version of that artifact you mean to add, run it again with --into-existing; otherwise this bundle isn't that artifact's.",
+      "explanation": "A bundle carries its artifact's ID. Running one whose artifact this home already has would add the bundle's version to that artifact, beside its answers, its shared state and the links people hold, and push it wherever the artifact is shared. Mostra adds it only when you say so.",
+      "fix": "Run the bundle again with `mostra run <bundle> --into-existing` (`intoExisting: true`) if it is a version of that artifact you trust. A bundle from someone else that claims one of your artifacts' IDs is not that artifact: leave it."
+    },
+    {
       "code": "MOSTRA_ARTIFACT_ID_DROPPED",
       "severity": "warning",
       "phase": "host",
@@ -1486,6 +1495,15 @@
       "fix": "If the change is one you made on purpose, nothing needs to change. To see where it is, read the ARIA snapshots, or look at the diff image the message names if you can view images."
     },
     {
+      "code": "MOSTRA_REMOTE_AUTHORING_OFF",
+      "severity": "error",
+      "phase": "host",
+      "title": "This machine doesn't build chat apps' pages",
+      "hint": "To let chat apps build pages on the machine linked to this account, run mostra login <server> --authoring on that machine.",
+      "explanation": "A chat app asked to create, verify or publish a page. That builds the page and runs its code on the account's default machine, and that machine hasn't allowed it. A machine builds chat apps' pages only after someone at it runs `mostra login <server> --authoring`; the server can never turn this on. Reading tools (list, wait, results, state, docs, open) keep working.",
+      "fix": "On the machine that should build chat apps' pages, run `mostra login <server> --authoring` and, when you approve it, tick the box that makes it your machine for chat apps. Chat apps you've allowed can then run code on that machine."
+    },
+    {
       "code": "MOSTRA_REMOTE_CONFIG_INVALID",
       "severity": "error",
       "phase": "host",
@@ -1537,7 +1555,7 @@
       "title": "No owner instance connected",
       "hint": "Start Mostra on the machine linked to this account (mostra daemon start), then try again.",
       "explanation": "Creating, verifying and publishing from a chat host run on the account's default owner instance, through the relay (D165 item 5), and no default instance is connected to the server now. Reading tools (list, wait, results, state, docs, open) keep working.",
-      "fix": "Start Mostra on the linked machine (`mostra daemon start`, or `mostra daemon install` to keep it running); link a machine first with `mostra login <server> --default`."
+      "fix": "Start Mostra on the linked machine (`mostra daemon start`, or `mostra daemon install` to keep it running); link a machine first with `mostra login <server> --authoring`, ticking the box that makes it your machine for chat apps as you approve it."
     },
     {
       "code": "MOSTRA_REMOTE_NOT_OWNER_INSTANCE",
@@ -1565,6 +1583,15 @@
       "hint": "Start Mostra on the machine that shared the page, or try again once it is back.",
       "explanation": "A hosted page called server code its owner instance runs, and the owner instance isn't connected. A plain call isn't kept, so it is refused at once; an action run waits or fails as the artifact's `hosted.offline` says.",
       "fix": "Start Mostra on the owner's machine (`mostra daemon start`, or `mostra daemon install` for always-on). An action that must work while the owner is away should be an action run with `hosted.offline.actions: \"queue\"`."
+    },
+    {
+      "code": "MOSTRA_REMOTE_PAGE_RUNS_CODE",
+      "severity": "error",
+      "phase": "compile",
+      "title": "This page runs its own code, which needs the person's own machine",
+      "hint": "Build this page without its own code (a dashboard can take its values from you with live_push instead of a live.ts), or ask the person to link their own computer with mostra login <server> --authoring and create the page again there.",
+      "explanation": "A chat app asked a machine the server's operator runs to build a page that brings code of its own to run outside the browser: server functions or actions, a live source (`live.ts`), a demo's build, a terminal, a plugin, or a Tailwind `@plugin` or `@config`. Such a machine builds and hosts pages that run nothing of their own outside the browser, so pages from many people never run on it side by side. Pages that run their own code are built and run on the person's own computer, linked to the server.",
+      "fix": "Leave the code out: answers, polls, forms, reviews and tables need none, and a dashboard can show values the agent sends with `live_push`. To keep the code, the person runs `mostra login <server> --authoring` on their own computer and ticks the box that makes it their machine for chat apps; the agent then creates the page again, and it is built there."
     },
     {
       "code": "MOSTRA_REMOTE_PAUSED_BY_OPERATOR",
@@ -1601,6 +1628,15 @@
       "hint": "Sign in from the page's chrome, or have the owner allow this for anyone with the link.",
       "explanation": "On a hosted link, an action that runs on the owner's machine, or a submission when the artifact asks for it, needs a viewer signed in (D159, D165 item 13). Nothing was recorded.",
       "fix": "Sign in with the page's Sign in. An owner who wants anyone with the link to run actions sets `hosted: { actions: \"link\" }` in the manifest (and `submissions: \"link\"` for answers)."
+    },
+    {
+      "code": "MOSTRA_REMOTE_STORAGE_FULL",
+      "severity": "error",
+      "phase": "runtime",
+      "title": "This page's server keeps no more for it now",
+      "hint": "The page keeps what was typed; ask the page's owner, or the server's operator, to make room (the message names the limit).",
+      "explanation": "A remote server bounds what its viewers' answers may hold (MT-08): the drafts of one hosted page (`bounds.draftBytesPerArtifact`, 256 MiB by default) and everything one hosted home's ledger holds (`bounds.ledgerBytesPerHome`, 2 GiB). Past either, a write that would keep more (a field, a signal, a submission, a run, a comment) is refused with 507 before anything is kept. Nothing already kept is lost, and the page keeps what was typed in its own journal.",
+      "fix": "The page's owner removes answers or pages they no longer need, or the server's operator raises the limit the message names (`bounds` in the server's configuration)."
     },
     {
       "code": "MOSTRA_REMOTE_UNDER_REVIEW",
