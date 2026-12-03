@@ -621,3 +621,17 @@ export function HostedFooter(props: {
     </footer>
   );
 }
+
+/**
+ * What a page shows while it opens (#289): a quiet mark and a line, fading in after a moment so a
+ * page that opens at once never flashes it, over the frame until the page says it is ready (and
+ * on the shell's own page until the frame is made). Pointer events pass through it.
+ */
+export function PageLoading(props: { readonly label: string }): ReactElement {
+  return (
+    <div className="mostra-loading" role="status" aria-live="polite" data-mostra-loading="">
+      <span className="mostra-loading-mark" aria-hidden="true" />
+      <span className="mostra-loading-text">{props.label}</span>
+    </div>
+  );
+}

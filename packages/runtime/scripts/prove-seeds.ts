@@ -1214,6 +1214,24 @@ const SEEDS: readonly Seed[] = [
     to: '        kind: "uncaught",',
     check: ["--project", "integration", "test/integration/verify.test.ts", "-t", "#288"],
   },
+  {
+    requirement: "MT-09",
+    name: "#289: a page that opens slowly shows a blank frame",
+    file: "../shell/src/viewer.tsx",
+    from: "          {opening && <PageLoading label={LOADING_WORDS.page} />}",
+    to: "          {false && opening && <PageLoading label={LOADING_WORDS.page} />}",
+    check: e2e("a page that opens slowly"),
+    e2e: true,
+  },
+  {
+    requirement: "MT-09",
+    name: "#289: the loading sign stays over a page that is ready",
+    file: "../shell/src/viewer.tsx",
+    from: '    pageReady !== ticket.viewId && frameKind !== "legacy" && problem === undefined && !openedLong;',
+    to: '    frameKind !== "legacy" && problem === undefined && !openedLong;',
+    check: e2e("a page that opens slowly"),
+    e2e: true,
+  },
   // MT-06: signing out (#204) and the metering window (#203). Each item's check goes red on a
   // violation planted where it is enforced (`--only MT-06`, `--name "sign-out:"` for one item).
   {

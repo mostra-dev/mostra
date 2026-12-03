@@ -1541,3 +1541,47 @@ body {
     border-color: CanvasText;
   }
 }
+
+/* The page while it opens (#289): over the frame, in the shell's ground, fading in after a
+   moment so a page that opens at once never flashes it. */
+.mostra-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: 14px;
+  pointer-events: none;
+  opacity: 0;
+  animation: mostra-loading-in 240ms var(--ease-out) 200ms forwards;
+}
+.mostra-shell > .mostra-loading {
+  position: fixed;
+}
+.mostra-loading-mark {
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 50%;
+  border: 2.5px solid color-mix(in oklch, var(--muted-foreground) 22%, transparent);
+  border-block-start-color: var(--mark-right);
+  animation: mostra-wait 0.9s linear infinite;
+}
+@keyframes mostra-loading-in {
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mostra-loading {
+    animation-duration: 1ms;
+  }
+  .mostra-loading-mark {
+    animation: none;
+    border-color: color-mix(in oklch, var(--muted-foreground) 40%, transparent);
+  }
+}
