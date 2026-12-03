@@ -75,6 +75,8 @@ export const CONTROL_WORDS = {
   chosen: (label: string): string => `Chosen: ${label}`,
   confirm: "Submit",
   cancel: "Cancel",
+  /** The caption of words a page asked the shell to show, set apart from the shell's own (MT-08). */
+  fromPage: "From the page",
 } as const;
 
 /** Why the trusted Submit didn't go through, in plain words. */
@@ -237,6 +239,8 @@ export const HOSTED_WORDS = {
   /** A page an operator paused, or that its owner paused. */
   paused: "This page is paused.",
   pausedDetail: "You can look at it, but it takes no answers right now. What you typed is kept.",
+  /** The caption of the reason a page's owner gave for pausing it, set apart from the shell's words (MT-08). */
+  fromOwner: "From the page's owner",
   /** The interstitial an operator's policy may put before a page. */
   interstitialTitle: "Before you open this page",
   interstitialDetail:

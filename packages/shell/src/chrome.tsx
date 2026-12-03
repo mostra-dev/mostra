@@ -25,6 +25,7 @@ import {
   UnfoldIcon,
   VerifiedIcon,
 } from "./icons.tsx";
+import { pageText } from "./model.ts";
 import { CHROME_WORDS, DELIVERY_WORDS, HOSTED_WORDS, STATUS_WORDS } from "./words.ts";
 
 /** What the status beside Submit shows (D171 item 7). */
@@ -429,6 +430,26 @@ export function ViewerChip(props: {
   );
 }
 
+/**
+ * Words a page or its owner asked the shell to show, inside the trusted zone but set apart from the
+ * shell's own (MT-08, AJ-50): under a caption saying whose they are, quoted, as text with every
+ * character the viewer can't see removed, and never styled as the shell's.
+ */
+export function FromPage(props: {
+  readonly caption: string;
+  readonly text: string;
+  readonly data: string;
+}): ReactElement | null {
+  const text = pageText(props.text);
+  if (text === "") return null;
+  return (
+    <figure className="mostra-from-page" data-mostra-from-page={props.data}>
+      <figcaption>{props.caption}</figcaption>
+      <blockquote>{text}</blockquote>
+    </figure>
+  );
+}
+
 /** "This page is paused": viewable, taking no answers until resumed (D165 item 14). */
 export function PausedNotice(props: { readonly ticket: FrameTicket }): ReactElement | null {
   if (!props.ticket.paused) return null;
@@ -441,12 +462,19 @@ export function PausedNotice(props: { readonly ticket: FrameTicket }): ReactElem
       {/* A long reason scrolls, and a keyboard must reach it (WCAG 2.1.1). */}
       <div className="mostra-scroll" tabIndex={props.ticket.paused.reason ? 0 : undefined}>
         <strong>{HOSTED_WORDS.paused}</strong> <span>{HOSTED_WORDS.pausedDetail}</span>
-        {props.ticket.paused.reason !== undefined && (
-          <span className="mostra-reason" data-mostra-paused-reason="">
-            {" "}
-            {props.ticket.paused.reason}
-          </span>
-        )}
+        {props.ticket.paused.reason !== undefined &&
+          (props.ticket.paused.by === "owner" ? (
+            <FromPage
+              caption={HOSTED_WORDS.fromOwner}
+              text={props.ticket.paused.reason}
+              data="paused-reason"
+            />
+          ) : (
+            <span className="mostra-reason" data-mostra-paused-reason="">
+              {" "}
+              {props.ticket.paused.reason}
+            </span>
+          ))}
       </div>
     </div>
   );

@@ -283,14 +283,56 @@ const RESERVED_LABELS = [
   "changed elsewhere",
 ];
 
-/** Whether an artifact may label the trusted Submit `label`. */
+/**
+ * Characters that change how a label reads without being seen: controls, format characters (zero
+ * widths, word joiners, soft hyphens, every bidirectional override and isolate), line and paragraph
+ * separators, private-use and unassigned code points (MT-08, AJ-50).
+ */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}]/u;
+
+/**
+ * Whether a word mixes Latin letters with another script's (`Dеlivered` with a Cyrillic `е`): a
+ * label that reads as one of the shell's words while spelling another (MT-08, AJ-50; UTS #39's
+ * mixed-script test, narrowed to the scripts Latin look-alikes come from).
+ */
+function mixesScripts(word: string): boolean {
+  return (
+    /\p{Script=Latin}/u.test(word) &&
+    /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Cherokee}]/u.test(word)
+  );
+}
+
+/**
+ * Whether an artifact may label the trusted Submit `label`: no character the viewer can't see, no
+ * word mixing look-alike scripts, and, read as compatibility-normalized letters and digits (NFKC,
+ * so full-width and ligature forms read as their plain letters), none of the shell's own state words
+ * (MT-08, AJ-50).
+ */
 export function allowedSubmitLabel(label: string): boolean {
+  if (UNSEEN.test(label)) return false;
   const words = label
+    .normalize("NFKC")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
+  if (words.split(" ").some(mixesScripts)) return false;
   return words !== "" && !RESERVED_LABELS.some((reserved) => words.startsWith(reserved));
+}
+
+/**
+ * Text a page asks the shell to show (its confirmation), as the shell shows it: compatibility-
+ * normalized, its line breaks kept, every other character the viewer can't see dropped (MT-08,
+ * AJ-50). The shell shows it only inside its "From the page" block, never as its own words.
+ */
+export function pageText(text: string): string {
+  return text
+    .normalize("NFKC")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}]/gu, (character) =>
+      character === "\n" ? "\n" : "",
+    )
+    .trim();
 }
 
 /**
@@ -311,7 +353,8 @@ export function withControlRequest(
       request.label !== undefined && allowedSubmitLabel(request.label)
         ? request.label
         : state.submitLabel;
-    const confirm = request.confirm ?? state.submitConfirm;
+    const asked = request.confirm !== undefined ? pageText(request.confirm) : "";
+    const confirm = asked !== "" ? asked : state.submitConfirm;
     const changed = label !== state.submitLabel || confirm !== state.submitConfirm;
     return {
       state: {

@@ -64,6 +64,7 @@ import {
   AppearanceButton,
   type DeliveryLine,
   FoldButton,
+  FromPage,
   HostedFooter,
   Interstitial,
   PausedNotice,
@@ -1476,7 +1477,12 @@ export function ViewerPage(props: {
             aria-modal="true"
             data-mostra-confirm=""
           >
-            <p>{state.submitConfirm}</p>
+            {/* The page's words, never the shell's: set apart and captioned (MT-08, AJ-50). */}
+            <FromPage
+              caption={CONTROL_WORDS.fromPage}
+              text={state.submitConfirm ?? ""}
+              data="confirm"
+            />
             <div className="mostra-actions">
               <button type="button" className="mostra-button" onClick={() => setConfirming(false)}>
                 {CONTROL_WORDS.cancel}

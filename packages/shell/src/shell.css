@@ -557,6 +557,28 @@ body {
 .mostra-warn {
   color: var(--destructive);
 }
+/* Words a page or its owner asked the shell to show (MT-08): quoted and captioned, never in the
+   shell's own voice or weight. */
+.mostra-from-page {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--border);
+  background: var(--muted);
+  color: var(--foreground);
+}
+.mostra-from-page > figcaption {
+  font-size: 0.85em;
+  color: var(--muted-foreground);
+  margin-block-end: 4px;
+}
+.mostra-from-page > blockquote {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+  max-block-size: 12em;
+  overflow-y: auto;
+}
 .mostra-reason {
   overflow-wrap: anywhere;
   unicode-bidi: plaintext;
