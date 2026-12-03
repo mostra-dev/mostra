@@ -8,6 +8,7 @@ export const teamDiagnosticCodes = [
   "MOSTRA_TEAM_ROSTER_POLICY",
   "MOSTRA_TEAM_ROSTER_TOO_LARGE",
   "MOSTRA_TEAM_PRESENCE_RATE_LIMITED",
+  "MOSTRA_TEAM_ROSTER_EMPTY",
   // gen:codes
 ] as const;
 
@@ -47,6 +48,17 @@ export const teamDiagnostics: AreaCatalog<TeamDiagnosticCode> = {
       explanation:
         "A page shares its viewer's cursor and selection through `POST /_mostra/v/<rev>/presence`. Each view may send 20 updates a second; past that the gateway answers 429 with `Retry-After`. Presence is never stored, so nothing is lost: the next update replaces the last one.",
       fix: "Use `usePresence` from `@mostra/react`, which sends at most 10 updates a second, or throttle your own calls to the route.",
+    },
+  },
+  MOSTRA_TEAM_ROSTER_EMPTY: {
+    severity: "error",
+    phase: "host",
+    title: "No one is expected yet",
+    hint: "Name the people first (a personal link each: mostra roster add, or artifact_open with viewer), or wait for submitted:<N>.",
+    docs: {
+      explanation:
+        "`submitted:all` holds once every expected respondent has submitted. This artifact's roster is empty, so nobody is expected and the wait could never end. A person joins the roster when they get a personal link: `mostra roster add`, `artifact_open` with `viewer`, or `share --cloud --respondent`. A link made without a viewer is shared, and adds nobody.",
+      fix: "Add the people you expect answers from (`mostra roster add <artifact> ada --name Ada`, or `artifact_open` with `viewer` once per person), then wait again; or wait for a number of submissions with `submitted:<N>`.",
     },
   },
   // gen:entries

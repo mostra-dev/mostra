@@ -2336,7 +2336,12 @@ export const MCP_APPS_PROTOCOL_VERSION = "2026-01-26";
 // @public
 export interface McpAppHandles {
     readonly artifactId: string;
+    readonly person?: {
+        readonly ref: string;
+        readonly name?: string;
+    };
     readonly personal?: boolean;
+    readonly preview?: string;
     readonly url: string;
     readonly version: number;
     readonly versionId: string;
@@ -4793,7 +4798,7 @@ export const targetDiagnosticCodes: readonly ["MOSTRA_TARGET_UNAVAILABLE", "MOST
 export type TeamDiagnosticCode = (typeof teamDiagnosticCodes)[number];
 
 // @public
-export const teamDiagnosticCodes: readonly ["MOSTRA_TEAM_ROSTER_POLICY", "MOSTRA_TEAM_ROSTER_TOO_LARGE", "MOSTRA_TEAM_PRESENCE_RATE_LIMITED"];
+export const teamDiagnosticCodes: readonly ["MOSTRA_TEAM_ROSTER_POLICY", "MOSTRA_TEAM_ROSTER_TOO_LARGE", "MOSTRA_TEAM_PRESENCE_RATE_LIMITED", "MOSTRA_TEAM_ROSTER_EMPTY"];
 
 // @public
 export interface TeamSettings {

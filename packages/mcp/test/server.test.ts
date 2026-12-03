@@ -358,9 +358,15 @@ describe("the MCP server", () => {
     expect(text(whole)).toContain("Every answer is a field");
   });
 
-  it("gives a new link for one person, and the default link otherwise", async () => {
+  it("gives one person their link from the roster (#183), and the default link otherwise", async () => {
     const link = { url: "http://127.0.0.1:1/a/art_X#t=s", tokenId: "tok_1", scopes: ["view"] };
-    const { options, instance } = base({ "view/default": () => link, "view/url": () => link });
+    const { options, instance } = base({
+      "view/default": () => link,
+      "roster/add": () => ({
+        roster: { round: 1, complete: false, visibility: "private", counts: {}, respondents: [] },
+        links: [{ ref: "ada@example.com", link }],
+      }),
+    });
     const client = await connect(options);
     await client.callTool({
       name: "artifact_open",
@@ -373,15 +379,17 @@ describe("the MCP server", () => {
         viewer: { ref: "ada@example.com", name: "Ada" },
       },
     });
-    // Each link, then the version it opens, for an inline page (D175 item 1).
+    // Each link, then the version it opens, for an inline page (D175 item 1); one person's link
+    // is the roster's, with the owner's own link beside it for the inline page (#318).
     expect(instance.calls.map((call) => call.method)).toEqual([
       "view/default",
       "artifact/get",
-      "view/url",
+      "roster/add",
+      "view/default",
       "artifact/get",
     ]);
     expect(instance.calls[2]?.params).toMatchObject({
-      viewer: { ref: "ada@example.com", name: "Ada" },
+      respondents: [{ ref: "ada@example.com", name: "Ada" }],
     });
   });
 

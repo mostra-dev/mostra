@@ -24,13 +24,23 @@ export const LOADER_WORDS: {
   readonly noPage: string;
   readonly failed: string;
   readonly personal: string;
+  readonly linkFor: string;
+  readonly localOnly: string;
+  readonly copy: string;
+  readonly copied: string;
+  readonly show: string;
   readonly open: string;
 } = {
   opening: "Opening the page…",
   cancelled: "The page wasn't opened.",
   noPage: "This chat app can't show the page here.",
   failed: "The page couldn't be opened here.",
-  personal: "This link is made for one person, so it opens only for them.",
+  personal: "It opens their own copy of the page, so it isn't opened here. Give it to them.",
+  linkFor: "A link for {name}",
+  localOnly: "It opens only on this computer.",
+  copy: "Copy link",
+  copied: "Copied",
+  show: "Show the page here",
   open: "Open the full page",
 };
 
@@ -202,11 +212,94 @@ function loaderScript(version: string): string {
     if (answered.isError || !handles || typeof handles.versionId !== "string") {
       return say(WORDS.failed, url);
     }
-    // One person's own link: opened here it would act as them, so it isn't, nor offered.
-    if (handles.personal === true) return say(WORDS.personal);
+    const capabilities = (initialize && initialize.hostCapabilities) || {};
+    // One person's own link (#318): opened here it would act as them, so it never is. The card
+    // says whose it is and hands it over; the owner may see the page through their own link.
+    if (handles.personal === true) return personal(handles, answered, capabilities);
+    return show(handles, answered, capabilities);
+  })();
+
+  const personal = (handles, answered, capabilities) => {
+    status.textContent = "";
+    const person = handles.person && typeof handles.person === "object" ? handles.person : {};
+    const name =
+      typeof person.name === "string" ? person.name : typeof person.ref === "string" ? person.ref : "";
+    const title = document.createElement("p");
+    const strong = document.createElement("strong");
+    strong.textContent = name ? WORDS.linkFor.replace("{name}", name) : WORDS.linkFor.replace(" {name}", "");
+    title.append(strong);
+    const note = document.createElement("p");
+    note.textContent = WORDS.personal;
+    status.append(title, note);
+    let local = false;
+    try {
+      const host = new URL(handles.url).hostname;
+      local = host === "localhost" || host === "[::1]" || host.startsWith("127.");
+    } catch {
+      local = false;
+    }
+    if (local) {
+      const only = document.createElement("p");
+      only.textContent = WORDS.localOnly;
+      status.append(only);
+    }
+    const row = document.createElement("div");
+    row.className = "mostra-link";
+    const field = document.createElement("input");
+    field.type = "text";
+    field.readOnly = true;
+    field.value = handles.url;
+    field.setAttribute("aria-label", strong.textContent);
+    field.addEventListener("focus", () => field.select());
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.textContent = WORDS.copy;
+    copy.addEventListener("click", async () => {
+      let done = false;
+      try {
+        await navigator.clipboard.writeText(handles.url);
+        done = true;
+      } catch {
+        field.focus();
+        field.select();
+        try {
+          done = document.execCommand("copy");
+        } catch {
+          done = false;
+        }
+      }
+      if (done) copy.textContent = WORDS.copied;
+    });
+    row.append(field, copy);
+    status.append(row);
+    if (typeof handles.preview === "string" && capabilities.serverResources) {
+      const see = document.createElement("button");
+      see.type = "button";
+      see.textContent = WORDS.show;
+      see.addEventListener("click", () => {
+        // The owner's own link, never the person's: the page acts as whoever its link names.
+        const own = {
+          artifactId: handles.artifactId,
+          versionId: handles.versionId,
+          version: handles.version,
+          url: handles.preview,
+        };
+        const result = {
+          ...answered,
+          structuredContent: { ...(answered.structuredContent || {}), mostra: own },
+        };
+        say(WORDS.opening);
+        show(own, result, capabilities);
+      });
+      status.append(see);
+    }
+    size();
+  };
+
+  const show = async (handles, answered, capabilities) => {
+    const url = typeof handles.url === "string" ? handles.url : undefined;
     // Reading the page is all it takes: without the host's tool calls the page still shows, and
     // says its answers stay in this browser (D175 item 7, R02 finding 8).
-    const capabilities = (initialize && initialize.hostCapabilities) || {};
     if (!capabilities.serverResources) return say(WORDS.noPage, url);
     let text;
     try {
@@ -221,7 +314,7 @@ function loaderScript(version: string): string {
       value: Object.freeze({
         initialize,
         toolInput,
-        toolResult,
+        toolResult: answered,
         claim() {
           handed = true;
           window.removeEventListener("message", listen);
@@ -231,7 +324,7 @@ function loaderScript(version: string): string {
     });
     offered = true;
     run(text);
-  })();
+  };
 })();`;
 }
 
@@ -250,6 +343,8 @@ export function loaderHtml(version: string): string {
     "body { margin: 0; font: 14px/1.5 var(--font-sans, system-ui, sans-serif); color: var(--color-text-primary, CanvasText); background: transparent; }",
     "#mostra-loader { padding: 16px; }",
     "#mostra-loader p { margin: 0 0 12px; }",
+    "#mostra-loader .mostra-link { display: flex; gap: 8px; margin: 0 0 12px; }",
+    "#mostra-loader input { flex: 1; min-width: 0; font: inherit; padding: 6px 8px; border-radius: var(--border-radius-md, 6px); border: 1px solid var(--color-border-primary, GrayText); background: transparent; color: inherit; }",
     "#mostra-loader button { font: inherit; padding: 6px 12px; border-radius: var(--border-radius-md, 6px); border: 1px solid var(--color-border-primary, GrayText); background: var(--color-background-secondary, Canvas); color: inherit; cursor: pointer; }",
     "</style>",
     "</head>",
