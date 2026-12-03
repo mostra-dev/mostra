@@ -123,14 +123,17 @@ async function stopServer(): Promise<void> {
   await exited;
 }
 
-/** Waits until this home's link to the server is connected. */
+/**
+ * Waits until this home's link to the server is connected: up to the binding's longest backoff
+ * (60 s, with jitter) after the server came back, and a slow runner's margin.
+ */
 async function connected(): Promise<void> {
   await until(async () => {
     const status = await json(["status"]);
     return ((status.result as { links?: { state: string }[] }).links ?? []).some(
       (one) => one.state === "connected",
     );
-  }, 60_000);
+  }, 150_000);
 }
 
 beforeAll(async () => {
@@ -279,6 +282,9 @@ describe("shared state across a share (#232)", () => {
     await stopServer();
     expect((await json(["state", "set", id, "plan.done", '{"w":true}'])).ok).toBe(true);
     expect((await state(id)).fields["plan.done"]).toEqual({ w: true });
+    // The server is back for the next suite: this home's binding redials while it runs, rather
+    // than after a long backoff (Windows CI, run 47220266772).
+    await startServer();
   }, 240_000);
 });
 
@@ -401,5 +407,5 @@ describe("shared state when a share goes wrong (the review of #321)", () => {
     }
     const after = await json(["state", "set", id, "plan.done", '{"u":true}']);
     expect(after.ok, JSON.stringify(after)).toBe(true);
-  }, 240_000);
+  }, 600_000);
 });
