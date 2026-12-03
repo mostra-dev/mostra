@@ -25,6 +25,7 @@ import { EVENTS_NOTIFY, EventsNotifyParams, eventsSubscribeMethod } from "./even
 import { eventsUnsubscribeMethod } from "./events/unsubscribe.ts";
 import { gcRunMethod } from "./gc/run.ts";
 import { hostedPushMethod } from "./hosted/push.ts";
+import { hostedReleaseMethod } from "./hosted/release.ts";
 import { hostedSubmissionMethod } from "./hosted/submission.ts";
 import { instanceCheckMethod } from "./instance/check.ts";
 import { instanceStatusMethod } from "./instance/status.ts";
@@ -174,6 +175,7 @@ export const hostMethods: readonly AnyMethod[] = [
   portReviewsMirrorMethod,
   portCaptureScreenshotMethod,
   demoBuildMethod,
+  hostedReleaseMethod,
   // gen:methods
 ];
 

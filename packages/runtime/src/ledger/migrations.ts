@@ -1019,4 +1019,21 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 21,
+    name: "shared state handed back to its owner",
+    up(db) {
+      // A hosted artifact's shared state handed back to its owner instance when its share stopped
+      // (MT-09, #232): while the row exists the hosted copy takes no shared-state write
+      // (`MOSTRA_REMOTE_STATE_ELSEWHERE`), and the next share's seed removes it. Only a hosted
+      // home writes it; `revision` is the state's revision when it was handed back.
+      db.exec(`
+        CREATE TABLE state_handback (
+          artifact_id TEXT PRIMARY KEY REFERENCES artifact(id),
+          revision INTEGER NOT NULL CHECK (revision >= 0),
+          at TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];

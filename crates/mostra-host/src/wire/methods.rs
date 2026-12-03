@@ -213,6 +213,16 @@ impl super::Method for HostedPush {
     type Params = super::generated::HostedPushParams;
     type Result = super::generated::HostedPushResult;
 }
+///`hosted/release`.
+#[derive(Clone, Copy, Debug)]
+pub struct HostedRelease;
+impl super::Method for HostedRelease {
+    const NAME: &'static str = "hosted/release";
+    const DIRECTION: super::Direction = super::Direction::ClientToInstance;
+    const MUTATING: bool = true;
+    type Params = super::generated::HostedReleaseParams;
+    type Result = super::generated::HostedReleaseResult;
+}
 ///`hosted/submission`.
 #[derive(Clone, Copy, Debug)]
 pub struct HostedSubmission;
@@ -958,6 +968,11 @@ pub const METHODS: &[super::MethodInfo] = &[
     },
     super::MethodInfo {
         name: "hosted/push",
+        direction: super::Direction::ClientToInstance,
+        mutating: true,
+    },
+    super::MethodInfo {
+        name: "hosted/release",
         direction: super::Direction::ClientToInstance,
         mutating: true,
     },

@@ -213,6 +213,7 @@ Flags:
   --viewer <ref>               The person the link is for, by your own stable key for them; without it, each link is a viewer of its own.
   --viewer-name <name>         The display name of --viewer.
   --respondent <ref,…>         With --cloud, the people you expect answers from, by your own key for each: each gets a personal link (mostra roster).
+  --keep-hosted-state          With --cloud, keep the shared state the hosted copy already holds instead of carrying this home's there.
   --request-id <id>            Make a retried share return the same share instead of opening another.
 
 Global flags:

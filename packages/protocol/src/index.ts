@@ -511,6 +511,11 @@ export {
   VersionPush,
 } from "./methods/hosted/push.ts";
 export {
+  type HostedReleaseParams,
+  type HostedReleaseResult,
+  hostedReleaseMethod,
+} from "./methods/hosted/release.ts";
+export {
   type HostedSubmissionParams,
   type HostedSubmissionResult,
   hostedSubmissionMethod,

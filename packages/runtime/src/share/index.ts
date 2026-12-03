@@ -116,6 +116,8 @@ export interface RemoteShares {
     readonly scopes?: ShareStartParams["scopes"];
     readonly ttl?: ShareStartParams["ttl"];
     readonly viewer?: ShareStartParams["viewer"];
+    /** What the hosted copy's shared state starts as (MT-09, #232); default `carry`. */
+    readonly state?: ShareStartParams["state"];
   }): Promise<{
     readonly server: string;
     readonly url: string;
@@ -138,6 +140,16 @@ export interface RemoteShares {
   url(server: string, tokenId: string): string | undefined;
   /** Revokes a link on the server's hosted home; fails with `MOSTRA_REMOTE_UNREACHABLE`. */
   revoke(server: string, tokenId: string): Promise<void>;
+  /** The servers the artifact is hosted on now. */
+  hosting(artifactId: string): string[];
+  /**
+   * Ends hosting on a server and brings the artifact's shared state home (MT-09, #232): the
+   * hosted home revokes the link (when given) and hands the state back in one transaction, and
+   * this home takes it with its revision and stops hosting there. `false` when the server is older
+   * than this release: the link is revoked and the artifact stays hosted. Fails with
+   * `MOSTRA_REMOTE_UNREACHABLE`, ending nothing.
+   */
+  release(server: string, artifactId: string, tokenId: string | undefined): Promise<boolean>;
 }
 
 /** The shares of one instance. */
@@ -592,6 +604,7 @@ export function createShares(options: SharesOptions): Shares {
       scopes: params.scopes,
       ttl: params.ttl,
       viewer: params.viewer,
+      state: params.state,
     });
     const shareId = ShareId.create();
     const startedAt = options.now();
@@ -764,9 +777,15 @@ export function createShares(options: SharesOptions): Shares {
     if (!found || found.stopped_at !== null) return undefined;
     const server = (JSON.parse(found.plan_json) as Plan).server;
     // A remote share's link lives on its hosted home: revoked there first, so a share listed as
-    // stopped never leaves a live link behind (`MOSTRA_REMOTE_UNREACHABLE` keeps it active).
+    // stopped never leaves a live link behind (`MOSTRA_REMOTE_UNREACHABLE` keeps it active). The
+    // artifact's last share there ending by its owner's word also brings its shared state home,
+    // with the link's end in the hosted home's one transaction (MT-09, #232).
     if (server !== undefined && reason !== "expired" && reason !== "revoked") {
-      await options.remote?.revoke(server, found.token_id);
+      if (lastRemoteShare(found, server)) {
+        await options.remote?.release(server, found.artifact_id, found.token_id);
+      } else {
+        await options.remote?.revoke(server, found.token_id);
+      }
     }
     const at = options.now();
     ledger.write((db: LedgerDb) => {
@@ -792,6 +811,36 @@ export function createShares(options: SharesOptions): Shares {
     for (const face of plan.faces) await release(face.key, shareId);
     log.info("share.stopped", { shareId, via: found.via, reason });
     return toShare(row(shareId) as ShareRow);
+  };
+
+  /** Whether no other share of the artifact to that server is active: hosting there ends with it. */
+  const lastRemoteShare = (found: ShareRow, server: string): boolean =>
+    activeRows().every(
+      (other) =>
+        other.id === found.id ||
+        other.artifact_id !== found.artifact_id ||
+        other.via !== "remote" ||
+        (JSON.parse(other.plan_json) as Plan).server !== server,
+    );
+
+  /**
+   * Brings home the shared state of an artifact still hosted on servers where none of its shares
+   * is active (one that expired, or a share made before this release ended): `share/stop` of the
+   * artifact, or of its share that already ended, ends hosting there too (MT-09, #232).
+   */
+  const releaseIdle = async (artifactId: string, only?: string): Promise<void> => {
+    const remote = options.remote;
+    if (!remote) return;
+    for (const server of remote.hosting(artifactId)) {
+      if (only !== undefined && server !== only) continue;
+      const busy = activeRows().some(
+        (other) =>
+          other.artifact_id === artifactId &&
+          other.via === "remote" &&
+          (JSON.parse(other.plan_json) as Plan).server === server,
+      );
+      if (!busy) await remote.release(server, artifactId, undefined);
+    }
   };
 
   /** Ends shares whose link expired or was revoked since (`view/revoke` of a share's link). */
@@ -864,8 +913,17 @@ export function createShares(options: SharesOptions): Shares {
             );
           }
           let ids: string[];
+          let idle: { artifactId: string; server?: string } | undefined;
           if (params.shareId !== undefined) {
-            if (!row(params.shareId)) {
+            const named = row(params.shareId);
+            if (named !== undefined && named.stopped_at !== null && named.via === "remote") {
+              const plan = JSON.parse(named.plan_json) as Plan;
+              idle = {
+                artifactId: named.artifact_id,
+                ...(plan.server !== undefined ? { server: plan.server } : {}),
+              };
+            }
+            if (!named) {
               throw new RpcError(
                 createDiagnostic("MOSTRA_SHARE_NOT_FOUND", {
                   message: `No share ${params.shareId} exists in this home.`,
@@ -878,12 +936,14 @@ export function createShares(options: SharesOptions): Shares {
             ids = activeRows()
               .filter((found) => found.artifact_id === artifactId)
               .map((found) => found.id);
+            idle = { artifactId };
           }
           const stopped: Share[] = [];
           for (const id of ids) {
             const ended = await stop(id, "stopped");
             if (ended) stopped.push(ended);
           }
+          if (idle !== undefined) await releaseIdle(idle.artifactId, idle.server);
           return { stopped };
         }),
       ),

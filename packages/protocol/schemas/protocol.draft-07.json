@@ -215,6 +215,16 @@
         "$ref": "#/definitions/HostedPushResult"
       }
     },
+    "hosted/release": {
+      "direction": "client-to-instance",
+      "mutating": true,
+      "params": {
+        "$ref": "#/definitions/HostedReleaseParams"
+      },
+      "result": {
+        "$ref": "#/definitions/HostedReleaseResult"
+      }
+    },
     "hosted/submission": {
       "direction": "client-to-instance",
       "mutating": false,
@@ -4628,6 +4638,27 @@
         "version": {
           "$ref": "#/definitions/VersionPush"
         },
+        "state": {
+          "type": "object",
+          "properties": {
+            "revision": {
+              "$ref": "#/definitions/DocumentRevision"
+            },
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/definitions/FieldState"
+              }
+            }
+          },
+          "required": [
+            "revision",
+            "fields"
+          ]
+        },
         "requestId": {
           "type": "string",
           "minLength": 1
@@ -4693,6 +4724,55 @@
         }
       ],
       "description": "A push's state: the client files the server still lacks, or the hosted version."
+    },
+    "HostedReleaseParams": {
+      "type": "object",
+      "properties": {
+        "artifactId": {
+          "$ref": "#/definitions/ArtifactId"
+        },
+        "tokenId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "artifactId"
+      ]
+    },
+    "HostedReleaseResult": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "object",
+          "properties": {
+            "revision": {
+              "$ref": "#/definitions/DocumentRevision"
+            },
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/definitions/FieldState"
+              }
+            }
+          },
+          "required": [
+            "revision",
+            "fields"
+          ]
+        }
+      },
+      "required": [
+        "state"
+      ]
     },
     "HostedRoute": {
       "type": "object",
@@ -9963,6 +10043,13 @@
           "items": {
             "$ref": "#/definitions/RespondentSpec"
           }
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "carry",
+            "hosted"
+          ]
         },
         "requestId": {
           "type": "string",

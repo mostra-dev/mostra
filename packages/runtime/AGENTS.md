@@ -230,6 +230,14 @@ the bundle's entry point (D85); it never runs artifact code (RT-02).
   The home's gateway never proxies to it, no home link opens it, and a non-loopback `--bind`
   refuses it. A session belongs to the connection that started it, keeps a daemon from its idle
   exit, and its directory is removed when it ends and at every start.
+- **An artifact's shared state lives in one home at a time (D190 item 4, #232).** While it is
+  hosted (or a share of it is starting) the owner's ledger refuses shared-state writes
+  (`refuseElsewhere` in `interaction/fields.ts`, `MOSTRA_REMOTE_STATE_ELSEWHERE`), and a hosted
+  copy that handed it back (`state_handback`) refuses them too; `replaceState` is the one way it
+  moves. A share that starts hosting reads the state in the transaction that records the hosting
+  and sends it with the first push (`link/manager.ts` `host`); the last share's stop takes it home
+  through `hosted/release`, whose link revocation, read and mark are one hosted transaction
+  (`server/hosted.ts`), so a write racing the stop is either in what comes home or refused.
 - **A remote server holds many tenants and runs none of their code (ARCHITECTURE §15, D165, D167).**
   `src/server` serves hosted homes behind one front that routes by the exact `Host`; every lookup
   of a route, a file, a link or a home names its home, so two accounts hosting one artifact ID never

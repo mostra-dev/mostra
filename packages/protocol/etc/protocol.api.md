@@ -1882,6 +1882,7 @@ export const hostedPushMethod: MethodDefinition<HostedPushParams, HostedPushResu
 export interface HostedPushParams {
     readonly artifactId: string;
     readonly requestId?: string;
+    readonly state?: StateGetResult;
     readonly version: VersionPush;
 }
 
@@ -1896,6 +1897,21 @@ export type HostedPushResult = {
     readonly files: readonly string[];
     readonly route: HostedRoute;
 };
+
+// @public
+export const hostedReleaseMethod: MethodDefinition<HostedReleaseParams, HostedReleaseResult>;
+
+// @public
+export interface HostedReleaseParams {
+    readonly artifactId: string;
+    readonly requestId?: string;
+    readonly tokenId?: string;
+}
+
+// @public
+export interface HostedReleaseResult {
+    readonly state: StateGetResult;
+}
 
 // @public
 export interface HostedRoute {
@@ -3357,7 +3373,7 @@ export const RelayViewer: z.ZodType<RelayViewer>;
 export type RemoteDiagnosticCode = (typeof remoteDiagnosticCodes)[number];
 
 // @public
-export const remoteDiagnosticCodes: readonly ["MOSTRA_REMOTE_CONFIG_INVALID", "MOSTRA_REMOTE_LOGIN_FAILED", "MOSTRA_REMOTE_UNREACHABLE", "MOSTRA_REMOTE_OWNER_OFFLINE", "MOSTRA_REMOTE_QUEUE_FULL", "MOSTRA_REMOTE_NOT_OWNER_INSTANCE", "MOSTRA_REMOTE_SIGN_IN_REQUIRED", "MOSTRA_REMOTE_RATE_LIMITED", "MOSTRA_REMOTE_PAUSED_BY_OPERATOR", "MOSTRA_REMOTE_LIMIT_REACHED", "MOSTRA_REMOTE_OPERATOR_UNAVAILABLE", "MOSTRA_REMOTE_NO_INSTANCE", "MOSTRA_REMOTE_UNDER_REVIEW", "MOSTRA_REMOTE_HOME_SUSPENDED", "MOSTRA_REMOTE_HOME_MOVING"];
+export const remoteDiagnosticCodes: readonly ["MOSTRA_REMOTE_CONFIG_INVALID", "MOSTRA_REMOTE_LOGIN_FAILED", "MOSTRA_REMOTE_UNREACHABLE", "MOSTRA_REMOTE_OWNER_OFFLINE", "MOSTRA_REMOTE_QUEUE_FULL", "MOSTRA_REMOTE_NOT_OWNER_INSTANCE", "MOSTRA_REMOTE_SIGN_IN_REQUIRED", "MOSTRA_REMOTE_RATE_LIMITED", "MOSTRA_REMOTE_PAUSED_BY_OPERATOR", "MOSTRA_REMOTE_LIMIT_REACHED", "MOSTRA_REMOTE_OPERATOR_UNAVAILABLE", "MOSTRA_REMOTE_NO_INSTANCE", "MOSTRA_REMOTE_UNDER_REVIEW", "MOSTRA_REMOTE_HOME_SUSPENDED", "MOSTRA_REMOTE_HOME_MOVING", "MOSTRA_REMOTE_STATE_ELSEWHERE", "MOSTRA_REMOTE_STATE_NOT_CARRIED"];
 
 // @public
 export class RemoteError extends Error {
@@ -4532,6 +4548,7 @@ export interface ShareStartParams {
     readonly respondents?: readonly RespondentSpec[];
     readonly scopes?: readonly CapabilityScope[];
     readonly server?: string;
+    readonly state?: "carry" | "hosted";
     readonly ttl?: Duration;
     readonly via: ShareVia;
     readonly viewer?: ViewerSpec;
