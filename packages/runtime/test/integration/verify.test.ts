@@ -979,6 +979,70 @@ export default function Page() { return <main>Hi</main>; }
   );
 });
 
+describe("error events with no error (#288)", () => {
+  it(
+    "names an error event by its message, never 'null', and takes a ResizeObserver loop as the browser's notice",
+    async () => {
+      const verdict = await verify(
+        join(
+          artifact("resize-loop", {
+            "page.tsx": `import { useEffect, useRef } from "react";
+export default function Page() {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = box.current as HTMLDivElement;
+    let rounds = 0;
+    // Grows the box it observes, as a page scaling a frame to its container does.
+    const observer = new ResizeObserver(() => {
+      rounds += 1;
+      if (rounds < 40) element.style.height = \`\${40 + rounds}px\`;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <main style={{ fontFamily: "system-ui", padding: 24 }}>
+      <h1>A box that follows its size</h1>
+      <div ref={box} style={{ height: 40, background: "#ddd" }}>Box</div>
+    </main>
+  );
+}
+`,
+          }),
+          "page.tsx",
+        ),
+      );
+      expect(verdict.diagnostics.filter((d) => /: null$/.test(d.message))).toEqual([]);
+      expect(codes(verdict, "error")).toEqual([]);
+      expect(verdict.status).toBe("pass");
+      expect(
+        find(verdict, "MOSTRA_CONSOLE_WARNING").some((d) =>
+          d.message.includes("ResizeObserver loop"),
+        ),
+      ).toBe(true);
+      const named = await verify(
+        join(
+          artifact("error-event", {
+            "page.tsx": `import { useEffect } from "react";
+export default function Page() {
+  useEffect(() => {
+    window.dispatchEvent(new ErrorEvent("error", { message: "The chart's worker stopped", error: null }));
+  }, []);
+  return <main><h1>A page whose worker stops</h1></main>;
+}
+`,
+          }),
+          "page.tsx",
+        ),
+      );
+      const reported = find(named, "MOSTRA_RUNTIME_PAGE_ERROR");
+      expect(reported.some((d) => d.message.includes("The chart's worker stopped"))).toBe(true);
+      expect(reported.filter((d) => /: null$/.test(d.message))).toEqual([]);
+    },
+    VERIFY_MS,
+  );
+});
+
 /** The regression fixture's first version: what the last passing version showed. */
 const regressionSource = (id: string, variant: "base" | "changed"): Record<string, string> => ({
   "index.tsx": `import { defineArtifact, useField } from "@mostra/react";

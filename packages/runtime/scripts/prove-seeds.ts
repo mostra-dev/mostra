@@ -1198,6 +1198,22 @@ const SEEDS: readonly Seed[] = [
     ],
     cwd: "../cli",
   },
+  {
+    requirement: "MT-09",
+    name: "#288: an error event with no error reads as null",
+    file: "../verify/src/recorder.ts",
+    from: "    if (error === undefined || error === null) {",
+    to: "    if (error === undefined) {",
+    check: ["--project", "integration", "test/integration/verify.test.ts", "-t", "#288"],
+  },
+  {
+    requirement: "MT-09",
+    name: "#288: the browser's ResizeObserver loop notice fails verify",
+    file: "../verify/src/recorder.ts",
+    from: '        kind: message.startsWith("ResizeObserver loop") ? "notice" : "uncaught",',
+    to: '        kind: "uncaught",',
+    check: ["--project", "integration", "test/integration/verify.test.ts", "-t", "#288"],
+  },
   // MT-06: signing out (#204) and the metering window (#203). Each item's check goes red on a
   // violation planted where it is enforced (`--only MT-06`, `--name "sign-out:"` for one item).
   {
