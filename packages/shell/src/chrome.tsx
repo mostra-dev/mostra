@@ -625,7 +625,8 @@ export function HostedFooter(props: {
 /**
  * What a page shows while it opens (#289): a quiet mark and a line, fading in after a moment so a
  * page that opens at once never flashes it, over the frame until the page says it is ready (and
- * on the shell's own page until the frame is made). Pointer events pass through it.
+ * on the shell's own page until the frame is made, where `index.html` shows the mark from the
+ * first paint). Pointer events pass through it.
  */
 export function PageLoading(props: { readonly label: string }): ReactElement {
   return (

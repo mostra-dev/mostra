@@ -1225,6 +1225,15 @@ const SEEDS: readonly Seed[] = [
   },
   {
     requirement: "MT-09",
+    name: "#289: the shell's document shows nothing until its scripts run",
+    file: "../shell/index.html",
+    from: '<div id="root"><div class="mostra-loading" data-mostra-loading=""><span class="mostra-loading-mark"></span></div></div>',
+    to: '<div id="root"></div>',
+    check: e2e("a page that opens slowly"),
+    e2e: true,
+  },
+  {
+    requirement: "MT-09",
     name: "#289: the loading sign stays over a page that is ready",
     file: "../shell/src/viewer.tsx",
     from: '    pageReady !== ticket.viewId && frameKind !== "legacy" && problem === undefined && !openedLong;',

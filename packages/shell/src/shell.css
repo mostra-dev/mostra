@@ -1543,7 +1543,7 @@ body {
 }
 
 /* The page while it opens (#289): over the frame, in the shell's ground, fading in after a
-   moment so a page that opens at once never flashes it. */
+   moment (120 ms, then 180 ms) so a page that opens at once never flashes it. */
 .mostra-loading {
   position: absolute;
   inset: 0;
@@ -1558,9 +1558,10 @@ body {
   font-size: 14px;
   pointer-events: none;
   opacity: 0;
-  animation: mostra-loading-in 240ms var(--ease-out) 200ms forwards;
+  animation: mostra-loading-in 180ms var(--ease-out) 120ms forwards;
 }
-.mostra-shell > .mostra-loading {
+.mostra-shell > .mostra-loading,
+#root > .mostra-loading {
   position: fixed;
 }
 .mostra-loading-mark {

@@ -109,12 +109,32 @@ test.describe("a page that opens slowly (#289)", () => {
       await gotoShell(page, url);
       const loading = page.locator("[data-mostra-loading]");
       await expect(loading).toHaveText("Opening the page…");
-      // Shown within the first second, its fade-in (200 ms, then 240 ms) included.
-      const at = await page.evaluate(
-        () => (window as unknown as { __loadingAt?: number }).__loadingAt,
-      );
+      // Shown from the first paint: the shell's document carries the sign itself, before any of
+      // its scripts run, and it fades in within 300 ms (120 ms, then 180 ms). The time it took here
+      // is recorded, since a runner's speed decides it as much as the shell.
+      const served = await (await page.request.get(url.split("#")[0] as string)).text();
+      expect(served).toContain("data-mostra-loading");
+      // Read from the sign the page holds now (the shell replaces the document's own one).
+      await expect
+        .poll(() =>
+          loading.evaluate((element) => {
+            const style = getComputedStyle(element);
+            const sum =
+              Number.parseFloat(style.animationDelay) + Number.parseFloat(style.animationDuration);
+            return Number.isFinite(sum) ? sum : Number.POSITIVE_INFINITY;
+          }),
+        )
+        .toBeLessThanOrEqual(0.3);
+      const { at, arrived } = await page.evaluate(() => ({
+        at: (window as unknown as { __loadingAt?: number }).__loadingAt,
+        arrived: (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming)
+          .responseStart,
+      }));
       expect(at).toBeDefined();
-      expect((at as number) + 440).toBeLessThan(1000);
+      info.annotations.push({
+        type: "timing",
+        description: `the sign was in the page ${Math.round(at as number)} ms after the navigation began; the document arrived at ${Math.round(arrived)} ms`,
+      });
       await expect
         .poll(() => loading.evaluate((element) => Number(getComputedStyle(element).opacity)))
         .toBe(1);
