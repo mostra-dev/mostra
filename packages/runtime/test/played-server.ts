@@ -19,13 +19,30 @@ export interface OwnerAnswer {
 
 /** A running server the test plays. */
 export interface PlayedServer {
-  /** Its port on 127.0.0.1 (the owner reaches it as `http://api.localhost:<port>`). */
+  /**
+   * The port its address names (the owner reaches it as `http://api.localhost:<port>`, connecting
+   * to the played server's own port through `MOSTRA_TEST_SERVER_ADDRESS`).
+   */
   readonly port: number;
   /** Resolves once an owner's binding is open. */
   connected(): Promise<void>;
   /** Sends the owner a request on its binding and waits for its answer. */
   ask(method: string, params: unknown, timeoutMs?: number): Promise<OwnerAnswer>;
+  /**
+   * A second server, played by the same process at another address (`api.localhost:<port>`, the
+   * owner's requests telling them apart by their `Host`): the owner links to each as to a server
+   * of its own.
+   */
+  another(port: number): PlayedServer;
   close(): Promise<void>;
+}
+
+/** One address the played server answers as: its owner's binding and the answers it waits for. */
+interface Played {
+  socket: WebSocket | undefined;
+  opened: () => void;
+  open: Promise<void>;
+  readonly waiting: Map<number, (answer: OwnerAnswer) => void>;
 }
 
 /** An instance link ID of the form the owner checks. */
@@ -36,13 +53,26 @@ const LABEL = "abcdefghjkmnpqrstvwxyz0123";
 
 /** Starts a played server. */
 export async function playServer(): Promise<PlayedServer> {
-  let socket: WebSocket | undefined;
-  let opened: () => void = () => undefined;
-  let open = new Promise<void>((resolve) => {
-    opened = resolve;
-  });
   let next = 1;
-  const waiting = new Map<number, (answer: OwnerAnswer) => void>();
+  const played = new Map<string, Played>();
+  /** The address a request names, one played server each. */
+  const of = (host: string): Played => {
+    let found = played.get(host);
+    if (found === undefined) {
+      const fresh: Played = {
+        socket: undefined,
+        opened: () => undefined,
+        open: Promise.resolve(),
+        waiting: new Map(),
+      };
+      fresh.open = new Promise<void>((resolve) => {
+        fresh.opened = resolve;
+      });
+      played.set(host, fresh);
+      found = fresh;
+    }
+    return found;
+  };
 
   const form = async (request: IncomingMessage): Promise<URLSearchParams> => {
     const chunks: Buffer[] = [];
@@ -93,8 +123,10 @@ export async function playServer(): Promise<PlayedServer> {
       raw.destroy();
       return;
     }
+    const one = of(request.headers.host ?? "");
     sockets.handleUpgrade(request, raw, head, (ws) => {
-      socket = ws;
+      one.socket = ws;
+      const { waiting } = one;
       ws.on("message", (data) => {
         const message = JSON.parse(String(data)) as {
           id?: number;
@@ -128,7 +160,7 @@ export async function playServer(): Promise<PlayedServer> {
             capabilities: { methods: [], notifications: [], ports: [] },
             warnings: [],
           });
-          setTimeout(opened, 50);
+          setTimeout(one.opened, 50);
           return;
         }
         if (message.method === "events/subscribe") {
@@ -159,38 +191,45 @@ export async function playServer(): Promise<PlayedServer> {
         answer({});
       });
       ws.on("close", () => {
-        socket = undefined;
-        open = new Promise<void>((resolve) => {
-          opened = resolve;
+        one.socket = undefined;
+        one.open = new Promise<void>((resolve) => {
+          one.opened = resolve;
         });
       });
     });
   });
   await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", () => resolve()));
-  return {
-    port: (http.address() as AddressInfo).port,
-    connected: () => open,
-    ask(method, params, timeoutMs = 60_000) {
-      const current = socket;
-      if (current === undefined) return Promise.reject(new Error("No owner is connected."));
-      const id = next++;
-      return new Promise<OwnerAnswer>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          waiting.delete(id);
-          reject(new Error(`The owner didn't answer ${method}.`));
-        }, timeoutMs);
-        waiting.set(id, (answer) => {
-          clearTimeout(timer);
-          resolve(answer);
-        });
-        current.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
-      });
-    },
-    async close() {
-      socket?.terminate();
-      await new Promise<void>((resolve) => sockets.close(() => resolve()));
-      http.closeAllConnections();
-      await new Promise<void>((resolve) => http.close(() => resolve()));
-    },
+  const close = async (): Promise<void> => {
+    for (const one of played.values()) one.socket?.terminate();
+    await new Promise<void>((resolve) => sockets.close(() => resolve()));
+    http.closeAllConnections();
+    await new Promise<void>((resolve) => http.close(() => resolve()));
   };
+  const at = (port: number): PlayedServer => {
+    const host = `api.localhost:${String(port)}`;
+    return {
+      port,
+      connected: () => of(host).open,
+      ask(method, params, timeoutMs = 60_000) {
+        const one = of(host);
+        const current = one.socket;
+        if (current === undefined) return Promise.reject(new Error("No owner is connected."));
+        const id = next++;
+        return new Promise<OwnerAnswer>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            one.waiting.delete(id);
+            reject(new Error(`The owner didn't answer ${method}.`));
+          }, timeoutMs);
+          one.waiting.set(id, (answer) => {
+            clearTimeout(timer);
+            resolve(answer);
+          });
+          current.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
+        });
+      },
+      another: at,
+      close,
+    };
+  };
+  return at((http.address() as AddressInfo).port);
 }

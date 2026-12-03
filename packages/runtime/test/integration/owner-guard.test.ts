@@ -6,21 +6,22 @@
  * nothing; once its owner turns it on (`--authoring`), the same steps are taken.
  */
 import { existsSync, readdirSync } from "node:fs";
+import { type Frame, ValueWriter } from "@mostra/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GatewayHome, ok } from "../gateway-home.ts";
 import { type PlayedServer, playServer } from "../played-server.ts";
 import { ownerEnv } from "../server-support.ts";
-import { tempDir } from "../support.ts";
+import { eventually, tempDir } from "../support.ts";
 
 describe("a server an owner is linked to (MT-08)", () => {
   let played: PlayedServer;
   let owner: GatewayHome;
   let workspace: string;
 
-  const link = async (authoring: boolean): Promise<void> => {
+  const link = async (authoring: boolean, server: PlayedServer = played): Promise<void> => {
     const started = ok<{ loginId: string }>(
       await owner.client.call("remote/login", {
-        server: `http://api.localhost:${played.port}`,
+        server: `http://api.localhost:${server.port}`,
         ...(authoring ? { authoring: true } : {}),
       }),
     );
@@ -32,7 +33,7 @@ describe("a server an owner is linked to (MT-08)", () => {
       ),
     );
     expect(waited.status).toBe("signed-in");
-    await played.connected();
+    await server.connected();
   };
 
   beforeAll(async () => {
@@ -111,6 +112,75 @@ describe("a server an owner is linked to (MT-08)", () => {
       viewer,
     });
     expect(JSON.stringify(own)).not.toContain("no version");
+  }, 180_000);
+
+  it("tells a server nothing of another server's runs, and lets it cancel none (AJ-43)", async () => {
+    await link(false);
+    // A second server at another address, played by the same process.
+    const other = played.another(played.port + 1);
+    {
+      await link(false, other);
+      const hosted = await owner.publish("actions");
+      ok(
+        await owner.client.call(
+          "share/start",
+          {
+            artifact: { artifactId: hosted.artifactId },
+            via: "remote",
+            server: `http://api.localhost:${other.port}`,
+          },
+          60_000,
+        ),
+      );
+      // The other server starts a run of five seconds on the owner.
+      const batches: Frame[][] = [];
+      const writer = new ValueWriter({ mode: "argument", onBatch: (batch) => batches.push(batch) });
+      await writer.write([5_000]);
+      await writer.done;
+      // A function the version doesn't have is refused before anything is recorded, as a local
+      // run's would be.
+      const unknown = await other.ask("port/relay.run", {
+        runId: "run_01M8PQ0000000000000000ABCE",
+        seq: 1,
+        artifactId: hosted.artifactId,
+        versionId: hosted.versionId,
+        fnId: "actions.ts#nowhere",
+        args: batches,
+        viewer: { id: "vwr_01M8PQ0000000000000000ABCD" },
+      });
+      expect(unknown.result).toBeUndefined();
+      expect(JSON.stringify(unknown.error)).toContain("MOSTRA_ACTION_UNKNOWN_FUNCTION");
+      const runId = "run_01M8PQ0000000000000000ABCD";
+      const started = await other.ask("port/relay.run", {
+        runId,
+        seq: 1,
+        artifactId: hosted.artifactId,
+        versionId: hosted.versionId,
+        fnId: "actions.ts#slow",
+        args: batches,
+        viewer: { id: "vwr_01M8PQ0000000000000000ABCD" },
+      });
+      expect(started.error).toBeUndefined();
+      // This server knows the run's ID, and learns nothing of it, nor ends it.
+      const asked = await played.ask("port/relay.reconcile", { runs: [runId] });
+      expect(asked.result).toEqual({ runs: [{ runId, state: "unknown-to-owner" }] });
+      await played.ask("port/relay.cancel", { runId });
+      /** The run's status as the owner tells a server: a word, or a run's state with its status. */
+      const statusOf = (answer: { result?: unknown }): string | undefined => {
+        const state = (answer.result as { runs: { state: string | { status: string } }[] }).runs[0]
+          ?.state;
+        return typeof state === "string" ? state : state?.status;
+      };
+      // The server that started it still sees it under way, and then end as it would have.
+      expect(["queued", "running"]).toContain(
+        statusOf(await other.ask("port/relay.reconcile", { runs: [runId] })),
+      );
+      await eventually(
+        async () =>
+          statusOf(await other.ask("port/relay.reconcile", { runs: [runId] })) === "succeeded",
+        60_000,
+      );
+    }
   }, 180_000);
 
   it("takes them once the machine's owner turned authoring on", async () => {

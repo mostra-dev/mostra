@@ -10503,6 +10503,30 @@ const SEEDS: readonly Seed[] = [
     check: e2e("AJ-50"),
     e2e: true,
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-43: any linked server reads another server's runs",
+    file: "src/link/relay.ts",
+    from: '"SELECT a.* FROM action_run a JOIN relayed_run r ON r.run_id = a.id WHERE a.id = ? AND r.server = ?",',
+    to: '"SELECT a.* FROM action_run a JOIN relayed_run r ON r.run_id = a.id WHERE a.id = ? AND r.server = ? OR a.id = ?1",',
+    check: integration("owner-guard.test.ts", "AJ-43"),
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-43: any linked server cancels another server's runs",
+    file: "src/link/relay.ts",
+    from: "          if (relayedHere) options.actions.cancelRelayed(runId);",
+    to: "          if (relayedHere || true) options.actions.cancelRelayed(runId);",
+    check: integration("owner-guard.test.ts", "AJ-43"),
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-43: a relayed run skips the owner's checks of its function and arguments",
+    file: "src/actions/index.ts",
+    from: "    admitRelayed(input) {\n      checkArgs(input.args);\n      functionOf(input.versionId, input.fnId);\n    },",
+    to: "    admitRelayed(input) {\n      void input;\n    },",
+    check: integration("owner-guard.test.ts", "AJ-43"),
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");
