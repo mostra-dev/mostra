@@ -19,6 +19,7 @@ import {
   createDiagnostic,
   type Diagnostic,
   Duration,
+  isLoopbackUrl,
   livePushMethod,
   MCP_APP_LOADER_URI,
   MutationId,
@@ -37,7 +38,7 @@ import * as z from "zod";
 import { APP_ONLY_META, createAppTools } from "./app.ts";
 import { planPatch } from "./patch.ts";
 import type { McpServerOptions } from "./ports.ts";
-import { errorResult, jsonResult, textResult } from "./results.ts";
+import { diagnosticOf, errorResult, jsonResult, textResult } from "./results.ts";
 import { searchDocs } from "./search.ts";
 import { forgetVerifyRuns, verifyKey, verifyWithin } from "./verify-run.ts";
 
@@ -93,14 +94,7 @@ export const PERSONAL_WORDS: {
 };
 
 /** Whether a link's address is this computer's own (loopback), which nobody elsewhere can open. */
-export function isLocalLink(url: string): boolean {
-  try {
-    const host = new URL(url).hostname;
-    return host === "localhost" || host === "[::1]" || host.startsWith("127.");
-  } catch {
-    return false;
-  }
-}
+export const isLocalLink: (url: string) => boolean = isLoopbackUrl;
 
 /** One tool. */
 export interface ToolDefinition<Input> {
@@ -767,8 +761,18 @@ export function createTools(
         };
         if (args.open !== true) return page({ ...link });
         if (options.browser === undefined) return page({ ...link, opened: false });
-        const launch = await options.instance.call(viewLaunchMethod, { tokenId: link.tokenId });
-        return page({ ...link, opened: await options.browser.open(launch.url) });
+        // This home's own link opens through a one-time launch ticket (D140 item 15). A person's
+        // link on a hosted artifact is the server's (`roster/add` acts there), unknown to this
+        // home: it opens as itself, through the browser port's private page, which keeps it off
+        // the command line too (the review of #321, finding 3).
+        const launch = await options.instance
+          .call(viewLaunchMethod, { tokenId: link.tokenId })
+          .catch((error: unknown) => {
+            const code = diagnosticOf(error).code;
+            if (person !== undefined && code === "MOSTRA_HYGIENE_TOKEN_INVALID") return undefined;
+            throw error;
+          });
+        return page({ ...link, opened: await options.browser.open(launch?.url ?? link.url) });
       },
     }),
     defineTool({

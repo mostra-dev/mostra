@@ -7,6 +7,8 @@ import {
   type ArtifactRef,
   createDiagnostic,
   type Diagnostic,
+  instanceStatusMethod,
+  isLoopbackUrl,
   RpcError,
   type SourceRef,
 } from "@mostra/protocol";
@@ -107,14 +109,7 @@ export async function service(
 }
 
 /** Whether a link's address is this computer's own (loopback), which nobody elsewhere can open. */
-export function isLocalLink(url: string): boolean {
-  try {
-    const host = new URL(url).hostname;
-    return host === "localhost" || host === "[::1]" || host.startsWith("127.");
-  } catch {
-    return false;
-  }
-}
+export const isLocalLink: (url: string) => boolean = isLoopbackUrl;
 
 /**
  * The warning for links only this computer opens (#287, #297): links on its loopback address, and,
@@ -126,14 +121,9 @@ export async function localLinksWarning(
   urls: readonly string[],
 ): Promise<Diagnostic | undefined> {
   if (!urls.some(isLocalLink)) return undefined;
-  const instance = await context.connection(false).catch(() => undefined);
-  let idles = false;
-  if (instance?.summary.mode === "daemon") {
-    idles = !(await service(context, "status").then(
-      (status) => status.installed,
-      () => false,
-    ));
-  }
+  // The daemon says itself whether it stops when idle (no login service, not --always-on).
+  const status = await context.call(instanceStatusMethod, {}).catch(() => undefined);
+  const idles = status?.idleExits === true;
   return createDiagnostic("MOSTRA_SHARE_LINKS_LOCAL", {
     message: `${urls.length === 1 ? "This link opens" : "These links open"} only on this computer${
       idles

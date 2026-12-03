@@ -11288,6 +11288,11 @@ pub struct InstanceStatusResult {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub idle_exit_at: ::std::option::Option<::std::string::String>,
+    #[serde(
+        rename = "idleExits",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub idle_exits: ::std::option::Option<bool>,
     pub instance: InstanceInfo,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub links: ::std::vec::Vec<RemoteLink>,

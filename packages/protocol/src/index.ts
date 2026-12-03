@@ -259,6 +259,8 @@ export {
   checkRequest,
   headerValue,
   isJsonContentType,
+  isLoopbackHost,
+  isLoopbackUrl,
   type Refusal,
   type RequestFacts,
   type RequestIntent,

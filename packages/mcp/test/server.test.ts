@@ -393,6 +393,50 @@ describe("the MCP server", () => {
     });
   });
 
+  it("opens one person's hosted link as itself, which this home's launch tickets don't know (the review of #321, finding 3)", async () => {
+    const hosted = {
+      url: "https://content.example/a/rte_X#t=s",
+      tokenId: "tok_hosted",
+      scopes: ["view"],
+    };
+    const own = { url: "http://127.0.0.1:1/a/art_X#t=o", tokenId: "tok_own", scopes: ["view"] };
+    const { options } = base({
+      "view/default": () => own,
+      "artifact/get": () => {
+        throw new Error("no version facts");
+      },
+      "roster/add": () => ({
+        roster: { round: 1, complete: false, visibility: "private", counts: {}, respondents: [] },
+        links: [{ ref: "ada@example.com", link: hosted }],
+      }),
+      "view/launch": () => {
+        throw new RpcError(
+          createDiagnostic("MOSTRA_HYGIENE_TOKEN_INVALID", { message: "No such link here." }),
+        );
+      },
+    });
+    const opened: string[] = [];
+    const client = await connect({
+      ...options,
+      browser: {
+        open: async (url) => {
+          opened.push(url);
+          return true;
+        },
+      },
+    });
+    const result = await client.callTool({
+      name: "artifact_open",
+      arguments: {
+        artifact: "art_01JZ0000000000000000000000",
+        viewer: { ref: "ada@example.com", name: "Ada" },
+        open: true,
+      },
+    });
+    expect(result.isError).not.toBe(true);
+    expect(opened).toEqual([hosted.url]);
+  });
+
   it("reports a none page's shared state, since it takes no submissions (#115)", async () => {
     const id = "art_01M6H4VZWXKQ9R8SX367CB4F8F";
     const detail = (policy: unknown) => ({

@@ -431,7 +431,7 @@ export function refuseElsewhere(db: LedgerDb, artifactId: string): void {
   if (hosted) {
     throw new RpcError(
       createDiagnostic("MOSTRA_REMOTE_STATE_ELSEWHERE", {
-        message: `This artifact is shared to ${hosted.server}, where its shared state lives now; this home's copy takes no change until the share stops.`,
+        message: `This artifact is shared to ${hosted.server}, where its shared state lives now: change it there (mostra state set reaches it), or bring it home with mostra share stop ${artifactId}. A server older than this release keeps it until it is updated.`,
       }),
     );
   }

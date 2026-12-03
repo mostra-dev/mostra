@@ -2049,6 +2049,7 @@ export interface InstanceStatusResult {
     readonly deliveries?: readonly DeliveryCounts[];
     readonly gateway?: GatewayStatus;
     readonly idleExitAt?: string;
+    readonly idleExits?: boolean;
     readonly instance: InstanceInfo;
     readonly links?: readonly RemoteLink[];
     readonly processes: readonly ChildProcessStatus[];
@@ -2069,6 +2070,12 @@ export function isFinalRunStatus(status: RunStatus): boolean;
 
 // @public
 export function isJsonContentType(value: string | undefined): boolean;
+
+// @public
+export function isLoopbackHost(hostname: string): boolean;
+
+// @public
+export function isLoopbackUrl(url: string): boolean;
 
 // @public
 export function isWindowsBundle(platform: BundlePlatform): boolean;

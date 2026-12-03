@@ -4887,6 +4887,9 @@
         "idleExitAt": {
           "type": "string"
         },
+        "idleExits": {
+          "type": "boolean"
+        },
         "shares": {
           "readOnly": true,
           "type": "array",

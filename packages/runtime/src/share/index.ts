@@ -839,7 +839,15 @@ export function createShares(options: SharesOptions): Shares {
           other.via === "remote" &&
           (JSON.parse(other.plan_json) as Plan).server === server,
       );
-      if (!busy) await remote.release(server, artifactId, undefined);
+      if (busy) continue;
+      // Best effort (the review of #321, finding 5): the shares asked for have stopped, and a
+      // server that can't be reached now keeps the state, consistent and reachable, until a later
+      // stop of the artifact brings it home.
+      await remote
+        .release(server, artifactId, undefined)
+        .catch((error: unknown) =>
+          log.warn("share.state_kept", { artifactId, server, error: (error as Error).message }),
+        );
     }
   };
 

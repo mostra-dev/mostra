@@ -234,7 +234,12 @@ function loaderScript(version: string): string {
     let local = false;
     try {
       const host = new URL(handles.url).hostname;
-      local = host === "localhost" || host === "[::1]" || host.startsWith("127.");
+      // The rule of isLoopbackHost in @mostra/protocol, written out: this script runs alone.
+      local =
+        host === "localhost" ||
+        host.endsWith(".localhost") ||
+        /^127(?:\\.\\d{1,3}){3}$/.test(host) ||
+        host === "[::1]";
     } catch {
       local = false;
     }

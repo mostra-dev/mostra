@@ -27,6 +27,7 @@ import {
   hostedPushMethod,
   hostedReleaseMethod,
   hostedSubmissionMethod,
+  isLoopbackHost,
   LinkId,
   type ListingEntry,
   type MethodDefinition,
@@ -124,16 +125,10 @@ export function serverOrigin(value: string): string {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:")
     throw invalid(`${value} isn't an https: address.`);
-  if (url.protocol === "http:" && !loopbackName(url.hostname)) {
+  if (url.protocol === "http:" && !isLoopbackHost(url.hostname)) {
     throw invalid(`${value} must be https: (plain http is only for a server on this machine).`);
   }
   return url.origin;
-}
-
-function loopbackName(host: string): boolean {
-  return (
-    host === "localhost" || host.endsWith(".localhost") || host === "127.0.0.1" || host === "[::1]"
-  );
 }
 
 function invalid(message: string): RpcError {
@@ -219,7 +214,11 @@ export interface Link {
    * Hosts an artifact on a server: records it as hosted there and pushes its latest version, so
    * every later publish follows (D165 item 3). Resolves once the server holds the version.
    */
-  host(artifactId: string, server: string, state?: "carry" | "hosted"): Promise<Pushed>;
+  host(
+    artifactId: string,
+    server: string,
+    state?: "carry" | "hosted",
+  ): Promise<Pushed & { readonly started: boolean }>;
   /** A publish of an artifact hosted somewhere: queue its push to every such server. */
   published(artifactId: string, versionId: string): void;
   /** The open session with a server's hosted home, waiting for one up to `timeoutMs`. */
@@ -294,6 +293,30 @@ export function createLink(options: LinkOptions): Link {
   const connections = new Map<string, Connection>();
   const logins = new Map<string, Login>();
   let stopped = false;
+
+  // A share that began hosting an artifact and never finished (its first push never completed:
+  // the process stopped mid-share, or a release before MT-09 left the row when the share failed)
+  // isn't hosting it: no share is under way at start, so the row and its first push go, and the
+  // home takes its own shared-state writes again (the review of #321, finding 7).
+  ledger.write((db) => {
+    const unfinished = db.all<{ artifact_id: string; server: string }>(
+      "SELECT artifact_id, server FROM hosted_artifact WHERE route_id = '' AND stopped_at IS NULL",
+    );
+    for (const row of unfinished) {
+      db.run(
+        "DELETE FROM version_push WHERE artifact_id = ? AND server = ? AND state = 'pending'",
+        row.artifact_id,
+        row.server,
+      );
+      db.run(
+        "DELETE FROM hosted_artifact WHERE artifact_id = ? AND server = ? AND route_id = ''",
+        row.artifact_id,
+        row.server,
+      );
+    }
+    if (unfinished.length > 0)
+      log.info("link.unfinished_shares_dropped", { count: unfinished.length });
+  });
 
   const credentialsFile = (server: string): string => join(keysDir, `${serverKey(server)}.json`);
   const readCredentials = (server: string): Credentials | undefined => {
@@ -1481,6 +1504,20 @@ export function createLink(options: LinkOptions): Link {
           // Hosted elsewhere now: that server's copy is the state to carry.
           seed = await self.forward(elsewhere, stateGetMethod, { artifact: { artifactId } });
         }
+        if (
+          begun.starting &&
+          carry === "hosted" &&
+          begun.before !== undefined &&
+          begun.before.route_id !== ""
+        ) {
+          // Keeping the hosted copy's own state: it is sent back as the seed, which takes up
+          // hosting there again with nothing changed and ends a hand-back (the review of #321,
+          // finding 1). A server older than this release never handed anything back.
+          const session = await connection.binding.ready();
+          if (session.result.capabilities.methods.includes(hostedReleaseMethod.method)) {
+            seed = await session.call(stateGetMethod, { artifact: { artifactId } });
+          }
+        }
         if (seed !== undefined) {
           const session = await connection.binding.ready();
           if (!session.result.capabilities.methods.includes(hostedReleaseMethod.method)) {
@@ -1507,7 +1544,7 @@ export function createLink(options: LinkOptions): Link {
         throw error;
       }
       void drainPushes(connection);
-      return pushed;
+      return { ...pushed, started: begun.starting };
     },
     published(artifactId, versionId) {
       const servers = ledger.write((db) => {
@@ -1620,14 +1657,35 @@ export function createLink(options: LinkOptions): Link {
     shares: () => ({
       mint: async (input) => {
         const server = resolveServer(input.server);
-        await self.host(input.artifactId, server, input.state ?? "carry");
-        const session = await self.session(server);
-        const minted = await session.call(viewUrlMethod, {
-          artifact: { artifactId: input.artifactId },
-          ...(input.scopes !== undefined ? { scopes: input.scopes } : {}),
-          ...(input.ttl !== undefined ? { ttl: input.ttl } : {}),
-          ...(input.viewer !== undefined ? { viewer: input.viewer } : {}),
-        });
+        const hosted = await self.host(input.artifactId, server, input.state ?? "carry");
+        const minted = await self
+          .session(server)
+          .then((session) =>
+            session.call(viewUrlMethod, {
+              artifact: { artifactId: input.artifactId },
+              ...(input.scopes !== undefined ? { scopes: input.scopes } : {}),
+              ...(input.ttl !== undefined ? { ttl: input.ttl } : {}),
+              ...(input.viewer !== undefined ? { viewer: input.viewer } : {}),
+            }),
+          )
+          .catch(async (error: unknown) => {
+            // A share that began hosting and got no link ends hosting again, its state brought
+            // home (the review of #321, finding 2). Should that fail too, the artifact stays
+            // hosted, its state there and reachable, and `share stop` of it brings it home later.
+            if (hosted.started) {
+              await self
+                .shares()
+                .release(server, input.artifactId, undefined)
+                .catch((undone: unknown) =>
+                  log.warn("link.unshare_failed", {
+                    server,
+                    artifactId: input.artifactId,
+                    error: (undone as Error).message,
+                  }),
+                );
+            }
+            throw error;
+          });
         protectLink(minted.url);
         writeLinks(server, { ...readLinks(server), [minted.tokenId]: minted.url });
         return {

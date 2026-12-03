@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BIN, cli, envelope, eventually, type TestHome, testHome } from "../support.ts";
@@ -26,6 +27,10 @@ async function until(condition: () => Promise<boolean>, ms: number): Promise<voi
 let home: TestHome;
 let server: ChildProcess | undefined;
 let serverPort = 0;
+let operatorPort = 0;
+const OPERATOR = fileURLToPath(
+  new URL("../../../runtime/test/fixtures/operator.mjs", import.meta.url),
+);
 const SERVER_BIN = fileURLToPath(new URL("../../../runtime/dist/bin.js", import.meta.url));
 
 function freePort(): Promise<number> {
@@ -130,9 +135,12 @@ async function connected(): Promise<void> {
 
 beforeAll(async () => {
   serverPort = await freePort();
+  operatorPort = await freePort();
   home = testHome({
     MOSTRA_OFFLINE: "1",
     MOSTRA_TEST_SERVER_ADDRESS: `127.0.0.1:${serverPort}`,
+    // The fixture operator module, whose limits a test sets through its control port.
+    MOSTRA_TEST_OPERATOR_PORT: String(operatorPort),
   });
   data = join(home.root, "server-data");
   config = join(home.root, "server.json");
@@ -143,6 +151,7 @@ beforeAll(async () => {
       domains: { active: `content.localhost:${serverPort}` },
       scheme: "http",
       identityProviders: [{ id: "dev", kind: "development", label: "Development" }],
+      operator: OPERATOR,
     }),
   );
   await startServer();
@@ -301,4 +310,96 @@ describe("links only this computer opens (#287, #297)", () => {
     // The owner's own link, opened here, needs no warning.
     expect(warned(await cli(["open", id, "--json"], { env: home.env }))).toHaveLength(0);
   }, 120_000);
+});
+
+/** Sets the fixture operator's limits, `{}` for none. */
+async function operatorLimits(limits: Record<string, unknown>): Promise<void> {
+  const answer = await fetch(`http://127.0.0.1:${operatorPort}/state`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ limits }),
+  });
+  expect(answer.status).toBe(200);
+}
+
+describe("shared state when a share goes wrong (the review of #321)", () => {
+  it("keeps the hosted state on request, stops when the server is away, and changes nothing when a share fails", async () => {
+    if (server === undefined || server.exitCode !== null) await startServer();
+    await connected();
+    const dir = join(home.root, "review");
+    mkdirSync(dir, { recursive: true });
+    const made = await json(["new", dir, "--title", "Plan"]);
+    const id = (made.result as { artifactId: string }).artifactId;
+    writeFileSync(
+      join(dir, "index.tsx"),
+      PAGE.replace('title: "Plan"', `id: "${id}", title: "Plan"`),
+    );
+    expect((await json(["publish", dir])).ok).toBe(true);
+    expect((await json(["state", "set", id, "plan.done", '{"a":true}'])).ok).toBe(true);
+    expect((await json(["share", id, "--cloud"])).ok).toBe(true);
+    expect((await json(["share", "stop", id])).ok).toBe(true);
+    expect((await json(["state", "set", id, "plan.done", '{"b":true}'])).ok).toBe(true);
+
+    // Finding 1: shared again keeping the hosted copy's state, which takes writes again.
+    const kept = await json(["share", id, "--cloud", "--keep-hosted-state"]);
+    expect(kept.ok, JSON.stringify(kept)).toBe(true);
+    expect((await state(id)).fields["plan.done"]).toEqual({ a: true });
+    const write = await json(["state", "set", id, "plan.done", '{"k":true}']);
+    expect(write.ok, JSON.stringify(write)).toBe(true);
+    expect((await json(["share", "stop", id])).ok).toBe(true);
+    expect((await state(id)).fields["plan.done"]).toEqual({ k: true });
+
+    // Finding 5: a stop of the artifact while the server is away stops what it can, and the
+    // state stays hosted until a later stop brings it home.
+    expect((await json(["share", id, "--cloud", "--ttl", "3s"])).ok).toBe(true);
+    await until(async () => {
+      const listed = await json(["share", "list", id]);
+      return (listed.result as { shares: unknown[] }).shares.length === 0;
+    }, 30_000);
+    await stopServer();
+    const away = await json(["share", "stop", id]);
+    expect(away.ok, JSON.stringify(away)).toBe(true);
+    await startServer();
+    await connected();
+    expect((await json(["share", "stop", id])).ok).toBe(true);
+    await stopServer();
+    expect((await json(["state", "set", id, "plan.done", '{"h":true}'])).ok).toBe(true);
+    await startServer();
+    await connected();
+
+    // Finding 2: a share whose link the server refuses changes nothing: the home keeps its state.
+    await operatorLimits({
+      link: { code: "MOSTRA_REMOTE_LIMIT_REACHED", message: "No more links." },
+    });
+    try {
+      const refused = await json(["share", id, "--cloud"]);
+      expect(refused.ok).toBe(false);
+    } finally {
+      await operatorLimits({});
+    }
+    await stopServer();
+    const home2 = await json(["state", "set", id, "plan.done", '{"r":true}']);
+    expect(home2.ok, JSON.stringify(home2)).toBe(true);
+    expect((await state(id)).fields["plan.done"]).toEqual({ r: true });
+
+    // Finding 7: a share that began hosting and never finished (a process stopped mid-share, or a
+    // release before this one) leaves no hold on the home's writes after a restart.
+    expect((await json(["daemon", "stop"])).ok).toBe(true);
+    const ledger = new DatabaseSync(
+      join(home.env["MOSTRA_HOME"] as string, "store", "ledger.sqlite"),
+    );
+    try {
+      // The artifact's row as a share that never finished leaves it: active, with no route.
+      const changed = ledger
+        .prepare(
+          "UPDATE hosted_artifact SET route_id = '', stopped_at = NULL WHERE artifact_id = ?",
+        )
+        .run(id);
+      expect(changed.changes).toBe(1);
+    } finally {
+      ledger.close();
+    }
+    const after = await json(["state", "set", id, "plan.done", '{"u":true}']);
+    expect(after.ok, JSON.stringify(after)).toBe(true);
+  }, 240_000);
 });
