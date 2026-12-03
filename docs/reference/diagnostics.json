@@ -1609,7 +1609,7 @@
       "title": "This shared state lives in another home",
       "hint": "Change the shared state where it lives now: on the hosted page while the artifact is shared, in its own home after the share stopped.",
       "explanation": "An artifact's shared state (its fields with `scope: \"artifact\"`) lives in one home at a time. While the artifact is shared to a Mostra server it lives in the hosted copy: `mostra state`, server code and the hosted pages change it there, and its owner's own local pages can't. When the share stops, the hosted copy hands it back to the owner's home, and from then on the hosted copy takes no shared-state change: a page still open there is told so, and nothing it sends is kept silently.",
-      "fix": "While shared, change the state through `mostra state set` or the hosted link's page. After `mostra share stop`, change it in the owner's home (`mostra state set`, or a local link); share the artifact again to carry it back to the server."
+      "fix": "While shared, change the state through `mostra state set <artifact> <field> <value>` or the hosted link's page. After `mostra share stop <artifact>`, change it in the owner's home (the same command, or a local link); share the artifact again to carry it back to the server."
     },
     {
       "code": "MOSTRA_REMOTE_STATE_NOT_CARRIED",
@@ -1617,7 +1617,7 @@
       "phase": "host",
       "title": "The shared state couldn't be carried to the server",
       "hint": "Read the message: update the server, or share with --keep-hosted-state to keep what the hosted copy already holds.",
-      "explanation": "`mostra share --cloud` takes the artifact's shared state (its fields with `scope: \"artifact\"` and their revision) to the hosted copy, so every viewer and `mostra state get` see the same values before and after. When that can't happen, the share is refused and nothing changes: no empty copy starts, and the values in this home stay as they are. It happens when the server is older than this release and can't take the state, or when the hosted copy already holds newer shared state than this home, which it never handed back (a home restored from an older backup, for example).",
+      "explanation": "`mostra share <artifact> --cloud` takes the artifact's shared state (its fields with `scope: \"artifact\"` and their revision) to the hosted copy, so every viewer and `mostra state get` see the same values before and after. When that can't happen, the share is refused and nothing changes: no empty copy starts, and the values in this home stay as they are. It happens when the server is older than this release and can't take the state, or when the hosted copy already holds newer shared state than this home, which it never handed back (a home restored from an older backup, for example).",
       "fix": "Update the Mostra server, then share again. To keep the hosted copy's own state instead of this home's, share with `mostra share <artifact> --cloud --keep-hosted-state`; the hosted copy's state then comes back here when the share stops, in place of this home's."
     },
     {
@@ -1754,6 +1754,15 @@
       "hint": "Set the secret with `mostra secret set NAME`, reading the value from stdin.",
       "explanation": "Server code called `secret(name)` for a secret that neither the host's `secrets` port, the artifact's own secrets nor the home's shared secrets hold (D44). The call throws, and an action run fails with this code.",
       "fix": "Set the secret for the artifact (`mostra secret set NAME --artifact <path|id>`) or for every artifact of the home (`mostra secret set NAME`), passing the value on stdin, then run the action again. Secret values never go into the artifact's source."
+    },
+    {
+      "code": "MOSTRA_SHARE_LINKS_LOCAL",
+      "severity": "warning",
+      "phase": "host",
+      "title": "Links that open only on this computer",
+      "hint": "To reach people elsewhere, share the page first (mostra share <artifact> --cloud --respondent <ref>, or --tailnet or --public); to keep these links working, run mostra daemon install.",
+      "explanation": "A link Mostra mints for this home (`publish`, `roster add`, `open --new`) is on this computer's own address (`127.0.0.1`), so it opens only in a browser on this computer. Sent to someone else, it opens nothing. A link also answers only while Mostra runs here: without a login service, Mostra's background process stops after 30 idle minutes, and its links refuse connections until a `mostra` command starts it again.",
+      "fix": "For people on other computers, share the page, which gives links they can open: `mostra share <artifact> --cloud --respondent ada,ben` (each person's own link on a Mostra server), or `--tailnet` or `--public` for a tunnel. To keep this computer's links answering, run `mostra daemon install`, which keeps Mostra running as a login service."
     },
     {
       "code": "MOSTRA_SHARE_NOT_ENABLED",

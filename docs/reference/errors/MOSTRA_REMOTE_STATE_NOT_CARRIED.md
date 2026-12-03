@@ -12,7 +12,7 @@ The shared state couldn't be carried to the server. Severity: error. Phase: host
 
 ## What it means
 
-`mostra share --cloud` takes the artifact's shared state (its fields with `scope: "artifact"` and their revision) to the hosted copy, so every viewer and `mostra state get` see the same values before and after. When that can't happen, the share is refused and nothing changes: no empty copy starts, and the values in this home stay as they are. It happens when the server is older than this release and can't take the state, or when the hosted copy already holds newer shared state than this home, which it never handed back (a home restored from an older backup, for example).
+`mostra share <artifact> --cloud` takes the artifact's shared state (its fields with `scope: "artifact"` and their revision) to the hosted copy, so every viewer and `mostra state get` see the same values before and after. When that can't happen, the share is refused and nothing changes: no empty copy starts, and the values in this home stay as they are. It happens when the server is older than this release and can't take the state, or when the hosted copy already holds newer shared state than this home, which it never handed back (a home restored from an older backup, for example).
 
 ## How to fix it
 

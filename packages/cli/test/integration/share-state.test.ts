@@ -14,6 +14,15 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BIN, cli, envelope, eventually, type TestHome, testHome } from "../support.ts";
 
+/** Polls an asynchronous condition until it holds, failing after `ms`. */
+async function until(condition: () => Promise<boolean>, ms: number): Promise<void> {
+  const deadline = Date.now() + ms;
+  while (!(await condition())) {
+    if (Date.now() > deadline) throw new Error("the condition never held");
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
 let home: TestHome;
 let server: ChildProcess | undefined;
 let serverPort = 0;
@@ -111,7 +120,7 @@ async function stopServer(): Promise<void> {
 
 /** Waits until this home's link to the server is connected. */
 async function connected(): Promise<void> {
-  await eventually(async () => {
+  await until(async () => {
     const status = await json(["status"]);
     return ((status.result as { links?: { state: string }[] }).links ?? []).some(
       (one) => one.state === "connected",
@@ -249,7 +258,7 @@ describe("shared state across a share (#232)", () => {
     expect(again.ok, JSON.stringify(again)).toBe(true);
     expect(await state(id)).toEqual(home1);
     // Its link expires, and the artifact stays hosted, its state there.
-    await eventually(async () => {
+    await until(async () => {
       const listed = await json(["share", "list", id]);
       return (listed.result as { shares: unknown[] }).shares.length === 0;
     }, 30_000);
@@ -262,4 +271,34 @@ describe("shared state across a share (#232)", () => {
     expect((await json(["state", "set", id, "plan.done", '{"w":true}'])).ok).toBe(true);
     expect((await state(id)).fields["plan.done"]).toEqual({ w: true });
   }, 240_000);
+});
+
+describe("links only this computer opens (#287, #297)", () => {
+  it("publish, roster add and open --viewer say so, and that they stop when Mostra idles out", async () => {
+    const dir = join(home.root, "poll");
+    mkdirSync(dir, { recursive: true });
+    const made = await json(["new", dir, "--title", "Poll"]);
+    const id = (made.result as { artifactId: string }).artifactId;
+    const published = await cli(["publish", dir, "--json"], { env: home.env });
+    const warned = (ran: Awaited<ReturnType<typeof cli>>) =>
+      (envelope(ran).warnings as { code: string; message: string; hint?: string }[]).filter(
+        (warning) => warning.code === "MOSTRA_SHARE_LINKS_LOCAL",
+      );
+    const [onPublish] = warned(published);
+    expect(onPublish?.message).toMatch(/only on this computer/);
+    // No login service runs this test home's daemon, so its links stop when it idles out.
+    expect(onPublish?.message).toMatch(/30 idle minutes/);
+    expect(onPublish?.hint).toMatch(/mostra daemon install/);
+    const roster = await cli(["roster", "add", id, "ada", "ben"], { env: home.env });
+    expect(roster.code).toBe(0);
+    expect(roster.stdout).not.toMatch(/Send each person their own link/);
+    expect(roster.stdout).toMatch(/These links open only on this computer/);
+    expect(roster.stdout).toContain(`mostra share ${id} --cloud --respondent ada,ben`);
+    expect(roster.stderr).toMatch(/MOSTRA_SHARE_LINKS_LOCAL/);
+    expect(
+      warned(await cli(["open", id, "--viewer", "cem", "--json"], { env: home.env })),
+    ).toHaveLength(1);
+    // The owner's own link, opened here, needs no warning.
+    expect(warned(await cli(["open", id, "--json"], { env: home.env }))).toHaveLength(0);
+  }, 120_000);
 });

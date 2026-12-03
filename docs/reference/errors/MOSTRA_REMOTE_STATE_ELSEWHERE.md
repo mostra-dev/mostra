@@ -16,7 +16,7 @@ An artifact's shared state (its fields with `scope: "artifact"`) lives in one ho
 
 ## How to fix it
 
-While shared, change the state through `mostra state set` or the hosted link's page. After `mostra share stop`, change it in the owner's home (`mostra state set`, or a local link); share the artifact again to carry it back to the server.
+While shared, change the state through `mostra state set <artifact> <field> <value>` or the hosted link's page. After `mostra share stop <artifact>`, change it in the owner's home (the same command, or a local link); share the artifact again to carry it back to the server.
 
 ## Hint
 

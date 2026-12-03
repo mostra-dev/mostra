@@ -3,7 +3,13 @@
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { ArtifactRef, SourceRef } from "@mostra/protocol";
+import {
+  type ArtifactRef,
+  createDiagnostic,
+  type Diagnostic,
+  RpcError,
+  type SourceRef,
+} from "@mostra/protocol";
 import type { CommandContext } from "../command.ts";
 import { usage } from "../parse.ts";
 
@@ -68,4 +74,71 @@ export async function jsonInput(context: CommandContext, valueFlag = "value"): P
 /** Indented JSON, for human output of structured results. */
 export function pretty(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+/** The runtime's `service` command, as JSON. */
+export async function service(
+  context: CommandContext,
+  action: "install" | "uninstall" | "status",
+): Promise<{ manager: string; name: string; file: string; installed: boolean }> {
+  const { stdout } = await context.runtime([
+    "service",
+    action,
+    "--home",
+    context.home,
+    ...(context.flags["no-start"] === true ? ["--no-start"] : []),
+  ]);
+  const line = stdout.split("\n").find((text) => text.trim().startsWith("{"));
+  let parsed: { status?: string; service?: unknown; diagnostic?: Diagnostic } = {};
+  try {
+    parsed = JSON.parse(line ?? "{}") as typeof parsed;
+  } catch {
+    // Reported below.
+  }
+  if (parsed.status === "ok" && parsed.service) {
+    return parsed.service as { manager: string; name: string; file: string; installed: boolean };
+  }
+  throw new RpcError(
+    parsed.diagnostic ??
+      createDiagnostic("MOSTRA_ENV_SERVICE_FAILED", {
+        message: `mostra-runtime service ${action} gave no answer.`,
+      }),
+  );
+}
+
+/** Whether a link's address is this computer's own (loopback), which nobody elsewhere can open. */
+export function isLocalLink(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return host === "localhost" || host === "[::1]" || host.startsWith("127.");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The warning for links only this computer opens (#287, #297): links on its loopback address, and,
+ * while no login service keeps Mostra running, links that stop answering when its background
+ * process idles out. `undefined` when every link can be opened elsewhere.
+ */
+export async function localLinksWarning(
+  context: CommandContext,
+  urls: readonly string[],
+): Promise<Diagnostic | undefined> {
+  if (!urls.some(isLocalLink)) return undefined;
+  const instance = await context.connection(false).catch(() => undefined);
+  let idles = false;
+  if (instance?.summary.mode === "daemon") {
+    idles = !(await service(context, "status").then(
+      (status) => status.installed,
+      () => false,
+    ));
+  }
+  return createDiagnostic("MOSTRA_SHARE_LINKS_LOCAL", {
+    message: `${urls.length === 1 ? "This link opens" : "These links open"} only on this computer${
+      idles
+        ? ", and only while Mostra runs here: it stops after 30 idle minutes, and the links refuse connections until a mostra command starts it again"
+        : ""
+    }.`,
+  });
 }

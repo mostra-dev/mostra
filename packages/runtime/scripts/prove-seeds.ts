@@ -1153,6 +1153,51 @@ const SEEDS: readonly Seed[] = [
     to: "  const exact = true;",
     check: unit("share-state.test.ts", "behind it under a new revision"),
   },
+  {
+    requirement: "MT-09",
+    name: "#287: roster add tells you to send links only this computer opens",
+    file: "../cli/src/commands/team.ts",
+    from: "    const send = local\n",
+    to: "    const send = false && local\n",
+    check: [
+      "--project",
+      "integration",
+      "test/integration/share-state.test.ts",
+      "-t",
+      "links only this computer opens",
+    ],
+    cwd: "../cli",
+  },
+  {
+    requirement: "MT-09",
+    name: "#287: publish hands over a link only this computer opens without saying so",
+    file: "../cli/src/commands/authoring.ts",
+    from: "      if (local) context.warn(local);",
+    to: "",
+    check: [
+      "--project",
+      "integration",
+      "test/integration/share-state.test.ts",
+      "-t",
+      "links only this computer opens",
+    ],
+    cwd: "../cli",
+  },
+  {
+    requirement: "MT-09",
+    name: "#297: a link's warning leaves out that Mostra stops after 30 idle minutes",
+    file: "../cli/src/commands/shared.ts",
+    from: '    idles = !(await service(context, "status").then(',
+    to: '    idles = !!(await service(context, "status").then(',
+    check: [
+      "--project",
+      "integration",
+      "test/integration/share-state.test.ts",
+      "-t",
+      "links only this computer opens",
+    ],
+    cwd: "../cli",
+  },
   // MT-06: signing out (#204) and the metering window (#203). Each item's check goes red on a
   // violation planted where it is enforced (`--only MT-06`, `--name "sign-out:"` for one item).
   {

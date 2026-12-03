@@ -33,7 +33,7 @@ import {
 } from "../command.ts";
 import { EXIT } from "../exit.ts";
 import { usage } from "../parse.ts";
-import { arg, artifactRef, flag, sourceRef } from "./shared.ts";
+import { arg, artifactRef, flag, localLinksWarning, sourceRef } from "./shared.ts";
 
 /** `mostra new <dir>`. */
 export const newCommand: CommandDef = defineCommand({
@@ -296,6 +296,11 @@ export const publishCommand: CommandDef = defineCommand({
       ...(requestId !== undefined ? { requestId } : {}),
     });
     context.record({ event: "publish.done", fields: { reused: receipt.reused, forced: force } });
+    // The link is this computer's own, and answers only while Mostra runs here (#287, #297).
+    if (receipt.url !== undefined) {
+      const local = await localLinksWarning(context, [receipt.url]);
+      if (local) context.warn(local);
+    }
     const forced =
       receipt.forcedDiagnostics !== undefined && receipt.forcedDiagnostics.length > 0
         ? `Forced past: ${receipt.forcedDiagnostics.join(", ")}\n`
