@@ -10667,6 +10667,14 @@ const SEEDS: readonly Seed[] = [
     to: "      // A template",
     check: ["--project", "unit", "test/unit/page-code.test.ts", "-t", "an escape"],
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-03: a browser-only page's glob walks outside its own files",
+    file: "src/publish/page-code.ts",
+    from: '        const base = pattern.split(/[*?{[]/)[0] ?? "";',
+    to: '        const base = ".";',
+    check: ["--project", "unit", "test/unit/page-code.test.ts", "-t", "a glob"],
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");

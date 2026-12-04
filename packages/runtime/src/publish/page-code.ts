@@ -271,6 +271,26 @@ export async function fileBringsCode(
       if (target !== "" && moduleRefused(dir, path, target)) return named(path, literal);
     }
   }
+  // `import.meta.glob` lists the files its patterns match while the build runs: a pattern from
+  // the build's root (`/…`) or the file stays inside the page's staging, one that climbs out never.
+  for (const [path, text] of texts) {
+    if (!MODULE.test(path)) continue;
+    for (const call of text.matchAll(
+      /import\.meta\.glob\w*\s*(?:<[^>]*>)?\s*\(([\s\S]{0,2000}?)\)/g,
+    )) {
+      for (const found of (call[1] ?? "").matchAll(/(["'`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)) {
+        const pattern = (found[2] ?? "").replace(/^!/, "");
+        if (pattern.includes("\\") || /^[a-z][a-z0-9+.-]*:/i.test(pattern))
+          return named(path, pattern);
+        // The part before the first wildcard is the directory the glob walks.
+        const base = pattern.split(/[*?{[]/)[0] ?? "";
+        const from = base.startsWith("/") ? "index" : path;
+        if (!inside(dir, from, base.startsWith("/") ? `.${base}` : base || ".")) {
+          return named(path, pattern);
+        }
+      }
+    }
+  }
   // A type check reads what a `tsconfig.json` names (`extends`, `references`, `paths`, `files`),
   // and the build and the type check what a `package.json` maps (`imports`, `exports`, `types`),
   // so none of it may name a file outside the page either. Each string is read as JSON reads it

@@ -153,6 +153,23 @@ describe("a browser-only page's own files (MT-08)", () => {
     }
   });
 
+  it("refuses a glob that walks outside the page, and takes one inside it", async () => {
+    for (const js of [
+      'const all = import.meta.glob("../../**/*");',
+      "const all = import.meta.glob(['./pages/*.tsx', '../../../**/*.ts'], { eager: true });",
+      'const all = import.meta.glob("/../../x/*");',
+      "const all = import.meta.glob<string>('../outside/*.md', { query: '?raw' });",
+    ]) {
+      expect(await judged({ "index.tsx": js }), js).toMatch(/outside its own/);
+    }
+    expect(
+      await judged({
+        "index.tsx":
+          "const pages = import.meta.glob('./pages/*.tsx');\nconst raw = import.meta.glob(['/content/**/*.md', '!**/draft-*'], { query: '?raw', eager: true });\n",
+      }),
+    ).toBeUndefined();
+  });
+
   it("refuses an escape in a module's name or an asset's URL", async () => {
     for (const js of [
       'import x from "\\u002fabs/x";',
