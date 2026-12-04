@@ -4595,6 +4595,7 @@ export interface ShareStartParams {
     readonly requestId?: string;
     readonly respondents?: readonly RespondentSpec[];
     readonly scopes?: readonly CapabilityScope[];
+    readonly searchPath?: string;
     readonly server?: string;
     readonly state?: "carry" | "hosted";
     readonly ttl?: Duration;

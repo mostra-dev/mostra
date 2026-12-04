@@ -64,6 +64,11 @@ export interface ShareStartParams {
    * share when the server can't take it; `hosted` keeps whatever the hosted copy already holds.
    */
   readonly state?: "carry" | "hosted";
+  /**
+   * The caller's `PATH` (MT-09, #319): for `cloudflare`, `cloudflared` is looked for there before
+   * the background process's own `PATH`, which is the one it started with.
+   */
+  readonly searchPath?: string;
   /** Makes retries idempotent: a repeated `requestId` returns the same share (H-03). */
   readonly requestId?: string;
 }
@@ -155,6 +160,7 @@ const params: z.ZodType<ShareStartParams> = z
     viewer: ViewerSpec.exactOptional(),
     respondents: z.array(RespondentSpec).min(1).max(ROSTER_MAX).readonly().exactOptional(),
     state: z.enum(["carry", "hosted"]).exactOptional(),
+    searchPath: z.string().max(65_536).exactOptional(),
     requestId: z.string().min(1).exactOptional(),
   })
   .register(wireRegistry, { id: "ShareStartParams" });

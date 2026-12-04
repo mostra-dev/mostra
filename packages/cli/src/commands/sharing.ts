@@ -192,6 +192,9 @@ export const shareCommand: CommandDef = defineCommand({
         : {}),
       ...(respondents !== undefined ? { respondents: respondents.map((ref) => ({ ref })) } : {}),
       ...(keepHosted ? { state: "hosted" as const } : {}),
+      // The tunnel tool is looked for on this command's PATH too, not only the one Mostra's
+      // background process started with (#319).
+      ...(via === "cloudflare" && process.env["PATH"] ? { searchPath: process.env["PATH"] } : {}),
       ...(requestId !== undefined ? { requestId } : {}),
     });
     context.record({ event: "share.done", fields: { kind: via } });

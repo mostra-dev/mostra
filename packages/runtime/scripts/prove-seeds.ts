@@ -1554,6 +1554,24 @@ const SEEDS: readonly Seed[] = [
     to: "  return { message: `${joined}${describeLimit(verdict.limit)}` };",
     check: integration("operator.test.ts", "names a limit"),
   },
+  {
+    requirement: "MT-09",
+    name: "#319: a public share looks for cloudflared only on the background process's PATH",
+    file: "src/share/index.ts",
+    from: "    const tools = toolsFor(searchPath);",
+    to: "    const tools = toolsFor(undefined);",
+    check: integration("share.test.ts", "caller's PATH"),
+    platform: "posix",
+  },
+  {
+    requirement: "MT-09",
+    name: "#319: a missing cloudflared doesn't say where Mostra looked",
+    file: "src/share/cloudflare.ts",
+    from: "then its own (${searched(context.env)}), and",
+    to: "then its own, and",
+    check: integration("share.test.ts", "caller's PATH"),
+    platform: "posix",
+  },
   // MT-06: signing out (#204) and the metering window (#203). Each item's check goes red on a
   // violation planted where it is enforced (`--only MT-06`, `--name "sign-out:"` for one item).
   {
