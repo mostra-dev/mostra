@@ -16,7 +16,7 @@ export const artifact = defineArtifact({
   description:
     "Six questions, about three minutes. Your answers shape how we welcome the next three people who join in April.",
   family: "questionnaire",
-  submission: { policy: "once" },
+  submission: { policy: "once", scope: "per-artifact" },
   kit: { theme: "studio" },
 });
 

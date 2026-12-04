@@ -679,7 +679,10 @@ export function createTools(
                       }),
                     );
                   }
-                  return own.link;
+                  // What the instance says about who can reach the page now (MT-09).
+                  return added.warnings !== undefined && added.warnings.length > 0
+                    ? { ...own.link, warnings: added.warnings }
+                    : own.link;
                 })
             : fresh
               ? await options.instance.call(viewUrlMethod, { artifact, ...linkOptions })
@@ -701,6 +704,12 @@ export function createTools(
                 ...(isLocalLink(link.url)
                   ? [{ type: "text" as const, text: PERSONAL_WORDS.local }]
                   : []),
+                // A one-answer page now reachable by several people (MT-09): said where the
+                // model reads, with what to do.
+                ...(link.warnings ?? []).map((warning) => ({
+                  type: "text" as const,
+                  text: `${warning.code}: ${warning.message}${warning.hint ? ` ${warning.hint}` : ""}`,
+                })),
               ];
         // The page's handles (D175 item 1): the version the link opens, and the link. Without
         // them the model still gets its link, and an inline page offers the full one.

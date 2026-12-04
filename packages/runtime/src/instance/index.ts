@@ -89,6 +89,7 @@ import {
   createInteraction,
   type Interaction,
   redactEvents,
+  withAudienceWarnings,
 } from "../interaction/index.ts";
 import { kitRegistry, themeMethods } from "../kit/index.ts";
 import {
@@ -1144,176 +1145,185 @@ async function assemble(home: OwnedHome, options: StartInstanceOptions): Promise
     onInitialized: (session) => interaction.connected(session),
     onClosed: (session) => interaction.disconnected(session),
     redact: (text) => home.redactor.redact(text),
-    handlers: [
-      ...artifactMethods({
-        registry,
-        publisher: getPublisher,
-        // The page's front end as files (D185 items 7, 8), made in a plugin child.
-        // The whole export holds the instance's gate shared, as a bundle's does (D140 item 14):
-        // gc never collects the version or empties its scratch view under it (review of WP-24,
-        // finding 6).
-        exportFront: (params, signal) =>
-          getPublisher().withHome(() =>
-            createExports({
-              home: home.path,
-              ledger: home.ledger,
-              log,
-              env: environment,
-              runtimeVersion: runtimeVersion(),
-              exportable: (ref) => getPublisher().exportable(ref),
-              sourceOf: (artifactId) => registry.sourceOf(artifactId),
-              localViewer: () => interaction.viewerOf(undefined),
-              liveValues: (artifactId) => live.stored(artifactId),
-              demos: getDemos(),
-            }).run(params, signal),
-          ),
-        link: (artifactId) => gateway.defaultLink(artifactId),
-        // Any publish clears the artifact's park, a reused version too (FAILURE_MODEL §2): its
-        // calls and its live producers both start again.
-        published: (artifactId) => {
-          pool.clear(artifactId);
-          live.unpark(artifactId);
-        },
-        notify: (session, method, params) => {
-          server.notify(session, method, params as JsonRpcParams);
-        },
-        dependenciesAdded: (artifact) => dev.dependenciesChanged(artifact),
-      }),
-      ...pluginMethods({
-        plugins: getPlugins,
-        publisher: getPublisher,
-        log,
-        dependenciesChanged: (artifact) => dev.dependenciesChanged(artifact),
-        versionOwner: (versionId) => registry.version(versionId)?.artifactId,
-        cacheDir: join(home.path, "cache", "mcp-app"),
-      }),
-      ...themeMethods({
-        homeTheme: () => readHomeSettings(home.path).look?.theme,
-        artifact: (ref) =>
-          getPublisher().withArtifact(ref, async ({ target, source }) => {
-            const text = await readFile(join(source.root, source.entry), "utf8");
-            const manifest = extractManifest(source.entry, text).manifest ?? {
-              title: source.entry,
-            };
-            // The working lockfile's plugins, from a layout already installed: listing installs nothing.
-            const working = await getDependencies()
-              .working(target, { install: false })
-              .catch(() => undefined);
-            return {
-              manifest,
-              sourceDir: source.root,
-              ...(working?.nodeModules !== undefined
-                ? {
-                    plugins: {
-                      names: working.lock.plugins ?? [],
-                      nodeModules: working.nodeModules,
-                    },
-                  }
-                : {}),
-            };
-          }),
-      }),
-      ...packMethods({
-        packs: getPacks,
-        publisher: getPublisher,
-        dependenciesChanged: (artifact) => dev.dependenciesChanged(artifact),
-      }),
-      ...dev.methods(),
-      // A hosted artifact's roster is its hosted home's, like its state (D165 item 1, D168).
-      ...forwardHosted(link, (ref) => registry.get(canonicalRef(ref)).id, gateway.methods()),
-      ...shares.methods(),
-      ...link.methods(),
-      // A hosted artifact's state and live values act on its hosted home (D165 item 1).
-      ...forwardHosted(link, (ref) => registry.get(canonicalRef(ref)).id, interaction.methods()),
-      // Pausing acts here and on every server the artifact is hosted on (D165 item 14).
-      pauseHandler(link, (ref) => registry.get(canonicalRef(ref)).id, interaction.pause),
-      ...secretMethods(secrets, (ref) => registry.get(canonicalRef(ref)).id),
-      // `review export` (RV-05): crops named where the home keeps them, or copied beside the export.
-      ...reviewMethods({
-        artifact: (ref) => {
-          const found = registry.get(canonicalRef(ref));
-          return { id: found.id, title: found.title };
-        },
-        submission: (artifactId, submissionId) => {
-          const results = interaction.resultsOf(submissionId);
-          if (results?.artifact.id !== artifactId) return undefined;
-          return {
-            at: results.submission.at,
-            viewer: results.submission.viewer,
-            version: results.submission.version,
-            comments: results.comments,
-            choices: results.choices.map((choice) => ({
-              ...choice,
-              viewer: results.submission.viewer,
-            })),
-          };
-        },
-        current: (artifactId) => ({
-          comments: interaction.artifactComments(artifactId, (sha) => blobs.path(sha)),
-          choices: interaction.artifactChoices(artifactId),
-        }),
-      }),
-      ...gcMethods(
-        createGc({
-          ledger: home.ledger,
+    // A page that takes one answer in total says so where a second person or a public link can
+    // reach it (MT-09): in the results of the commands that made that so.
+    handlers: withAudienceWarnings(
+      {
+        ledger: home.ledger,
+        homePolicy: () => readHomeSettings(home.path).submission,
+        resolve: (ref) => registry.get(canonicalRef(ref)).id,
+      },
+      [
+        ...artifactMethods({
           registry,
-          log,
-          gate,
-          dependencies: getDependencies,
-          // Verify's caches outlive the process that wrote them: gc reads them from the home
-          // whether or not verify ran since this instance started (GPT review finding 7).
-          caches: (dryRun) =>
-            verifier ? verifier.collect(dryRun) : collectVerifyCaches(home.path, { dryRun }),
-          now: () => Date.now() + clockOffset,
-          locksInUse: () => dev.locks(),
-          faults,
+          publisher: getPublisher,
+          // The page's front end as files (D185 items 7, 8), made in a plugin child.
+          // The whole export holds the instance's gate shared, as a bundle's does (D140 item 14):
+          // gc never collects the version or empties its scratch view under it (review of WP-24,
+          // finding 6).
+          exportFront: (params, signal) =>
+            getPublisher().withHome(() =>
+              createExports({
+                home: home.path,
+                ledger: home.ledger,
+                log,
+                env: environment,
+                runtimeVersion: runtimeVersion(),
+                exportable: (ref) => getPublisher().exportable(ref),
+                sourceOf: (artifactId) => registry.sourceOf(artifactId),
+                localViewer: () => interaction.viewerOf(undefined),
+                liveValues: (artifactId) => live.stored(artifactId),
+                demos: getDemos(),
+              }).run(params, signal),
+            ),
+          link: (artifactId) => gateway.defaultLink(artifactId),
+          // Any publish clears the artifact's park, a reused version too (FAILURE_MODEL §2): its
+          // calls and its live producers both start again.
+          published: (artifactId) => {
+            pool.clear(artifactId);
+            live.unpark(artifactId);
+          },
+          notify: (session, method, params) => {
+            server.notify(session, method, params as JsonRpcParams);
+          },
+          dependenciesAdded: (artifact) => dev.dependenciesChanged(artifact),
         }),
-      ),
-      ...forwardHosted(
-        link,
-        (ref) => registry.get(canonicalRef(ref)).id,
-        liveMethods(live, (ref) => registry.get(canonicalRef(ref)).id),
-      ),
-      ...sessionMethods({
-        describe: () => info,
-        startedAt: home.startedAt,
-        socketPath: () => server.socketPath ?? home.socketPath,
-        connections: () => server.connections,
-        processes: () => manager.list(),
-        gateway: () =>
-          gatewayStarted
-            ? {
-                bind: addressing.bindAddress,
-                shell: gateway.shellOrigin(),
-                artifacts: [...gateway.artifactOrigins()].map(([artifactId, origin]) => ({
-                  artifactId,
-                  origin,
-                })),
-                faces: [...gateway.faces()],
-              }
-            : undefined,
-        shares: () => shares.active(),
-        links: () => link.status(),
-        deliveries: () => interaction.deliveries(),
-        workers: () => pool.status(),
-        idleExitAt: () => idle?.exitAt(),
-        // A daemon only: one started always-on has no idle watch, and a login service keeps it.
-        ...(options.mode === "daemon"
-          ? {
-              idleExits: () => idle !== undefined && !hasLoginService(home.path, environment),
-            }
-          : {}),
-        checks: (deep) =>
-          instanceChecks({
-            deep,
+        ...pluginMethods({
+          plugins: getPlugins,
+          publisher: getPublisher,
+          log,
+          dependenciesChanged: (artifact) => dev.dependenciesChanged(artifact),
+          versionOwner: (versionId) => registry.version(versionId)?.artifactId,
+          cacheDir: join(home.path, "cache", "mcp-app"),
+        }),
+        ...themeMethods({
+          homeTheme: () => readHomeSettings(home.path).look?.theme,
+          artifact: (ref) =>
+            getPublisher().withArtifact(ref, async ({ target, source }) => {
+              const text = await readFile(join(source.root, source.entry), "utf8");
+              const manifest = extractManifest(source.entry, text).manifest ?? {
+                title: source.entry,
+              };
+              // The working lockfile's plugins, from a layout already installed: listing installs nothing.
+              const working = await getDependencies()
+                .working(target, { install: false })
+                .catch(() => undefined);
+              return {
+                manifest,
+                sourceDir: source.root,
+                ...(working?.nodeModules !== undefined
+                  ? {
+                      plugins: {
+                        names: working.lock.plugins ?? [],
+                        nodeModules: working.nodeModules,
+                      },
+                    }
+                  : {}),
+              };
+            }),
+        }),
+        ...packMethods({
+          packs: getPacks,
+          publisher: getPublisher,
+          dependenciesChanged: (artifact) => dev.dependenciesChanged(artifact),
+        }),
+        ...dev.methods(),
+        // A hosted artifact's roster is its hosted home's, like its state (D165 item 1, D168).
+        ...forwardHosted(link, (ref) => registry.get(canonicalRef(ref)).id, gateway.methods()),
+        ...shares.methods(),
+        ...link.methods(),
+        // A hosted artifact's state and live values act on its hosted home (D165 item 1).
+        ...forwardHosted(link, (ref) => registry.get(canonicalRef(ref)).id, interaction.methods()),
+        // Pausing acts here and on every server the artifact is hosted on (D165 item 14).
+        pauseHandler(link, (ref) => registry.get(canonicalRef(ref)).id, interaction.pause),
+        ...secretMethods(secrets, (ref) => registry.get(canonicalRef(ref)).id),
+        // `review export` (RV-05): crops named where the home keeps them, or copied beside the export.
+        ...reviewMethods({
+          artifact: (ref) => {
+            const found = registry.get(canonicalRef(ref));
+            return { id: found.id, title: found.title };
+          },
+          submission: (artifactId, submissionId) => {
+            const results = interaction.resultsOf(submissionId);
+            if (results?.artifact.id !== artifactId) return undefined;
+            return {
+              at: results.submission.at,
+              viewer: results.submission.viewer,
+              version: results.submission.version,
+              comments: results.comments,
+              choices: results.choices.map((choice) => ({
+                ...choice,
+                viewer: results.submission.viewer,
+              })),
+            };
+          },
+          current: (artifactId) => ({
+            comments: interaction.artifactComments(artifactId, (sha) => blobs.path(sha)),
+            choices: interaction.artifactChoices(artifactId),
+          }),
+        }),
+        ...gcMethods(
+          createGc({
             ledger: home.ledger,
             registry,
-            shellDir,
-            warm: () => locateWarmSet(environment),
+            log,
+            gate,
+            dependencies: getDependencies,
+            // Verify's caches outlive the process that wrote them: gc reads them from the home
+            // whether or not verify ran since this instance started (GPT review finding 7).
+            caches: (dryRun) =>
+              verifier ? verifier.collect(dryRun) : collectVerifyCaches(home.path, { dryRun }),
+            now: () => Date.now() + clockOffset,
+            locksInUse: () => dev.locks(),
+            faults,
           }),
-        shutdown: (reason) => void instance.stop(reason, 0),
-      }),
-    ],
+        ),
+        ...forwardHosted(
+          link,
+          (ref) => registry.get(canonicalRef(ref)).id,
+          liveMethods(live, (ref) => registry.get(canonicalRef(ref)).id),
+        ),
+        ...sessionMethods({
+          describe: () => info,
+          startedAt: home.startedAt,
+          socketPath: () => server.socketPath ?? home.socketPath,
+          connections: () => server.connections,
+          processes: () => manager.list(),
+          gateway: () =>
+            gatewayStarted
+              ? {
+                  bind: addressing.bindAddress,
+                  shell: gateway.shellOrigin(),
+                  artifacts: [...gateway.artifactOrigins()].map(([artifactId, origin]) => ({
+                    artifactId,
+                    origin,
+                  })),
+                  faces: [...gateway.faces()],
+                }
+              : undefined,
+          shares: () => shares.active(),
+          links: () => link.status(),
+          deliveries: () => interaction.deliveries(),
+          workers: () => pool.status(),
+          idleExitAt: () => idle?.exitAt(),
+          // A daemon only: one started always-on has no idle watch, and a login service keeps it.
+          ...(options.mode === "daemon"
+            ? {
+                idleExits: () => idle !== undefined && !hasLoginService(home.path, environment),
+              }
+            : {}),
+          checks: (deep) =>
+            instanceChecks({
+              deep,
+              ledger: home.ledger,
+              registry,
+              shellDir,
+              warm: () => locateWarmSet(environment),
+            }),
+          shutdown: (reason) => void instance.stop(reason, 0),
+        }),
+      ],
+    ),
   });
 
   const instance: Instance = {

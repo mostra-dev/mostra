@@ -198,6 +198,8 @@ export const shareCommand: CommandDef = defineCommand({
       ...(requestId !== undefined ? { requestId } : {}),
     });
     context.record({ event: "share.done", fields: { kind: via } });
+    // What the instance says about who can reach the page (a one-answer page shared, MT-09).
+    for (const warning of share.warnings ?? []) context.warn(warning);
     const personal = (share.respondents ?? []).map((entry) => `${entry.ref}  ${entry.link.url}\n`);
     const until = share.expiresAt ? `until ${share.expiresAt}` : "until you stop it";
     // A hosted page keeps working while this machine sleeps: its answers wait for it (D165).

@@ -5101,6 +5101,8 @@ pub struct CapabilityLink {
     pub url: CapabilityLinkUrl,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub viewer: ::std::option::Option<Viewer>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub warnings: ::std::vec::Vec<Diagnostic>,
 }
 ///`CapabilityLinkExpiresAt`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -16465,6 +16467,8 @@ pub struct PublishReceipt {
     pub version: ::std::num::NonZeroU64,
     #[serde(rename = "versionId")]
     pub version_id: VersionId,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub warnings: ::std::vec::Vec<Diagnostic>,
 }
 ///`RelayAuthorProgressParams`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -22202,6 +22206,8 @@ impl ::std::convert::From<VersionId> for RosterAddParamsVersion {
 pub struct RosterAddResult {
     pub links: ::std::vec::Vec<RespondentLink>,
     pub roster: Roster,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub warnings: ::std::vec::Vec<Diagnostic>,
 }
 ///How many respondents have not opened, are drafting, or submitted in the round.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -24070,6 +24076,8 @@ pub struct ShareStartResult {
     pub token_id: TokenId,
     pub url: ShareStartResultUrl,
     pub via: ShareVia,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub warnings: ::std::vec::Vec<Diagnostic>,
 }
 ///`ShareStartResultArtifactOrigin`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

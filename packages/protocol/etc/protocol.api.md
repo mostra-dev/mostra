@@ -768,6 +768,7 @@ export interface CapabilityLink {
     readonly tokenId: string;
     readonly url: string;
     readonly viewer?: Viewer;
+    readonly warnings?: readonly Diagnostic[];
 }
 
 // @public
@@ -3234,6 +3235,7 @@ export interface PublishReceipt {
     readonly url?: string;
     readonly version: number;
     readonly versionId: string;
+    readonly warnings?: readonly Diagnostic[];
 }
 
 // @public
@@ -4148,6 +4150,7 @@ export interface RosterAddParams {
 export interface RosterAddResult {
     readonly links: readonly RespondentLink[];
     readonly roster: Roster;
+    readonly warnings?: readonly Diagnostic[];
 }
 
 // @public
@@ -4607,6 +4610,7 @@ export interface ShareStartParams {
 export type ShareStartResult = Share & {
     readonly url: string;
     readonly respondents?: readonly RespondentLink[];
+    readonly warnings?: readonly Diagnostic[];
 };
 
 // @public
@@ -4817,7 +4821,7 @@ export const SubmitChannel: z.ZodType<SubmitChannel>;
 export type SubmitDiagnosticCode = (typeof submitDiagnosticCodes)[number];
 
 // @public
-export const submitDiagnosticCodes: readonly ["MOSTRA_SUBMIT_ALREADY", "MOSTRA_SUBMIT_REVISION_MOVED", "MOSTRA_SUBMIT_POLICY_NONE", "MOSTRA_SUBMIT_NOT_FOUND", "MOSTRA_SUBMIT_VIEW_INVALID", "MOSTRA_SUBMIT_SIGNAL_INVALID", "MOSTRA_SUBMIT_CHANNEL_DENIED", "MOSTRA_SUBMIT_BLOCKED", "MOSTRA_SUBMIT_PAUSED"];
+export const submitDiagnosticCodes: readonly ["MOSTRA_SUBMIT_ALREADY", "MOSTRA_SUBMIT_REVISION_MOVED", "MOSTRA_SUBMIT_POLICY_NONE", "MOSTRA_SUBMIT_NOT_FOUND", "MOSTRA_SUBMIT_VIEW_INVALID", "MOSTRA_SUBMIT_SIGNAL_INVALID", "MOSTRA_SUBMIT_CHANNEL_DENIED", "MOSTRA_SUBMIT_BLOCKED", "MOSTRA_SUBMIT_PAUSED", "MOSTRA_SUBMIT_ONCE_SHARED", "MOSTRA_SUBMIT_ONCE_UNSCOPED"];
 
 // @public
 export interface SubmitRequest {

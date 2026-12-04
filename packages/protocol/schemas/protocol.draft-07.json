@@ -2521,6 +2521,13 @@
               "$ref": "#/definitions/Viewer"
             }
           ]
+        },
+        "warnings": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Diagnostic"
+          }
         }
       },
       "required": [
@@ -7011,6 +7018,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "warnings": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Diagnostic"
+          }
         }
       },
       "required": [
@@ -9521,6 +9535,13 @@
           "items": {
             "$ref": "#/definitions/RespondentLink"
           }
+        },
+        "warnings": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Diagnostic"
+          }
         }
       },
       "required": [
@@ -10270,6 +10291,13 @@
           "type": "array",
           "items": {
             "$ref": "#/definitions/RespondentLink"
+          }
+        },
+        "warnings": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Diagnostic"
           }
         }
       },

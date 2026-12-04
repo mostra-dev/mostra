@@ -2465,6 +2465,13 @@
         },
         "viewer": {
           "$ref": "#/$defs/Viewer"
+        },
+        "warnings": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          }
         }
       },
       "required": [
@@ -6819,6 +6826,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "warnings": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          }
         }
       },
       "required": [
@@ -9265,6 +9279,13 @@
           "items": {
             "$ref": "#/$defs/RespondentLink"
           }
+        },
+        "warnings": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          }
         }
       },
       "required": [
@@ -9978,6 +9999,13 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/RespondentLink"
+          }
+        },
+        "warnings": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
           }
         }
       },

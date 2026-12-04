@@ -101,6 +101,24 @@ describe("literal manifests (D51, AU-04)", () => {
   });
 });
 
+describe("a plain once (MT-09, the guardrail for one-answer pages)", () => {
+  const extracted = (submission: string) =>
+    extractManifest(
+      "index.tsx",
+      entry(`export const artifact = defineArtifact({ title: "x", submission: ${submission} });`),
+    ).warnings.map((warning) => [warning.code, warning.severity]);
+
+  it("hints that one answer in total is the default where once names no scope", () => {
+    expect(extracted('{ policy: "once" }')).toEqual([["MOSTRA_SUBMIT_ONCE_UNSCOPED", "hint"]]);
+  });
+
+  it("says nothing where the scope is named, or the policy isn't once", () => {
+    expect(extracted('{ policy: "once", scope: "per-artifact" }')).toEqual([]);
+    expect(extracted('{ policy: "once", scope: "per-viewer" }')).toEqual([]);
+    expect(extracted('{ policy: "epochs" }')).toEqual([]);
+  });
+});
+
 describe("values that need evaluation (AU-07)", () => {
   // Each case names the source text the location must point at.
   const cases: [string, string, string][] = [

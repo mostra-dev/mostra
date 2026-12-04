@@ -296,6 +296,8 @@ export const publishCommand: CommandDef = defineCommand({
       ...(requestId !== undefined ? { requestId } : {}),
     });
     context.record({ event: "publish.done", fields: { reused: receipt.reused, forced: force } });
+    // What the instance says about who can reach the page (a one-answer page shared, MT-09).
+    for (const warning of receipt.warnings ?? []) context.warn(warning);
     // The link is this computer's own, and answers only while Mostra runs here (#287, #297).
     if (receipt.url !== undefined) {
       const local = await localLinksWarning(context, [receipt.url]);
