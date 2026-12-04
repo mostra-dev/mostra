@@ -51,6 +51,7 @@ export const JOB_NAMES = [
   "boundaries",
   "api",
   "licenses",
+  "advisories",
   "rust",
   "conformance",
   "examples",
@@ -247,6 +248,22 @@ export const JOBS: readonly Job[] = [
     steps: () => [
       { label: "license audit", command: "node", args: ["tools/license-audit/cli.ts"] },
     ],
+  },
+  {
+    name: "advisories",
+    summary:
+      "OSV-Scanner over every lockfile: each advisory fixed or explained in osv-scanner.toml (MT-10)",
+    // A new advisory needs no change here to appear: the nightly run checks everything, so an
+    // advisory published against a locked version turns it red until it is fixed or explained.
+    applies: (plan) =>
+      touches(plan, [
+        /(^|\/)pnpm-lock\.yaml$/,
+        /(^|\/)Cargo\.lock$/,
+        /package\.json$/,
+        /^osv-scanner\.toml$/,
+        /^tools\/advisories\//,
+      ]),
+    steps: () => [{ label: "osv-scanner", command: "node", args: ["tools/advisories/cli.ts"] }],
   },
   {
     name: "rust",
