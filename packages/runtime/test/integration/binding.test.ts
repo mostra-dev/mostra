@@ -243,7 +243,13 @@ describe("what one account's push and bindings hold (MT-08)", () => {
     );
     one.socket?.send("x".repeat(70_000));
     expect(await closed).toBe(1009);
-    const three = await dial();
+    // The server frees the place once its side of the connection has closed too.
+    let three = await dial();
+    for (let tries = 0; three.status !== 101 && tries < 40; tries += 1) {
+      expect(three.status).toBe(429);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      three = await dial();
+    }
     expect(three.status).toBe(101);
     two.socket?.close();
     three.socket?.close();
