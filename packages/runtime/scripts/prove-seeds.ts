@@ -1204,7 +1204,7 @@ const SEEDS: readonly Seed[] = [
     file: "../verify/src/recorder.ts",
     from: "    if (error === undefined || error === null) {",
     to: "    if (error === undefined) {",
-    check: ["--project", "integration", "test/integration/verify.test.ts", "-t", "#288"],
+    check: ["--project", "integration", "test/integration/page-errors.test.ts"],
   },
   {
     requirement: "MT-09",
@@ -1212,7 +1212,7 @@ const SEEDS: readonly Seed[] = [
     file: "../verify/src/recorder.ts",
     from: '        kind: message.startsWith("ResizeObserver loop") ? "notice" : "uncaught",',
     to: '        kind: "uncaught",',
-    check: ["--project", "integration", "test/integration/verify.test.ts", "-t", "#288"],
+    check: ["--project", "integration", "test/integration/page-errors.test.ts"],
   },
   {
     requirement: "MT-09",
