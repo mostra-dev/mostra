@@ -15,12 +15,20 @@
  */
 import { existsSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GatewayHome, ok } from "../gateway-home.ts";
-import { mcpAccessToken } from "../oauth-support.ts";
+import {
+  ApiBrowser,
+  authorizeUrl,
+  mcpAccessToken,
+  pkce,
+  register,
+  signIn,
+} from "../oauth-support.ts";
 import { control } from "../operator-support.ts";
 import {
   freePort,
@@ -141,7 +149,8 @@ describe("a chat app's authoring on a machine an operator's key links (MT-08)", 
     });
     expect(created.isError, created.text).toBe(false);
     const { dir } = JSON.parse(created.text) as { dir: string };
-    expect((await verify(client, dir)).status).toBe("pass");
+    const verdict = await verify(client, dir);
+    expect(verdict.status, JSON.stringify(verdict.diagnostics)).toBe("pass");
     const published = await call(client, "artifact_publish", { dir });
     expect(published.isError, published.text).toBe(false);
     expect(new URL((JSON.parse(published.text) as { url: string }).url).host).toBe(
@@ -385,7 +394,8 @@ describe("which machine builds a chat app's page (MT-08)", () => {
     expect(third.isError, third.text).toBe(false);
     const made = JSON.parse(third.text) as { dir: string };
     expect(made.dir.startsWith(laptopWorkspace)).toBe(false);
-    expect((await verify(client, made.dir)).status).toBe("pass");
+    const verdict = await verify(client, made.dir);
+    expect(verdict.status, JSON.stringify(verdict.diagnostics)).toBe("pass");
 
     // A page the laptop holds waits for the laptop; it never goes to the operator's machine.
     const held = await call(client, "artifact_write", {
@@ -395,4 +405,23 @@ describe("which machine builds a chat app's page (MT-08)", () => {
     expect(held.isError).toBe(true);
     expect(held.text).toContain("MOSTRA_REMOTE_NO_INSTANCE");
   }, 600_000);
+
+  it("tells a chat app's consent which machine of the person's builds its pages, and only when one does", async () => {
+    const consentFor = async (name: string): Promise<string> => {
+      const api = `http://api.localhost:${port}`;
+      const redirect = "https://client.example/callback";
+      const clientId = await register(port, redirect, "Consent check");
+      const who = new ApiBrowser(port, `api.localhost:${port}`);
+      const first = await who.ask("GET", authorizeUrl(api, clientId, redirect, pkce().challenge));
+      const back = await signIn(who, first, name);
+      return (await who.ask("GET", `${back.pathname}${back.search}`)).body;
+    };
+    // The laptop (stopped by now) linked under this computer's name, as `mostra login` names it.
+    const machine = hostname().slice(0, 128) || "Mostra instance";
+    const ada = await consentFor("Ada");
+    expect(ada).toContain("Build pages on your machine");
+    expect(ada).toContain(machine);
+    // An account with no machine that builds pages is told nothing of one.
+    expect(await consentFor("Grace")).not.toContain("Build pages on your machine");
+  }, 120_000);
 });
