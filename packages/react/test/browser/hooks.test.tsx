@@ -302,6 +302,9 @@ describe("one field ID used twice (MT-09, #233)", () => {
       await vi.waitFor(() =>
         expect(page.gateway.docs.viewer.fields.get("q.embed")?.value).toBe("yes"),
       );
+      // Once the write is answered the page says saved, with both mounts of the field (#148).
+      await vi.waitFor(() => expect(page.store.pageSave()).toBe("saved"));
+      expect(page.store.unsaved()).toBe(false);
       // One registration, its first mount's declaration.
       expect(page.store.registrations().filter((one) => one.id === "q.embed")).toEqual([
         expect.objectContaining({ label: "Embed it in the first section?" }),
