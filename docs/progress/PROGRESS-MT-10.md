@@ -1,0 +1,25 @@
+# MT-10 progress: the supply chain and the release
+
+**Status:** In progress. A maintenance unit beside MT-08 and MT-09 (D188), from the `main` that includes WP-26 (Mostra 0.23.0) ([specification](../design/work-packages/MT-10.md)). It owns no requirement of its own (D152): its evidence table has one row per item of its scope, and the checks it adds extend their owners' rows. Its scope is the GitHub milestone `MT-10` (Renovate's #145, #146, #121, #122, #179, #180 and #241) and the specification's items.
+
+## Baseline
+
+| | |
+|---|---|
+| Branch | `mt/10-supply-chain`, created from `origin/main` |
+| Starting `HEAD` | `8d9ebcd8` (`origin/main`, 2026-12-04: "MT-09 (part 1 of 2): the launch blockers (#321)") |
+| `git status` | clean |
+| Static jobs | `pnpm check --job format-lint --job types --job build --job boundaries --job api --job docs --job licenses` on `8d9ebcd8`, 2026-12-04, after `pnpm install --frozen-lockfile`: all seven green (format-lint 2019 s, types, build and api 1455 s, docs 1352 s, boundaries 962 s, licenses 46 s; the checkout is on the external disk, so the times are long) |
+| Full baseline | `main`'s nightly and merge-queue runs (MT-09's run 47232719758 on `0a9ca7c1`, green on every leg). A full local `pnpm check` is load-bound on this Mac, as in WP-14 to MT-09 |
+| Predecessors | WP-26 done ([PROGRESS-WP-26](PROGRESS-WP-26.md) on `origin/main`, Mostra 0.23.0); no `RECOVERY-MT-10-*.md` |
+| Beside it | MT-08 (`mt/08-security`, #314) and MT-09 (`mt/09-defects`, part 1 merged as #321) |
+| Local toolchain | Node 24.22.1 (`.node-version`, through fnm), pnpm 12.14.0, osv-scanner 2.7.1, gitsign 0.18.0, macOS 26.2 arm64; the checkout on the external disk `Active` |
+
+**What the repository held on 2026-12-04:**
+- OpenSSF Scorecard 6.2 (v5.6.0, run 2026-12-04T08:05Z on `8d9ebcd8`): Signed-Releases 0 ("not signed or included provenance with any releases"), Vulnerabilities 0 ("50 existing vulnerabilities"), Pinned-Dependencies 9, Branch-Protection 3, Contributors 3, Code-Review 0, Maintained 0, CII-Best-Practices 0, every other check 10.
+- 49 open Dependabot alerts; `osv-scanner scan source -r .` found 51 advisories in 15 packages: npm `@hono/node-server` 2.1.5, `hono` 4.13.13, `tar` 7.5.22 (20), `cross-spawn` 7.0.6, `dompurify` 3.4.16 and 3.4.18, `fast-uri` 3.1.8, `katex` 0.16.47, `launch-editor` 2.14.1, `minimatch` 10.2.3 and 10.2.6, `react-router` 8.5.0, `ws` 8.22.0, `zod` 4.6.5; crates `rustix` 1.1.5 (RUSTSEC-2026-0486) and `webpki-root-certs` 1.0.9 (RUSTSEC-2026-0383). No `osv-scanner.toml`.
+- Release tags are lightweight: GitHub creates `v<version>` when the release workflow publishes the draft. The GitHub release carries the six bundles, their records and `SHA256SUMS`; each bundle's attestation lives only in GitHub's attestation store.
+
+## Decisions
+
+- **M121** (2026-12-04T18:57Z): Mirza's answers to the session's questions: the candidate and the next releases stay below 1.0 (0.24.0, then 0.24.x or 0.25.0), and 1.0 comes at the very end with the release notes, which wait in a scratch folder until then; two pull requests (the supply chain first, the README and the release notes after MT-08 and MT-09); the dependency updates as the session judges most robust; the README's picture and clip come from him at the end; `mostradev.com/use` will be live before the launch; he runs the review of the first pull request.
