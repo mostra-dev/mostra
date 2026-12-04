@@ -111,7 +111,7 @@ MT-08 owns no requirement (D152): one row per advisory finding, each closed thro
 - **The operating layer's side**: re-opening chat-app authoring on the owner host, its egress firewall and the reviewer's sign-in are CP-07's (mostra-cloud#86); the open runtime holds on its own, checked here against a fixture operator module.
 - **WebKit's keyboard**: a key typed as a page takes focus can be lost from the report, never reaching the page (#332).
 - **Build-time reads by native code**: Rolldown and Tailwind's Rust scanner read files themselves; a `browser`-only page's references are refused before the build, so they are given none outside the page, but no OS-level confinement stands behind that check.
-- **Load on this machine**: local runs met verify's readiness bound under load from other work (load average near 30), and a storage-filling e2e case depends on the browser's quota for the disk it runs on; CI's runs are the evidence.
+- **Verify under heavy load, behind the egress guard**: with other work holding this machine's load average near 30, three `browser`-only verifies at once failed one or two of three with `MOSTRA_RUNTIME_NOT_READY` or `MOSTRA_FIELD_ID_UNSTABLE` (each verify taking 90 to 200 s, against 11 s unloaded); the same three with the guard off passed (one trial), and a repeat with the guard on and every proxied request timed passed all three, every request but the event streams answered within 1.2 s. No request was held or refused by the guard. CI's legs pass these cases; the guard now logs what it carried for each run (`verify.egress_carried`), kept with a failed leg's logs, should it recur there.
 
 ## Deviations
 
