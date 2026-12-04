@@ -67,7 +67,7 @@ MT-08 owns no requirement (D152): one row per advisory finding, each closed thro
 | AJ-48 (high): the sender line | verified | "Verified" only beside a provider's handle; Google without a mark | `signin-facts.test.ts`; shell `sender.test.ts` | pass; 3 seeds red, then green |
 | AJ-49 (medium): focus | verified | What a person types into the report stays in the shell while the page takes focus | `isolation.spec.ts -g AJ-49` | pass in three engines (WebKit residual #332); seed red, then green |
 | AJ-50 (medium): page text in the trusted zone | verified | Submit labels checked after NFKC; the confirmation under "From the page" | `isolation.spec.ts -g AJ-50`; shell `page-words.test.ts` | pass; 6 seeds red, then green |
-| AJ-51 (medium): bridge floods | verified | The report opens during a flood | `isolation.spec.ts -g AJ-51`; protocol `bridge.test.ts` | pass; seed red, then green |
+| AJ-51 (medium): bridge floods | verified | The report opens during a flood; what the frame sends past the shell's budget is read in a later second, in order, the latest of each notification and every request up to its bound, so a slow device loses none of a page's messages | `isolation.spec.ts -g AJ-51`; protocol `bridge.test.ts -t budget` | pass; 3 seeds red, then green |
 | AJ-53 (low): sandbox tokens, problem panel | verified | No custom-protocol navigation; twenty blockers listed | `isolation.spec.ts` | pass; 2 seeds red, then green. The rest filed: #329 |
 | AJ-52 (medium): the suffix list | blocked | The operator's step | filed: #328 | external |
 | AJ-04 (high): lockout | verified | Wrong secrets from one address hold back only it | `page-access.test.ts -t AJ-04` | pass; seed red, then green |
@@ -94,7 +94,9 @@ MT-08 owns no requirement (D152): one row per advisory finding, each closed thro
 - **The session's own review** of its diff found, and fixed with tests and seeds red on the old code:
   - a `browser`-only page could still name a file outside its own in a stylesheet's `@import` (Tailwind's and Vite's own resolvers read it, past the module-resolution guard), which loaded a JavaScript module from another directory on the operator's machine; likewise a stylesheet's `url()`, Tailwind's `source(…)`, a CSS module's `composes`, a script's imports, triple-slash references (which the type check reads) and `import.meta.glob` patterns, a module's `new URL(…, import.meta.url)`, and a `tsconfig.json`'s or `package.json`'s paths. Each is refused before the build, in every spelling CSS, JavaScript and JSON allow, and every template and Skill example still passes (`page-code.ts`, `page-code.test.ts`, `authoring.test.ts`, 8 seeds);
   - the hosted draft events' digests (AJ-56) reached the page and the shell too, whose required-answer check and every version's runtime read values: a page now reads its own draft's events with the values its draft holds (`withDraftValues`, found by CI's hosted sign-out and keyboard surfaces);
-  - the "From the page" quote scrolled without being reachable by keyboard (axe `scrollable-region-focusable` at 390 px).
+  - the "From the page" quote scrolled without being reachable by keyboard (axe `scrollable-region-focusable` at 390 px);
+  - the bridge's budget (AJ-51) dropped what the frame sent past it, which on a slow device (a Windows Firefox runner) dropped the page's own readiness: the shell never got ready. What waits is now read in later seconds, in order, the latest of each notification and every request up to `BRIDGE_HELD_MAX` (`bridge.test.ts`, 2 seeds);
+  - two integration groups ran past their deadlines with MT-08's suites (Linux `remote-access`, 660 s; `windows-remote`): `authoring.test.ts` and `storage-bounds.test.ts` run in `extensions` and `conformance` on macOS and Linux, `windows-gateway` and `windows-workers` on Windows.
 - **Claude Opus 5.5**: to be run by Mirza on the candidate.
 
 ## Agent-facing and viewer-facing words for review (D149)
