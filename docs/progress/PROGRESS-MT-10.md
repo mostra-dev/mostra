@@ -23,3 +23,24 @@
 ## Decisions
 
 - **M121** (2026-12-04T18:57Z): Mirza's answers to the session's questions: the candidate and the next releases stay below 1.0 (0.24.0, then 0.24.x or 0.25.0), and 1.0 comes at the very end with the release notes, which wait in a scratch folder until then; two pull requests (the supply chain first, the README and the release notes after MT-08 and MT-09); the dependency updates as the session judges most robust; the README's picture and clip come from him at the end; `mostradev.com/use` will be live before the launch; he runs the review of the first pull request.
+- **D191** (items 1 to 6): the scope and order, each dependency update on its own, the advisories check and `osv-scanner.toml`'s policy, keyless signed tags, the provenance on the release, and how anyone checks a release.
+
+## What was built
+
+| Part | Where | What it does |
+|---|---|---|
+| The advisories check | `tools/advisories/` (`cli.ts`, `policy.ts`, `osv-scanner.json`), `tools/check/jobs.ts`, `tools/check/matrix.ts`, `osv-scanner.toml` | `pnpm check --job advisories`, a static leg: OSV-Scanner 2.7.1 (pinned by SHA-256 per platform) over every lockfile; each advisory fixed or explained, one entry each with a reason and a review date at most 183 days away; stale, expired, duplicate or package-wide explanations fail it |
+| Signed release tags | `packages/bundle/scripts/release-tag.ts`, `packages/bundle/gitsign.json`, `.github/workflows/release.yml` (`publish`, `tag`), `release-build.yml` | gitsign 0.18.0 signs `v<version>` keylessly as `release.yml` on `main`, verifies it (`git verify-tag`, `gitsign verify-tag` with the identity) and pushes it before the draft is published on it; a later job verifies it from a fresh clone; every rehearsal downloads the pinned gitsign |
+| The provenance asset | `packages/bundle/scripts/provenance.ts`, `github-release.ts` (`draft`, `publish`, `provenance`, `state` by the API) | The archives' SLSA attestation as `mostra-<version>.intoto.jsonl` on the release, checked to attest exactly `SHA256SUMS`'s archives and verified offline with `gh attestation verify --bundle --signer-workflow` before publishing |
+| Verifying a release | `SECURITY.md`, the release notes' footer (`notes.ts`) | How anyone verifies a tag, a bundle and an npm package |
+| Dependency updates | #145, #146, #121, #122, #179 (with the bundles' Node.js 24.22.3 pins), #180 (typify and schemars held at 0.8, #343), #241; #338 (DOMPurify, fast-uri, launch-editor, Zod overrides; Excalidraw's Sass removed from the workspace and from the kit's on-demand installs); #340 (rustix, webpki-root-certs); `cross-spawn` and `tar` 8 once 7 days old | Each merged on its own with `ci:full` |
+| Scorecard's Pinned-Dependencies | `tools/deploy/test/caddy/Dockerfile` | Caddy's images by digest |
+| Renovate | `renovate.json` | typify and schemars in a group of their own |
+| The npm smoke tests' failure message | `packages/bundle/scripts/npm-smoke.sh`, `npm-old-node.sh` | `tail -n 20`: Git for Windows' tail refused the obsolete `tail -20` with two files, and #145's Windows arm64 leg lost the install's error |
+| Dossier and playbooks | D191, M121; REPO_STANDARDS §2, §6, §9, §10; VERIFIED_FACTS (MT-10); `docs/agents/handle-an-advisory.md` (new), `release.md`; `packages/bundle/AGENTS.md` | |
+
+## Issues filed
+
+- #342: two browser-suite timing failures on #121 (IN-03 on Linux WebKit, AC-08 on macOS Chromium), in code MT-10 doesn't touch.
+- #343: `mostra-host-codegen` to typify 0.10 and schemars 0.9, after the release.
+- #220: another occurrence on #145.
