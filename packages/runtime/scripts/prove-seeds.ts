@@ -10597,6 +10597,14 @@ const SEEDS: readonly Seed[] = [
     check: ["specs/isolation.spec.ts", "-g", "secret"],
     e2e: true,
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-56: a page reads its own draft's events as digests, not values",
+    file: "src/interaction/index.ts",
+    from: '  if (!changes?.some((change) => change["digest"] !== undefined)) return event;',
+    to: "  if (changes !== undefined) return event;",
+    check: integration("storage-bounds.test.ts", "digest"),
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");

@@ -163,6 +163,16 @@ describe("what one page's drafts hold, and what their events keep (MT-08)", () =
     }, 30_000);
     expect(seen).not.toContain(marker);
     expect(seen).toMatch(/"digest":"[0-9a-f]{64}"/);
+    // The page itself, and the shell, still read the values in their own draft's events: the
+    // shell judges required answers and the page syncs its tabs from them (every version's runtime
+    // reads `value`).
+    const polled = await browser.fetchJson(
+      opened.frameOrigin,
+      `/_mostra/v/${REVISION}/events/poll?view=${opened.viewId}&wait=0&cursor=0`,
+    );
+    expect(polled.status, polled.body).toBe(200);
+    expect(polled.body).toContain(`${marker}-4`);
+    expect(polled.body).not.toContain('"digest"');
   }, 120_000);
 
   it("counts new anonymous viewers from one address past its bound as one (AJ-14)", async () => {
