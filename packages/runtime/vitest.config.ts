@@ -96,6 +96,9 @@ const CORE_OVERFLOW = ["test/integration/deps.test.ts"];
 // the runtime's suites: macOS `verify` reached its 10 minutes with #288's inside `verify.test.ts`
 // (CI run 47226995962), and on Windows `windows-verify` holds `verify.test.ts` near its 14.
 const PAGE_ERRORS = "test/integration/page-errors.test.ts";
+// MT-09: verify with its browser on a volume mounted without owners (#106), a disk image made and
+// filled with the browser (about a minute on macOS, skipped elsewhere), beside PAGE_ERRORS.
+const NO_OWNERS = "test/integration/noowners.test.ts";
 export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: string[] }> = {
   core: {
     include: ["test/integration/**/*.test.ts"],
@@ -110,6 +113,7 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
       KIT_PARTS,
       KIT_LIBRARIES,
       PAGE_ERRORS,
+      NO_OWNERS,
     ],
   },
   kit: { include: [KIT_LIBRARIES], exclude: [] },
@@ -126,7 +130,7 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
   // 460 s on macOS, which beside the CLI's suites ran `clients` past its deadline (WP-18).
   conformance: { include: [KIT_PARTS], exclude: [] },
   // Its other modes (standalone, unscripted, broken), apart since WP-20's review ports.
-  "conformance-adapters": { include: [PAGE_ERRORS], exclude: [] },
+  "conformance-adapters": { include: [PAGE_ERRORS, NO_OWNERS], exclude: [] },
   // The Windows legs (WP-W1, WP-W2, D146): every suite, in groups one machine each (Windows arm64
   // runs them about twice as slowly as x64). They partition the files too, in their own way: a
   // test (`windows-groups.test.ts`) keeps every suite in exactly one of them. `windows-clients` is
@@ -210,7 +214,7 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
   "windows-clients": { include: [], exclude: [] },
   // The conformance kit's TypeScript reference host, apart from the other clients (WP-18, #225).
   "windows-conformance": { include: [], exclude: [] },
-  "windows-conformance-adapters": { include: [PAGE_ERRORS], exclude: [] },
+  "windows-conformance-adapters": { include: [PAGE_ERRORS, NO_OWNERS], exclude: [] },
 };
 const group = process.env["MOSTRA_TEST_GROUP"];
 const integrationFiles = group

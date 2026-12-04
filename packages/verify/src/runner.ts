@@ -115,6 +115,17 @@ const shellMarks =
  * How long after its deadline a render is abandoned: its browser context is closed, which ends a
  * page that blocks its own main thread without touching other runs' pages (Opus review finding 5).
  */
+/**
+ * The verify browser's own switches (MT-09, #106). On macOS a browser on an external disk is
+ * behind the system's privacy control for removable volumes: its separate GPU process can't read
+ * the browser's own files there (`icudtl.dat`), exits at its start, and after six tries Chromium
+ * ends the browser ("GPU process isn't usable"), so no page renders. The GPU runs inside the
+ * browser's own process instead, which reads them; it draws the same pixels with the same
+ * renderer, from any disk. (`--disable-gpu-sandbox` alone was tried: it lets one page render, and
+ * the browser still ends within a few.)
+ */
+const BROWSER_ARGS: readonly string[] = process.platform === "darwin" ? ["--in-process-gpu"] : [];
+
 const RENDER_ABANDON_MS = 1_000;
 /** The time the smoke test leaves before the run's deadline, for the regression stage after it. */
 const SMOKE_RESERVE_MS = 5_000;
@@ -193,7 +204,7 @@ export function createRunner(options: RunnerOptions = {}): Runner {
     // Every render asks for the browser here, so the check above catches one that died between
     // two renders, whatever killed it.
     const started: Promise<Browser> = chromium
-      .launch({ headless: true })
+      .launch({ headless: true, args: [...BROWSER_ARGS] })
       .catch((error: unknown) => {
         if (browser === started) browser = undefined;
         if (browserMissing(error)) {
