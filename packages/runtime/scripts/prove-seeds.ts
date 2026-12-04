@@ -1458,6 +1458,14 @@ const SEEDS: readonly Seed[] = [
     check: ["--project", "browser", "test/browser/hooks.test.tsx", "-t", "MT-09, #233"],
     cwd: "../react",
   },
+  {
+    requirement: "MT-09",
+    name: "#260: an artifact-scoped field the source still uses is reported removed",
+    file: "src/verify/regression.ts",
+    from: '  const covers = coverageMatcher(candidate.fields, "all");',
+    to: "  const covers = coverageMatcher(candidate.fields);",
+    check: ["--project", "unit", "test/unit/verify.test.ts", "-t", "#260"],
+  },
   // MT-06: signing out (#204) and the metering window (#203). Each item's check goes red on a
   // violation planted where it is enforced (`--only MT-06`, `--name "sign-out:"` for one item).
   {

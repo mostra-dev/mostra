@@ -215,3 +215,61 @@ export default function Page() {
     VERIFY_MS,
   );
 });
+
+describe("a field used only inside a tab that isn't the default (#260)", () => {
+  /** A page whose shared field mounts only in its second and third tabs. */
+  const page = (
+    heading: string,
+  ): string => `import { defineArtifact, useField } from "@mostra/react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+export const artifact = defineArtifact({ title: "Lists in tabs" });
+
+function List(props: { readonly name: string }) {
+  const [done, setDone] = useField<Record<string, boolean>>("list.done", {}, { scope: "artifact" });
+  return (
+    <label>
+      <input
+        type="checkbox"
+        checked={done[props.name] === true}
+        onChange={(event) => setDone({ ...done, [props.name]: event.target.checked })}
+      />
+      {props.name} done
+    </label>
+  );
+}
+
+export default function Page() {
+  return (
+    <main style={{ padding: 24 }}>
+      <h1>${heading}</h1>
+      <Tabs defaultValue="a">
+        <TabsList>
+          <TabsTrigger value="a">Plan</TabsTrigger>
+          <TabsTrigger value="b">Week one</TabsTrigger>
+          <TabsTrigger value="c">Week two</TabsTrigger>
+        </TabsList>
+        <TabsContent value="a"><p>The plan, without a list.</p></TabsContent>
+        <TabsContent value="b"><List name="one" /></TabsContent>
+        <TabsContent value="c"><List name="two" /></TabsContent>
+      </Tabs>
+    </main>
+  );
+}
+`;
+
+  it(
+    "raises no regression for it",
+    async () => {
+      const dir = artifact("tab-field", { "index.tsx": page("Lists") });
+      const first = await client.call("artifact/publish", { source: { path: dir } }, VERIFY_MS);
+      result(first);
+      // Something unrelated changes; the field still mounts only in the other tabs.
+      writeFileSync(join(dir, "index.tsx"), page("Lists, renamed"));
+      const again = await verify(dir);
+      expect(find(again, "MOSTRA_REGRESSION_FIELD_REMOVED")).toEqual([]);
+      // A field really removed from the source still is reported: the unit suite's case.
+    },
+    VERIFY_MS,
+  );
+});
