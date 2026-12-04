@@ -1,0 +1,26 @@
+# Advisories that OSV knows for a version locked here and that don't reach Mostra's users, each
+# with the reason and the day it is reviewed again (effectiveUntil: OSV-Scanner reports it again
+# after that day). Everything else is fixed by taking a fixed release. `pnpm check --job
+# advisories` holds this file to that: one entry per advisory, a reason, a review date at most six
+# months away, and no entry once its advisory is gone (tools/advisories, MT-10, D191;
+# docs/agents/handle-an-advisory.md). OpenSSF Scorecard's Vulnerabilities check reads it too.
+
+# minimatch 10.2.3 (API Extractor's exact pin) and 10.2.6 (ESLint's and typescript-eslint's):
+# fixed only in minimatch 11, which none of those ranges admits.
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+effectiveUntil = 2027-03-04
+reason = "Denial of service through a pathological glob pattern. Only the repository's own lint and API report tools (API Extractor, ESLint, typescript-eslint) use this minimatch, with glob patterns written in this repository; nothing Mostra publishes or ships in a runtime bundle depends on it. Fixed only in minimatch 11, outside those tools' ranges: review when they move to it."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+effectiveUntil = 2027-03-04
+reason = "minimatch.escape() output can match more or less than its literal input. Only the repository's own lint and API report tools use this minimatch (API Extractor, ESLint, typescript-eslint), and none of them escapes text from outside the repository; nothing Mostra publishes or ships depends on it. Fixed only in minimatch 11, outside those tools' ranges: review when they move to it."
+
+# KaTeX 0.16.47: Mermaid 11's, inside @excalidraw/mermaid-to-excalidraw, which Excalidraw uses to
+# turn Mermaid text into a drawing. The kit's own math and Mermaid modules use KaTeX 0.19.1 and
+# Mermaid 12 (KaTeX 0.18.10), which the advisory doesn't affect.
+[[IgnoredVulns]]
+id = "GHSA-238p-pmpm-9mq7"
+effectiveUntil = 2027-03-04
+reason = "Low severity (CVSS 2.1): KaTeX's trust option can be bypassed only through a prototype pollution that already exists in the page. It reaches the kit's on-demand whiteboard (Excalidraw) only through Mermaid 11's import of Mermaid text into a drawing, whose range (^0.16.47) admits no fixed KaTeX (0.18.2 and later); the kit's math and Mermaid modules use KaTeX 0.19.1 and 0.18.10. Review when Excalidraw moves to Mermaid 12."
