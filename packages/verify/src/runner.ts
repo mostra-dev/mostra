@@ -367,8 +367,10 @@ async function capturePage(
       | undefined;
     let rect = placed?.rect;
     let layer: AnchorLayer = placed?.layer ?? "rect";
-    if (!rect && request.anchor.rect) {
-      // An older page: the anchor's box, in document coordinates, scrolled to.
+    // An older page, whose client runtime has no probe to ask: the anchor's box, in document
+    // coordinates, scrolled to. A page that answered without a place has none: its crop says so
+    // rather than showing another place (MT-09, #250).
+    if (!rect && placed === undefined && request.anchor.rect) {
       const box = request.anchor.rect;
       const scrolled = await frame.evaluate(
         ({ y, height }) => {

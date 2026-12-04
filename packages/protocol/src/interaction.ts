@@ -645,6 +645,18 @@ export interface ResultComment {
     readonly frames?: readonly { readonly selector: string; readonly served: boolean }[];
     /** What the target is, for people. */
     readonly label?: string;
+    /** The page's own name for the target: its field, or a `data-mostra-anchor` (MT-09, #250). */
+    readonly stable?: {
+      readonly kind: "field" | "anchor";
+      readonly id: string;
+      readonly tag?: string;
+    };
+    /** The tab or other hidden part of the page the target was in (MT-09, #250). */
+    readonly context?: {
+      readonly kind: "tab" | "details" | "named";
+      readonly label: string;
+      readonly index?: number;
+    };
   };
   /**
    * The screenshot crop (D23). `state` says whether it was captured when the viewer submitted:
@@ -813,6 +825,20 @@ export const ResultComment: z.ZodType<ResultComment> = z
         .readonly()
         .exactOptional(),
       label: z.string().exactOptional(),
+      stable: z
+        .object({
+          kind: z.enum(["field", "anchor"]),
+          id: z.string(),
+          tag: z.string().exactOptional(),
+        })
+        .exactOptional(),
+      context: z
+        .object({
+          kind: z.enum(["tab", "details", "named"]),
+          label: z.string(),
+          index: z.int().exactOptional(),
+        })
+        .exactOptional(),
     }),
     crop: z.object({
       path: z.string(),

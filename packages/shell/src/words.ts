@@ -302,6 +302,16 @@ export const REVIEW_WORDS = {
   cropAlt: (label: string | undefined): string =>
     label ? `The place this comment points at: ${label}` : "The place this comment points at",
   otherPage: (page: string): string => `On ${page}`,
+  /**
+   * Where a comment's place is when it was made inside a tab or another part of the page that can
+   * be hidden (MT-09, #250): showing the comment shows that part again.
+   */
+  inContext: (context: { readonly kind: string; readonly label: string }): string =>
+    context.label === ""
+      ? "In a part of the page that can be hidden"
+      : context.kind === "tab"
+        ? `In the tab \u201c${context.label}\u201d`
+        : `In \u201c${context.label}\u201d`,
   failed: "The comment couldn't be saved. Try again.",
   mentionUnknown: "Someone you mentioned can't be mentioned on this page.",
 } as const;

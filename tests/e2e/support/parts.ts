@@ -24,6 +24,8 @@ export const SPEC_SECONDS: Readonly<Record<string, number>> = {
   "mcp-apps.spec.ts": 62,
   "review.spec.ts": 59,
   "review-surfaces.spec.ts": 58,
+  // MT-09: a comment in a tab with its crop, and the selection's button in both themes.
+  "review-tabs.spec.ts": 57,
   "hosted.spec.ts": 56,
   "gateway.spec.ts": 45,
   "kit.spec.ts": 44,

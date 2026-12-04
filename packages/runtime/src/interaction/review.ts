@@ -834,6 +834,8 @@ export function resultComment(
       ...pick("provider"),
       ...pick("frames"),
       ...pick("label"),
+      ...pick("stable"),
+      ...pick("context"),
     },
     crop:
       thread.crop.state === "captured"
@@ -885,6 +887,17 @@ function whereParts(anchor: ResultComment["anchor"]): string[] {
     parts.push(
       `inside ${anchor.frames.map((frame) => `${frame.served ? "served" : "opaque"} frame ${code(frame.selector)}`).join(", then ")}`,
     );
+  }
+  if (anchor.stable !== undefined) {
+    parts.push(
+      anchor.stable.kind === "field"
+        ? `field ${code(anchor.stable.id)}`
+        : `anchor ${code(anchor.stable.id)}`,
+    );
+  }
+  if (anchor.context !== undefined) {
+    const what = { tab: "the tab", details: "the section", named: "the part" }[anchor.context.kind];
+    parts.push(`in ${what} ${quoted(anchor.context.label)}`);
   }
   if (anchor.page !== undefined) parts.push(`page ${code(anchor.page)}`);
   if (anchor.reviewSetId !== undefined) {

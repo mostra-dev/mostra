@@ -12,7 +12,14 @@
  * its coordinates, its frame's selector and the crop.
  */
 import type { AnchorLayer, AnchorRect, ReviewAnchor } from "@mostra/protocol";
-import { cssPath, describe, describeSelection, resolveAnchor, selectionRange } from "./anchors.ts";
+import {
+  cssPath,
+  describe,
+  describeSelection,
+  resolveAnchor,
+  revealContext,
+  selectionRange,
+} from "./anchors.ts";
 import { anchorProviders } from "./registry.ts";
 
 /** The nested review protocol's message key: `{ [NESTED]: "hitTest" | "resolve" | "answer", id, … }`. */
@@ -257,9 +264,29 @@ export async function locate(doc: Document, anchor: ReviewAnchor): Promise<Locat
   };
 }
 
-/** Scrolls an anchor's place to the middle of the viewport; answers whether it was found. */
+/** Waits for the page to render what a change asked for: two frames, so React has committed. */
+function rendered(view: Window): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = view.setTimeout(resolve, 250);
+    view.requestAnimationFrame(() =>
+      view.requestAnimationFrame(() => {
+        view.clearTimeout(timer);
+        resolve();
+      }),
+    );
+  });
+}
+
+/**
+ * Scrolls an anchor's place to the middle of the viewport; answers whether it was found. A place in
+ * a container that isn't shown is shown first, as a person would show it (its tab chosen, its
+ * `details` opened; MT-09, #250), so opening a thread, and its crop, bring the place back.
+ */
 export async function scrollTo(doc: Document, anchor: ReviewAnchor): Promise<Located> {
   const view = doc.defaultView;
+  if (view && anchor.context && (anchor.frames ?? []).length === 0) {
+    if (revealContext(doc, anchor.context)) await rendered(view);
+  }
   const placed = await locate(doc, anchor);
   if (!view || !placed.rect || placed.layer === "none") return placed;
   const top =
@@ -377,12 +404,22 @@ const SELECTION_SETTLE_MS = 150;
  * settles, and nothing once the selection ends (WP-20, after Mirza's review). Words typed into a
  * field are the viewer's own answer, not the page's, and are never offered.
  */
-export function watchSelections(doc: Document, tell: (rect?: AnchorRect) => void): void {
+export function watchSelections(
+  doc: Document,
+  tell: (rect?: AnchorRect) => void,
+  /** Whether a pointer is down in the page as this starts: the drag that made the first selection. */
+  pressedAtStart = false,
+): void {
   const view = doc.defaultView;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let shown = false;
+  // While a pointer is down the viewer is still choosing the words: the shell hears of them once
+  // the pointer comes up, so its button stands where the selection ended and stays there while the
+  // pointer travels to it (MT-09, #257).
+  let pressed = pressedAtStart;
   const check = (): void => {
     timer = undefined;
+    if (pressed) return;
     const selection = doc.getSelection();
     const active = doc.activeElement;
     const typing =
@@ -411,6 +448,21 @@ export function watchSelections(doc: Document, tell: (rect?: AnchorRect) => void
     if (timer !== undefined) clearTimeout(timer);
     timer = setTimeout(check, SELECTION_SETTLE_MS);
   };
+  doc.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (event.isPrimary) pressed = true;
+    },
+    { capture: true, passive: true },
+  );
+  const up = (): void => {
+    if (!pressed) return;
+    pressed = false;
+    later();
+  };
+  view?.addEventListener("pointerup", up, { capture: true, passive: true });
+  view?.addEventListener("pointercancel", up, { capture: true, passive: true });
+  view?.addEventListener("blur", up);
   doc.addEventListener("selectionchange", later);
   // A selection moves with the page under it.
   view?.addEventListener("scroll", () => (shown ? later() : undefined), { passive: true });

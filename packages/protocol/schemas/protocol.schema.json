@@ -7871,6 +7871,53 @@
             },
             "label": {
               "type": "string"
+            },
+            "stable": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "field",
+                    "anchor"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "tag": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ]
+            },
+            "context": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "tab",
+                    "details",
+                    "named"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "index": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "kind",
+                "label"
+              ]
             }
           }
         },
@@ -8518,6 +8565,57 @@
         "selection": {
           "type": "boolean",
           "const": true
+        },
+        "stable": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "field",
+                "anchor"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "tag": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,63}$"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ]
+        },
+        "context": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "tab",
+                "details",
+                "named"
+              ]
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            }
+          },
+          "required": [
+            "kind",
+            "label"
+          ]
         }
       },
       "description": "Where a comment points: provider data, data-review-id, W3C selectors, coordinates with viewport, page and candidate."

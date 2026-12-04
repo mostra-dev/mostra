@@ -3678,6 +3678,16 @@ export interface ResultComment {
             readonly served: boolean;
         }[];
         readonly label?: string;
+        readonly stable?: {
+            readonly kind: "field" | "anchor";
+            readonly id: string;
+            readonly tag?: string;
+        };
+        readonly context?: {
+            readonly kind: "tab" | "details" | "named";
+            readonly label: string;
+            readonly index?: number;
+        };
     };
     readonly crop: {
         readonly path: string;
@@ -3834,6 +3844,11 @@ export const REVIEW_TRACK_MAX = 2e3;
 export interface ReviewAnchor {
     readonly appearance?: "light" | "dark";
     readonly candidateId?: string;
+    readonly context?: {
+        readonly kind: "tab" | "details" | "named";
+        readonly label: string;
+        readonly index?: number;
+    };
     readonly frames?: readonly {
         readonly selector: string;
         readonly served: boolean;
@@ -3862,6 +3877,11 @@ export interface ReviewAnchor {
     readonly slide?: {
         readonly index: number;
         readonly step: number;
+    };
+    readonly stable?: {
+        readonly kind: "field" | "anchor";
+        readonly id: string;
+        readonly tag?: string;
     };
     readonly time?: number;
     readonly viewport?: {
