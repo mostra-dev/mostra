@@ -3030,6 +3030,45 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
+        },
+        "limit": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "unit": {
+              "type": "string",
+              "enum": [
+                "bytes",
+                "count"
+              ]
+            },
+            "limit": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "used": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "requested": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "name",
+            "unit",
+            "limit",
+            "used",
+            "requested"
+          ]
         }
       },
       "required": [

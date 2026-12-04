@@ -374,12 +374,22 @@ describe("shared state when a share goes wrong (the review of #321)", () => {
     await connected();
 
     // Finding 2: a share whose link the server refuses changes nothing: the home keeps its state.
+    // The refusal names the limit's numbers (#271): in the JSON error for an agent, and in the
+    // words a person reads, in units a person reads.
+    const figures = { name: "links", unit: "count", limit: 1000, used: 1000, requested: 1 };
     await operatorLimits({
-      link: { code: "MOSTRA_REMOTE_LIMIT_REACHED", message: "No more links." },
+      link: { code: "MOSTRA_REMOTE_LIMIT_REACHED", message: "No more links.", limit: figures },
     });
     try {
       const refused = await json(["share", id, "--cloud"]);
       expect(refused.ok).toBe(false);
+      const ran = await cli(["share", id, "--cloud", "--json"], { env: home.env });
+      const error = envelope(ran).error as { message?: string; limit?: unknown } | undefined;
+      expect(error?.limit).toEqual(figures);
+      const said = "The links limit is 1,000; 1,000 is used, and this needs 1 more.";
+      expect(error?.message).toContain(said);
+      const plain = await cli(["share", id, "--cloud"], { env: home.env });
+      expect(plain.stderr).toContain(said);
     } finally {
       await operatorLimits({});
     }

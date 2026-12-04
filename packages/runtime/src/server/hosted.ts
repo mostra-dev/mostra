@@ -86,7 +86,7 @@ import {
   quarantineReasonOf,
 } from "./hosted-pages.ts";
 import type { Meter } from "./metering.ts";
-import type { Operator } from "./operator.ts";
+import { limitDetails, type Operator } from "./operator.ts";
 import { createHostedRelay } from "./relay.ts";
 import { purgeArtifact } from "./remove.ts";
 import type { Routing } from "./routing.ts";
@@ -255,6 +255,11 @@ export interface HostedServices {
 
 function refuse(code: Parameters<typeof createDiagnostic>[0], message: string): RpcError {
   return new RpcError(createDiagnostic(code, { message }));
+}
+
+/** A refusal of the operator's `limits`, with its numbers when it gave them (#271). */
+function refuseLimit(verdict: Parameters<typeof limitDetails>[0]): RpcError {
+  return new RpcError(createDiagnostic("MOSTRA_REMOTE_LIMIT_REACHED", limitDetails(verdict)));
 }
 
 /** Opens the parts of a hosted home over its ledger. */
@@ -835,7 +840,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
         "The server's operator didn't answer in time; try minting the link again.",
       );
     }
-    if (verdict.allowed === false) throw refuse("MOSTRA_REMOTE_LIMIT_REACHED", verdict.message);
+    if (verdict.allowed === false) throw refuseLimit(verdict);
   };
   const limitedLinks = (method: MethodHandler): MethodHandler => ({
     definition: method.definition,
@@ -1104,7 +1109,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
           "The server's operator didn't answer in time; the share is tried again later.",
         );
       }
-      if (verdict.allowed === false) throw refuse("MOSTRA_REMOTE_LIMIT_REACHED", verdict.message);
+      if (verdict.allowed === false) throw refuseLimit(verdict);
     }
     const route = routeFor(params.artifactId, link);
     if (registry.hasVersion(version.versionId)) {
@@ -1174,7 +1179,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
             "The server's operator didn't answer in time; the push is tried again later.",
           );
         }
-        if (verdict.allowed === false) throw refuse("MOSTRA_REMOTE_LIMIT_REACHED", verdict.message);
+        if (verdict.allowed === false) throw refuseLimit(verdict);
       }
     }
     const missing = missingOf([...new Set(clientFiles.map(([, , sha]) => sha))]);

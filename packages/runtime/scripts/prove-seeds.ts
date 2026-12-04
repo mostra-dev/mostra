@@ -1502,6 +1502,58 @@ const SEEDS: readonly Seed[] = [
     check: e2e("never opens"),
     e2e: true,
   },
+  {
+    requirement: "MT-09",
+    // Red only where the browser sits on a real external disk: prove it with
+    // MOSTRA_TEST_EXTERNAL_VOLUME=<a directory on one>. A disk image isn't behind the privacy
+    // control for removable volumes, so CI's runners pass either way.
+    name: "#106: verify's browser runs its GPU process apart, which can't read an external disk",
+    file: "../verify/src/runner.ts",
+    from: 'process.platform === "darwin" ? ["--in-process-gpu"] : [];',
+    to: 'process.platform === "darwin" ? [] : [];',
+    check: integration("noowners.test.ts"),
+    platform: "darwin",
+  },
+  {
+    requirement: "MT-09",
+    name: "#269: the shell's source map is served beside its scripts",
+    file: "src/gateway/index.ts",
+    from: '  return path.startsWith("/assets/") && !path.endsWith(".map");',
+    to: '  return path.startsWith("/assets/");',
+    check: unit("shell-assets.test.ts"),
+  },
+  {
+    requirement: "MT-09",
+    name: "#270: the public health route says how many homes are open",
+    file: "src/server/index.ts",
+    from: '      json(response, 200, { status: "ok" });',
+    to: '      json(response, 200, { status: "ok", homes: data.open().length });',
+    check: integration("server.test.ts"),
+  },
+  {
+    requirement: "MT-09",
+    name: "#270: the operator's handle can't say how many homes are open",
+    file: "src/server/handle.ts",
+    from: "      return options.data().open().length;",
+    to: '      throw new Error("not served");',
+    check: integration("operator.test.ts", "names a limit"),
+  },
+  {
+    requirement: "MT-09",
+    name: "#271: a limit's refusal leaves its numbers out of the words",
+    file: "src/server/operator.ts",
+    from: "  return { message: `${joined}${describeLimit(verdict.limit)}`, limit: verdict.limit };",
+    to: "  return { message: said, limit: verdict.limit };",
+    check: integration("operator.test.ts", "names a limit"),
+  },
+  {
+    requirement: "MT-09",
+    name: "#271: a limit's refusal leaves its numbers off the diagnostic",
+    file: "src/server/operator.ts",
+    from: "  return { message: `${joined}${describeLimit(verdict.limit)}`, limit: verdict.limit };",
+    to: "  return { message: `${joined}${describeLimit(verdict.limit)}` };",
+    check: integration("operator.test.ts", "names a limit"),
+  },
   // MT-06: signing out (#204) and the metering window (#203). Each item's check goes red on a
   // violation planted where it is enforced (`--only MT-06`, `--name "sign-out:"` for one item).
   {

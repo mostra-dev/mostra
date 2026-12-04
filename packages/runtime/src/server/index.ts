@@ -510,7 +510,9 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
       }
     }
     if (host === apiHost && request.method === "GET" && path === "/health") {
-      json(response, 200, { status: "ok", homes: data.open().length });
+      // Up, and nothing more (#270): how many homes are open is the operator's to read, through
+      // its handle (`openHomes`), never anyone's who can reach this route.
+      json(response, 200, { status: "ok" });
       return;
     }
     if (perIpRequests) {

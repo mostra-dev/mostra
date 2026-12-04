@@ -1157,6 +1157,9 @@ export interface DepsAddResult {
 }
 
 // @public
+export function describeLimit(figures: LimitFigures): string;
+
+// @public
 export function deserializeAll(batches: readonly unknown[], options?: ValueReaderOptions): Promise<unknown>;
 
 // @public
@@ -1212,6 +1215,7 @@ export interface Diagnostic {
     readonly docs: string;
     readonly fix?: DiagnosticFix;
     readonly hint?: string;
+    readonly limit?: LimitFigures;
     readonly location?: DiagnosticLocation;
     readonly message: string;
     readonly phase: DiagnosticPhase;
@@ -1238,6 +1242,7 @@ export interface DiagnosticDetails {
     readonly count?: number;
     readonly fix?: DiagnosticFix;
     readonly hint?: string;
+    readonly limit?: LimitFigures;
     readonly location?: DiagnosticLocation;
     readonly message: string;
 }
@@ -1667,6 +1672,9 @@ export interface FollowRequest {
 
 // @public
 export const FollowRequest: z.ZodType<FollowRequest>;
+
+// @public
+export function formatAmount(value: number, unit: LimitFigures["unit"]): string;
 
 // @public
 export type Frame = {
@@ -2213,6 +2221,18 @@ export interface LicensePolicy {
 
 // @public
 export const LicensePolicy: z.ZodType<LicensePolicy>;
+
+// @public
+export interface LimitFigures {
+    readonly limit: number;
+    readonly name: string;
+    readonly requested: number;
+    readonly unit: "bytes" | "count";
+    readonly used: number;
+}
+
+// @public
+export const LimitFigures: z.ZodType<LimitFigures>;
 
 // @public
 export class LineSplitter {

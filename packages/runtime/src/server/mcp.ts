@@ -41,7 +41,7 @@ import { attachInProcess, type SocketClient } from "../protocol-server/index.ts"
 import type { Authenticated } from "./auth.ts";
 import type { HostedHome } from "./hosted.ts";
 import type { Meter } from "./metering.ts";
-import type { Operator } from "./operator.ts";
+import { limitDetails, type Operator } from "./operator.ts";
 
 /** How long a relayed authoring step may take: verify and publish can take minutes. */
 const AUTHOR_TIMEOUT_MS = 10 * 60_000;
@@ -274,7 +274,7 @@ export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
       if (verdict.allowed === false || verdict.allowed === "unavailable") {
         const diagnostic =
           verdict.allowed === false
-            ? createDiagnostic("MOSTRA_REMOTE_LIMIT_REACHED", { message: verdict.message })
+            ? createDiagnostic("MOSTRA_REMOTE_LIMIT_REACHED", limitDetails(verdict))
             : createDiagnostic("MOSTRA_REMOTE_OPERATOR_UNAVAILABLE", {
                 message: "The server's operator didn't answer in time; try again shortly.",
               });
