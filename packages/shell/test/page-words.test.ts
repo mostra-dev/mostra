@@ -60,8 +60,12 @@ describe("a page's words in the trusted zone (AJ-50)", () => {
         data: "confirm",
       }),
     );
-    expect(html).toContain("<figcaption>From the page</figcaption>");
-    expect(html).toContain("<blockquote>Re-enter your password</blockquote>");
+    // The caption names the quote, which a keyboard can reach to scroll a long one.
+    const caption = /<figcaption id="([^"]+)">From the page<\/figcaption>/.exec(html)?.[1];
+    expect(caption, html).toBeDefined();
+    expect(html).toContain(
+      `<blockquote tabindex="0" aria-labelledby="${caption}">Re-enter your password</blockquote>`,
+    );
     expect(html).toContain('data-mostra-from-page="confirm"');
   });
 

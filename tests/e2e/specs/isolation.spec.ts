@@ -162,13 +162,19 @@ test.describe("a hosted page against the trusted chrome (MT-08)", () => {
     // Location is granted to every origin in this browser: only the shell's policy stands between.
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 52.37, longitude: 4.89 });
-    const shell = await page.request.get(url.split("#")[0] as string);
-    const policy = shell.headers()["permissions-policy"] ?? "";
+    // The shell's own answer, as the browser got it (Node resolves no `*.localhost` on Windows;
+    // the browser does).
+    const shellPage = url.split("#")[0] as string;
+    const answered = page.waitForResponse(
+      (response) =>
+        response.url() === shellPage && response.request().resourceType() === "document",
+    );
+    const frame = await openInShell(page, url);
+    const policy = (await answered).headers()["permissions-policy"] ?? "";
     for (const feature of ["camera=()", "microphone=()", "geolocation=()", "display-capture=()"]) {
       expect(policy).toContain(feature);
     }
     expect(policy).toContain("fullscreen=(self)");
-    const frame = await openInShell(page, url);
     const allow = (await page.locator("iframe.mostra-frame").getAttribute("allow")) ?? "";
     for (const feature of ["camera", "microphone", "geolocation", "fullscreen", "payment"]) {
       expect(allow).not.toMatch(new RegExp(`(^|;\\s*)${feature}(\\s|;|$)`));
