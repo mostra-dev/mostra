@@ -10605,6 +10605,36 @@ const SEEDS: readonly Seed[] = [
     to: "  if (changes !== undefined) return event;",
     check: integration("storage-bounds.test.ts", "digest"),
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-03: a browser-only page's stylesheet imports from outside its own files",
+    file: "src/publish/page-code.ts",
+    from: "  const stylesheets = [...texts.keys()].filter((path) => STYLESHEET.test(path));",
+    to: "  const stylesheets = [...texts.keys()].filter(() => false);",
+    check: integration("authoring.test.ts", "outside the page"),
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-03: a browser-only page's module names an asset outside its own files",
+    file: "src/publish/page-code.ts",
+    from: "    if (!MODULE.test(path)) continue;",
+    to: "    if (MODULE.test(path) || !MODULE.test(path)) continue;",
+    check: [
+      "--project",
+      "unit",
+      "test/unit/page-code.test.ts",
+      "-t",
+      "a URL a stylesheet or a module",
+    ],
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-03: a browser-only page's type-check configuration names a file outside its own",
+    file: "src/publish/page-code.ts",
+    from: '      if (!/[/\\\\]/.test(value) && !value.startsWith(".")) continue;',
+    to: '      if (value !== "") continue;',
+    check: ["--project", "unit", "test/unit/page-code.test.ts", "-t", "type-check configuration"],
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");

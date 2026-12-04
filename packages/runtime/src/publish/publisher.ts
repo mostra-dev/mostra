@@ -116,7 +116,7 @@ import {
 } from "./digest.ts";
 import { extractManifest } from "./manifest.ts";
 import {
-  fileLoadingCode,
+  fileBringsCode,
   type PageCode,
   pageRunsCode,
   refusePageCode,
@@ -598,11 +598,11 @@ export function createPublisher(options: PublisherOptions): Publisher {
       if (demo !== undefined) throw refusePageCode(`a demo build (demos.${demo})`);
       const terminal = Object.keys(manifest.terminals ?? {})[0];
       if (terminal !== undefined) throw refusePageCode(`a terminal (terminals.${terminal})`);
-      const loading = await fileLoadingCode(
+      const brought = await fileBringsCode(
         join(staging, "source"),
         listed.map((file) => file.path),
       );
-      if (loading !== undefined) throw refusePageCode(`a Tailwind @plugin or @config (${loading})`);
+      if (brought !== undefined) throw refusePageCode(brought);
     }
     const artifactId = registry.identityFor(source.bindingPath, manifest.id, () => provisional);
     if (artifactId !== provisional) {

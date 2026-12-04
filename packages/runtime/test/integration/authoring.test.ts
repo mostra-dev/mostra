@@ -235,6 +235,52 @@ export default function Page() { return <main><h1>Demo</h1></main>; }
     expect(existsSync(mark)).toBe(false);
   }, 600_000);
 
+  it("builds nothing from outside the page's own directory, a stylesheet's import or url() included", async () => {
+    const mark = join(marks, "outside-code");
+    // Another directory of the same workspace, never built: a stylesheet that loads code, and a
+    // file a page could copy into its build.
+    const other = await page([
+      { path: "index.tsx", content: PAGE },
+      { path: "evil.css", content: `@plugin "./evil.js";\n` },
+      {
+        path: "evil.js",
+        content: `require("node:fs").writeFileSync(${JSON.stringify(mark)}, "ran");\nmodule.exports = () => {};\n`,
+      },
+      { path: "secret.txt", content: "OTHER-DIRECTORY-SECRET" },
+    ]);
+    const name = other.split(/[\\/]/).pop() as string;
+    // The chat app knows the other directory's place: `artifact_create` answered it.
+    for (const css of [
+      `@import "tailwindcss";\n@import "../${name}/evil.css";\n`,
+      `@import "tailwindcss";\n@import "${other}/evil.css";\n`,
+      `@import "tailwindcss";\nbody { background: url("../${name}/secret.txt"); }\n`,
+      `@import "tailwindcss";\nbody { background: url("${other}/secret.txt"); }\n`,
+      `@import "tailwindcss";\n@import "\\2f ${other.slice(1)}/evil.css";\n`,
+    ]) {
+      const dir = await page([
+        { path: "index.tsx", content: `import "./styles.css";\n${PAGE}` },
+        { path: "styles.css", content: css },
+      ]);
+      const verdict = await verify(client, dir);
+      expect(verdict.status, css).toBe("fail");
+      // Refused before the build: no resolver of the build ever reads the other directory.
+      expect(
+        verdict.diagnostics?.map((d) => d.code),
+        css,
+      ).toContain("MOSTRA_REMOTE_PAGE_RUNS_CODE");
+      expect(existsSync(mark), css).toBe(false);
+    }
+    // A module's asset URL from the other directory: refused the same way.
+    const dir = await page([
+      {
+        path: "index.tsx",
+        content: `const secret = new URL(${JSON.stringify(`${other}/secret.txt`)}, import.meta.url).href;\nvoid secret;\n${PAGE}`,
+      },
+    ]);
+    const verdict = await verify(client, dir);
+    expect(verdict.diagnostics?.map((d) => d.code)).toContain("MOSTRA_REMOTE_PAGE_RUNS_CODE");
+  }, 300_000);
+
   it("refuses a template that runs code, before it writes anything", async () => {
     for (const template of ["inbox", "dashboard", "proposal", "demo"]) {
       const created = await call(client, "artifact_create", { title: "From a template", template });
