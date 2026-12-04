@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/server";
 import {
+  ARTIFACT_TEMPLATES,
   type ArtifactRef,
   artifactCreateMethod,
   artifactGetMethod,
@@ -18,11 +19,13 @@ import {
   createDiagnostic,
   type Diagnostic,
   Duration,
+  isLoopbackUrl,
   livePushMethod,
   MCP_APP_LOADER_URI,
   MutationId,
   RpcError,
   resultsGetMethod,
+  rosterAddMethod,
   stateGetMethod,
   statePatchMethod,
   viewDefaultMethod,
@@ -35,7 +38,7 @@ import * as z from "zod";
 import { APP_ONLY_META, createAppTools } from "./app.ts";
 import { planPatch } from "./patch.ts";
 import type { McpServerOptions } from "./ports.ts";
-import { errorResult, jsonResult, textResult } from "./results.ts";
+import { diagnosticOf, errorResult, jsonResult, textResult } from "./results.ts";
 import { searchDocs } from "./search.ts";
 import { forgetVerifyRuns, verifyKey, verifyWithin } from "./verify-run.ts";
 
@@ -74,6 +77,24 @@ export const OPEN_WORDS: {
     "The page is shown in this chat with this result, where the person can answer it. The link opens the same page in a browser and keeps the same answers; give it only if they ask for it or the chat doesn't show the page.",
   maybe: "Chat apps that show pages show it with this result. The link opens it in a browser.",
 };
+
+/**
+ * What `artifact_open` tells the model about a link made for one person (#183, #318): whose it
+ * is, that it joined the roster, and, for a link on this computer's own address, that nobody
+ * elsewhere can open it (#287).
+ */
+export const PERSONAL_WORDS: {
+  readonly mine: (name: string) => string;
+  readonly local: string;
+} = {
+  mine: (name) =>
+    `This link is ${name}'s own: give it to them. It opens their own draft, and they are now an expected respondent, so artifact_wait with until submitted:all returns once everyone you made a link for has submitted.`,
+  local:
+    "The link opens only on this computer. For people elsewhere, share the page through a Mostra server or a tunnel first.",
+};
+
+/** Whether a link's address is this computer's own (loopback), which nobody elsewhere can open. */
+export const isLocalLink: (url: string) => boolean = isLoopbackUrl;
 
 /** One tool. */
 export interface ToolDefinition<Input> {
@@ -140,7 +161,13 @@ const createInput = input(
         "Where to create it: a directory that doesn't exist yet or is empty. Without it, a new folder in the workspace, named after the title.",
       ),
     title: z.string().min(1).max(200).optional().describe("The artifact's title."),
-    template: z.string().min(1).optional().describe("A template to start from (none by default)."),
+    template: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        `A template to start from, which passes verify as it is: ${ARTIFACT_TEMPLATES.join(", ")}. docs_search "templates" says what each is for. Without one, a minimal page.`,
+      ),
   }),
 );
 
@@ -245,7 +272,7 @@ const openInput = input(
       })
       .optional()
       .describe(
-        "A new link for one person: their own draft and, under once per-viewer, their own submission.",
+        "A link for one person, who becomes an expected respondent: their own draft and, under once per-viewer, their own submission. The same ref again gives their link again.",
       ),
     scopes: z
       .array(CapabilityScope)
@@ -606,7 +633,7 @@ export function createTools(
       name: "artifact_open",
       title: "Get an artifact's link",
       description:
-        "Get a link to an artifact's page to hand to a person. Without options it is the artifact's default link. A link made without viewer is shared by everyone who holds it: they edit one draft and, under the once policy, have one submission between them. For several people, call once per person with viewer, so each gets their own. open: true also opens it in a browser on this computer.",
+        'Get a link to an artifact\'s page to hand to a person. Without options it is the artifact\'s default link, shared by everyone who holds it: one draft between them and, under the once policy, one submission. For several people, call once per person with viewer: each gets their own link and becomes an expected respondent, whom artifact_wait\'s submitted:all waits for. A page several people answer needs submission { policy: "once", scope: "per-viewer" } or { policy: "epochs" } in its manifest. open: true also opens it in a browser on this computer.',
       input: openInput,
       annotations: {
         readOnlyHint: false,
@@ -625,22 +652,56 @@ export function createTools(
           args.viewer !== undefined ||
           args.scopes !== undefined ||
           args.ttl !== undefined;
-        const link = fresh
-          ? await options.instance.call(viewUrlMethod, {
-              artifact,
-              ...(args.version !== undefined ? { version: args.version } : {}),
-              ...(args.viewer !== undefined
-                ? {
-                    viewer: {
-                      ref: args.viewer.ref,
-                      ...(args.viewer.name !== undefined ? { name: args.viewer.name } : {}),
-                    },
+        const linkOptions = {
+          ...(args.version !== undefined ? { version: args.version } : {}),
+          ...(args.scopes !== undefined ? { scopes: args.scopes } : {}),
+          ...(args.ttl !== undefined ? { ttl: args.ttl } : {}),
+        };
+        const person =
+          args.viewer === undefined
+            ? undefined
+            : {
+                ref: args.viewer.ref,
+                ...(args.viewer.name !== undefined ? { name: args.viewer.name } : {}),
+              };
+        // A link for one person names them on the roster (#183): the page's respondent tracker
+        // and `submitted:all` then know who is expected. Their personal link is the roster's.
+        const link =
+          person !== undefined
+            ? await options.instance
+                .call(rosterAddMethod, { artifact, respondents: [person], ...linkOptions })
+                .then((added) => {
+                  const own = added.links.find((entry) => entry.ref === person.ref);
+                  if (own === undefined) {
+                    throw new RpcError(
+                      createDiagnostic("MOSTRA_HOST_INTERNAL_ERROR", {
+                        message: "The roster answered without the person's link.",
+                      }),
+                    );
                   }
-                : {}),
-              ...(args.scopes !== undefined ? { scopes: args.scopes } : {}),
-              ...(args.ttl !== undefined ? { ttl: args.ttl } : {}),
-            })
-          : await options.instance.call(viewDefaultMethod, { artifact });
+                  return own.link;
+                })
+            : fresh
+              ? await options.instance.call(viewUrlMethod, { artifact, ...linkOptions })
+              : await options.instance.call(viewDefaultMethod, { artifact });
+        // The owner's own link to the same page, which the loader shows on request beside one
+        // person's link (#318); not for a link pinned to a version.
+        const preview =
+          person !== undefined && args.version === undefined && apps !== false
+            ? await options.instance
+                .call(viewDefaultMethod, { artifact })
+                .then((own) => own.url)
+                .catch(() => undefined)
+            : undefined;
+        const personalLines =
+          person === undefined
+            ? []
+            : [
+                { type: "text" as const, text: PERSONAL_WORDS.mine(person.name ?? person.ref) },
+                ...(isLocalLink(link.url)
+                  ? [{ type: "text" as const, text: PERSONAL_WORDS.local }]
+                  : []),
+              ];
         // The page's handles (D175 item 1): the version the link opens, and the link. Without
         // them the model still gets its link, and an inline page offers the full one.
         const detail = await options.instance
@@ -660,20 +721,26 @@ export function createTools(
                 );
         const page = (value: Record<string, unknown>): CallToolResult => {
           const result = jsonResult(value);
-          if (detail === undefined || shown === undefined) return result;
+          if (detail === undefined || shown === undefined) {
+            return personalLines.length > 0
+              ? { ...result, content: [...result.content, ...personalLines] }
+              : result;
+          }
           // Where the page shows, said to the model after the link's facts, which stay the
           // first block. Not for one person's link, which shows no page, nor where none shows.
           const where =
-            args.viewer !== undefined || apps === false
+            person !== undefined || apps === false
               ? undefined
               : apps === true
                 ? OPEN_WORDS.shown
                 : OPEN_WORDS.maybe;
           return {
             ...result,
-            ...(where !== undefined
-              ? { content: [...result.content, { type: "text" as const, text: where }] }
-              : {}),
+            content: [
+              ...result.content,
+              ...(where !== undefined ? [{ type: "text" as const, text: where }] : []),
+              ...personalLines,
+            ],
             // The same facts as the text, for a client that reads only this (R02 finding 20),
             // and the page's handles beside them.
             structuredContent: {
@@ -686,21 +753,32 @@ export function createTools(
                 // A link made for one person is theirs: shown inline it would open their view,
                 // save into their draft and spend their submission (R02 finding 2), so the page
                 // never opens it.
-                ...(args.viewer !== undefined ? { personal: true } : {}),
+                ...(person !== undefined ? { personal: true, person } : {}),
+                ...(preview !== undefined ? { preview } : {}),
               },
             },
           };
         };
         if (args.open !== true) return page({ ...link });
         if (options.browser === undefined) return page({ ...link, opened: false });
-        const launch = await options.instance.call(viewLaunchMethod, { tokenId: link.tokenId });
-        return page({ ...link, opened: await options.browser.open(launch.url) });
+        // This home's own link opens through a one-time launch ticket (D140 item 15). A person's
+        // link on a hosted artifact is the server's (`roster/add` acts there), unknown to this
+        // home: it opens as itself, through the browser port's private page, which keeps it off
+        // the command line too (the review of #321, finding 3).
+        const launch = await options.instance
+          .call(viewLaunchMethod, { tokenId: link.tokenId })
+          .catch((error: unknown) => {
+            const code = diagnosticOf(error).code;
+            if (person !== undefined && code === "MOSTRA_HYGIENE_TOKEN_INVALID") return undefined;
+            throw error;
+          });
+        return page({ ...link, opened: await options.browser.open(launch?.url ?? link.url) });
       },
     }),
     defineTool({
       name: "artifact_wait",
       title: "Wait for an answer",
-      description: `Wait until a person submits (until: submitted), every expected respondent has (submitted:all) or N submissions exist (submitted:<N>), a person raises a signal (signal:<name>), changes shared state (state:<fieldId>) or an event happens (event:<type>). Waits at most timeoutSeconds (${WAIT_MAX_SECONDS} at most). Returns satisfied with the event once it happens, or still_waiting with a cursor: nothing is lost, so call again with after set to that cursor, or do other work and check later.`,
+      description: `Wait until a person submits (until: submitted), every expected respondent has (submitted:all: each person named by artifact_open with viewer) or N submissions exist (submitted:<N>), a person raises a signal (signal:<name>), changes shared state (state:<fieldId>) or an event happens (event:<type>). Waits at most timeoutSeconds (${WAIT_MAX_SECONDS} at most). Returns satisfied with the event once it happens, or still_waiting with a cursor: nothing is lost, so call again with after set to that cursor, or do other work and check later.`,
       input: waitInput,
       annotations: {
         readOnlyHint: true,

@@ -112,6 +112,7 @@ const OTHER_HOOKS: Readonly<Record<string, string>> = {
   useReactTable: "TanStack Table 8's, named as what not to write",
   useReducedMotion: "Motion's",
   useFieldArray: "react-hook-form's",
+  useTokens: "the kit's (`@mostra/kit/tokens`, re-exported by `@mostra/kit/scene`)",
 };
 
 /** The names of Mostra's MCP tools this release serves (D164). */
@@ -304,6 +305,81 @@ describe("the Agent Skill (AX-06)", () => {
         );
       }
     }
+  });
+});
+
+describe("the templates' notes (AU-06, AX-06)", () => {
+  // Each template's AGENTS.md is the first thing an agent reads in a page made from it: its
+  // commands parse, and it names only flags, conditions, topics, tools and hooks this release has.
+  const TEMPLATES = join(REPO, "templates");
+  const notes = readdirSync(TEMPLATES).map((name) => ({
+    name,
+    text: readFileSync(join(TEMPLATES, name, "AGENTS.md"), "utf8"),
+  }));
+
+  it("show only commands that exist, with flags they take", () => {
+    const shown = notes.flatMap(({ name, text }) =>
+      shownCommands(text).map((command) => ({ name, command })),
+    );
+    expect(shown.length).toBeGreaterThan(20);
+    expect(shown.filter(({ command }) => !parsesAsShown(command))).toEqual([]);
+  });
+
+  it("name only what this release has", () => {
+    const topics = new Set(docsIndex().map((topic) => topic.topic));
+    expect(topics).toContain("templates");
+    const mostra = new Set(authorExports());
+    const problems = notes.flatMap(({ name, text }) =>
+      [
+        ...flagProblems(text),
+        ...shownCommands(text).flatMap((command) => shownProblem(command, topics) ?? []),
+        ...[...text.matchAll(/\buse[A-Z][A-Za-z0-9]*\b/g)]
+          .map((match) => match[0])
+          .filter((hook) => !mostra.has(hook) && !(hook in OTHER_HOOKS))
+          .map((hook) => `${hook} isn't a hook @mostra/react exports`),
+      ].map((problem) => `templates/${name}: ${problem}`),
+    );
+    expect(problems).toEqual([]);
+  });
+});
+
+describe("the docs site's own pages (AX-07)", () => {
+  // The hand-written pages of docs.mostradev.com show commands people and agents run as written:
+  // each parses, and names only flags, conditions, topics, tools and hooks this release has.
+  const CONTENT = join(REPO, "apps", "docs", "src", "content", "docs");
+  const pages = [
+    "index.md",
+    "quickstart.md",
+    "remote-servers.md",
+    "teams.md",
+    "hosted.md",
+    "security.md",
+  ]
+    .concat(readdirSync(join(CONTENT, "how-to")).map((name) => `how-to/${name}`))
+    .map((name) => ({ name, text: readFileSync(join(CONTENT, name), "utf8") }));
+
+  it("show only commands that exist, with flags they take", () => {
+    const shown = pages.flatMap(({ name, text }) =>
+      shownCommands(text).map((command) => ({ name, command })),
+    );
+    expect(shown.length).toBeGreaterThan(20);
+    expect(shown.filter(({ command }) => !parsesAsShown(command))).toEqual([]);
+  });
+
+  it("name only what this release has", () => {
+    const topics = new Set(docsIndex().map((topic) => topic.topic));
+    const mostra = new Set(authorExports());
+    const problems = pages.flatMap(({ name, text }) =>
+      [
+        ...flagProblems(text),
+        ...shownCommands(text).flatMap((command) => shownProblem(command, topics) ?? []),
+        ...[...text.matchAll(/\buse[A-Z][A-Za-z0-9]*\b/g)]
+          .map((match) => match[0])
+          .filter((hook) => !mostra.has(hook) && !(hook in OTHER_HOOKS))
+          .map((hook) => `${hook} isn't a hook @mostra/react exports`),
+      ].map((problem) => `apps/docs/${name}: ${problem}`),
+    );
+    expect(problems).toEqual([]);
   });
 });
 

@@ -1,0 +1,11 @@
+- main:
+  - time: Updated just now
+  - heading "Deploys this week" [level=1]
+  - paragraph: Updated every minute. Tick off priorities as they land; I read the list too.
+  - text: Deploys today 14 since midnight Failed today 1 rolled back automatically Median deploy time 6.4 min last 50 deploys Deploys per day
+  - application: Mon Tue Wed Thu Fri 0 5 10 15 20
+  - text: Priorities
+  - paragraph: Nothing yet. Add the first one below.
+  - textbox "New priority":
+    - /placeholder: Add a priority…
+  - button "Add"

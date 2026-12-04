@@ -1,0 +1,5 @@
+{
+  "summary": "Questions with choices, scales, a ranking and free text, answered once by one person.",
+  "family": "questionnaire",
+  "lifetime": "one-off"
+}

@@ -60,6 +60,12 @@ const REMOTE_ACCESS = [
   OPERATOR_RELAY,
 ];
 const REMOTE = [...REMOTE_HOSTING, ...REMOTE_ACCESS];
+// WP-24: demos built through their spec, and the page's exports (D185), about two minutes. Listed
+// with the extensions (so `core` leaves it out), but run elsewhere: `extensions` reached its 10
+// minutes on macOS without it (nightly 46001082762) and took 485 of its 600 s with it (merge queue
+// 46032373378), so it runs in `remote` (392 s there), and on Windows in `windows-workers`, the
+// lightest of its groups (212 s).
+const DEMOS = "test/integration/demos.test.ts";
 // Plugins and source packs (WP-16): real installs from a local registry, plugin children and
 // local registry servers, a group of their own, since `core` has no room for them.
 const EXTENSIONS = [
@@ -67,6 +73,7 @@ const EXTENSIONS = [
   "test/integration/packs.test.ts",
   // WP-17: the app channel and the MCP App exporter, a bundled plugin (D175).
   "test/integration/mcp-apps.test.ts",
+  DEMOS,
 ];
 // Suites `core` has no room for on macOS and Linux, which `extensions` runs there (REPO_STANDARDS
 // §6: a group near its deadline is rebalanced). macOS `core` reached its 10 minutes on `main` (10 min
@@ -76,14 +83,37 @@ const EXTENSIONS = [
 // WP-18: the kit through verify (KT-03 to KT-10), which `core` has no room for either (macOS `core`
 // reached its deadline with it on WP-18's `ci:full` run 44793555343).
 const KIT_PARTS = "test/integration/kit-parts.test.ts";
-const CORE_OVERFLOW = ["test/integration/deps.test.ts", KIT_PARTS];
+// WP-19: the kit's on-demand libraries, each a real install of hundreds of packages from a local
+// mirror and a verify of a page with WebGL: a group of its own on every platform. On macOS and
+// Linux the kit's parts left `extensions`, which reached its 10 minutes on macOS with WP-19's
+// review fixes (PR #255's run 46032095129, after 522 s in the run before), and then `kit`, which
+// reached them with them on a slow macOS runner (run 46074797989: the kit's parts alone 297 s):
+// they run in `conformance`, the lightest group (171 s on macOS, 174 s on Linux).
+const KIT_LIBRARIES = "test/integration/kit-libraries.test.ts";
+const CORE_OVERFLOW = ["test/integration/deps.test.ts"];
+// MT-09: what verify makes of a page's error events (#288), two renders, about 30 s on macOS, in
+// the lightest group: macOS `verify` reached its 10 minutes with it inside `verify.test.ts` (CI run
+// 47226995962), and on Windows `windows-verify` holds `verify.test.ts` near its 14.
+const PAGE_ERRORS = "test/integration/page-errors.test.ts";
 export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: string[] }> = {
   core: {
     include: ["test/integration/**/*.test.ts"],
-    exclude: [VERIFY_SUITES, DEV, ...FAULTS, HEARTBEAT, ...REMOTE, ...EXTENSIONS, ...CORE_OVERFLOW],
+    exclude: [
+      VERIFY_SUITES,
+      DEV,
+      ...FAULTS,
+      HEARTBEAT,
+      ...REMOTE,
+      ...EXTENSIONS,
+      ...CORE_OVERFLOW,
+      KIT_PARTS,
+      KIT_LIBRARIES,
+      PAGE_ERRORS,
+    ],
   },
-  extensions: { include: [...EXTENSIONS, ...CORE_OVERFLOW], exclude: [] },
-  remote: { include: [...REMOTE_HOSTING, HEARTBEAT], exclude: [] },
+  kit: { include: [KIT_LIBRARIES, PAGE_ERRORS], exclude: [] },
+  extensions: { include: [...EXTENSIONS, ...CORE_OVERFLOW], exclude: [DEMOS] },
+  remote: { include: [...REMOTE_HOSTING, HEARTBEAT, DEMOS], exclude: [] },
   // `mostra dev`'s suite (66 to 106 s) runs beside remote-access's, the lightest group (350 s):
   // macOS `verify` took 508 and 562 of its 600 s with it once every build carried its theme, and
   // passed its deadline once (WP-18, CI run 44947318007).
@@ -93,7 +123,9 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
   clients: { include: [], exclude: [] },
   // The conformance kit's TypeScript reference host (packages/conformance/vitest.config.ts): about
   // 460 s on macOS, which beside the CLI's suites ran `clients` past its deadline (WP-18).
-  conformance: { include: [], exclude: [] },
+  conformance: { include: [KIT_PARTS], exclude: [] },
+  // Its other modes (standalone, unscripted, broken), apart since WP-20's review ports.
+  "conformance-adapters": { include: [], exclude: [] },
   // The Windows legs (WP-W1, WP-W2, D146): every suite, in groups one machine each (Windows arm64
   // runs them about twice as slowly as x64). They partition the files too, in their own way: a
   // test (`windows-groups.test.ts`) keeps every suite in exactly one of them. `windows-clients` is
@@ -145,6 +177,8 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
       "test/integration/browser-revisions.test.ts",
       "test/integration/scale.test.ts",
       "test/integration/team.test.ts",
+      // WP-20: comments through the shell's routes and the review ports.
+      "test/integration/review.test.ts",
     ],
     exclude: [],
   },
@@ -156,6 +190,7 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
       "test/integration/producers.test.ts",
       "test/integration/seams.test.ts",
       "test/integration/server-packages.test.ts",
+      DEMOS,
     ],
     exclude: [],
   },
@@ -166,10 +201,15 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
   "windows-verify": { include: ["test/integration/verify.test.ts"], exclude: [] },
   // WP-18: the kit through verify, a suite of its own, in the lighter of the verify groups.
   "windows-verify-failures": { include: [VERIFY_FAILURES, KIT_PARTS], exclude: [] },
-  "windows-extensions": { include: [...EXTENSIONS, DEV, ANONYMOUS_VOLUME], exclude: [] },
+  "windows-kit": { include: [KIT_LIBRARIES, PAGE_ERRORS], exclude: [] },
+  "windows-extensions": {
+    include: [...EXTENSIONS.filter((file) => file !== DEMOS), DEV, ANONYMOUS_VOLUME],
+    exclude: [],
+  },
   "windows-clients": { include: [], exclude: [] },
   // The conformance kit's TypeScript reference host, apart from the other clients (WP-18, #225).
   "windows-conformance": { include: [], exclude: [] },
+  "windows-conformance-adapters": { include: [], exclude: [] },
 };
 const group = process.env["MOSTRA_TEST_GROUP"];
 const integrationFiles = group
@@ -189,7 +229,7 @@ export default defineConfig({
   resolve: { conditions: ["@mostra/source"] },
   ssr: { resolve: { conditions: ["@mostra/source"] } },
   test: {
-    // The `clients` and `conformance` integration groups run none of the runtime's suites (a root option: vitest
+    // The `clients` and `conformance*` integration groups run none of the runtime's suites (a root option: vitest
     // reads it only here).
     passWithNoTests: integrationFiles.include.length === 0,
     projects: [

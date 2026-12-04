@@ -119,6 +119,14 @@ export function rosterMethods(options: RosterMethodsOptions): MethodHandler[] {
        * asked for (Opus review 6). Otherwise the respondent gets a new link; the old one isn't
        * revoked, since they may hold it already.
        */
+      // A link asked for with a lifetime is reused only while it lives at least that long from
+      // now (a minute's slack, so a retry reuses it); one asked for without is reused only when
+      // it never expires (the review of #321, finding 6).
+      const askedMs = params.ttl === undefined ? undefined : durationMs(params.ttl);
+      const lastsAsAsked = (expiresAt: string | undefined): boolean =>
+        askedMs === undefined
+          ? expiresAt === undefined
+          : expiresAt !== undefined && Date.parse(expiresAt) >= Date.now() + askedMs - 60_000;
       const reusable = (tokenId: string, viewerId: string): boolean => {
         const grant = capabilities.grant(tokenId);
         return (
@@ -128,7 +136,7 @@ export function rosterMethods(options: RosterMethodsOptions): MethodHandler[] {
           grant.shellOrigin === base &&
           normalizeScopes(grant.scopes).join(" ") === scopes &&
           grant.pinnedVersion === pinned &&
-          (grant.expiresAt !== undefined) === (params.ttl !== undefined)
+          lastsAsAsked(grant.expiresAt)
         );
       };
       const key = requestKey("roster/add", params);

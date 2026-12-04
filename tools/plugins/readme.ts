@@ -37,6 +37,9 @@ export function readme(
   return lines.join("\n");
 }
 
+/** Where Mostra's source and issues are. */
+const SOURCE = "https://github.com/mostra-dev/mostra";
+
 /** The full plugin's title, introduction and install table. */
 function pluginHead(definition: PluginDefinition, version: string, servers: Servers): string[] {
   const slug = definition.repositorySlug;
@@ -46,7 +49,7 @@ function pluginHead(definition: PluginDefinition, version: string, servers: Serv
     "",
     `${definition.longDescription}`,
     "",
-    `This plugin gives your agent the Mostra Agent Skill: how to write, verify, publish and share an artifact, and read the answers back. It runs Mostra ${version} through \`${cli}\` when \`mostra\` isn't installed.${servers.local ? ` It also starts Mostra's local MCP server, pinned to the same release.` : ""} Mostra's source, documentation and issues are at ${definition.homepage}.`,
+    `This plugin gives your agent the Mostra Agent Skill: how to write, verify, publish and share an artifact, and read the answers back. It runs Mostra ${version} through \`${cli}\` when \`mostra\` isn't installed.${servers.local ? ` It also starts Mostra's local MCP server, pinned to the same release.` : ""} Mostra's documentation is at ${definition.homepage}, and its source and issues at ${SOURCE}.`,
     "",
     "## Install",
     "",
@@ -82,7 +85,7 @@ function directoryHead(definition: PluginDefinition, version: string, servers: S
     "",
     `This plugin gives Claude the Mostra Agent Skill: how to write, verify, publish and share an artifact, and read the answers back.${servers.remote ? " It also connects Mostra's remote MCP server, whose tools take Claude through the same steps from any Claude app." : ""} Where Claude has a shell, as in Claude Code, the Skill can run Mostra ${version} itself, through \`npx -y @mostra/cli@${version}\` when \`mostra\` isn't installed.`,
     "",
-    `This is the build of Mostra's plugin for Claude's directory. The full plugin, which also starts Mostra's local MCP server and installs in Claude Code, Codex, GitHub Copilot CLI, Gemini CLI, Cursor and other agents, is the root of ${definition.repository}. The \`mostra\` command line is the npm package \`@mostra/cli\`. Mostra's source, documentation and issues are at ${definition.homepage}.`,
+    `This is the build of Mostra's plugin for Claude's directory. The full plugin, which also starts Mostra's local MCP server and installs in Claude Code, Codex, GitHub Copilot CLI, Gemini CLI, Cursor and other agents, is the root of ${definition.repository}. The \`mostra\` command line is the npm package \`@mostra/cli\`. Mostra's documentation is at ${definition.homepage}, and its source and issues at ${SOURCE}.`,
     "",
   ];
   if (servers.remote) {

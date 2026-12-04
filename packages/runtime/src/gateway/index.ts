@@ -219,6 +219,10 @@ export interface GatewayOptions {
   readonly controls: (artifact: ArtifactDetail) => Promise<ControlsPolicy>;
   /** Tells hosts with a `trustedControls` port that a trusted control was used (D108). */
   readonly activated: BrowserRoutesOptions["activated"];
+  /** A comment's crop by its SHA-256 (WP-20). */
+  readonly crops?: BrowserRoutesOptions["crops"];
+  /** Waits, bounded, for the crops a submission will carry (WP-20). */
+  readonly beforeSubmit?: BrowserRoutesOptions["beforeSubmit"];
   /**
    * Who a browser is that exchanges a link minted without a viewer (D143 item 2): the person a
    * host's identity port names, the standalone default, or a refusal. Absent: the default.
@@ -644,6 +648,8 @@ export function createGateway(options: GatewayOptions): Gateway {
         : undefined;
     },
     activated: options.activated,
+    ...(options.crops ? { crops: options.crops } : {}),
+    ...(options.beforeSubmit ? { beforeSubmit: options.beforeSubmit } : {}),
     ...(options.hosted?.admitSubmit ? { admitSubmit: options.hosted.admitSubmit } : {}),
     ...(options.revisions ? { revisions: options.revisions } : {}),
     ...(options.bus ? { bus: options.bus } : {}),
@@ -1722,6 +1728,46 @@ export function createGateway(options: GatewayOptions): Gateway {
         handler: served.choose,
       },
       {
+        method: "GET",
+        path: "/a/:artifactId/_mostra/v/:rev/review/threads",
+        intent: "read",
+        auth: "session",
+        scope: () => "review",
+        handler: served.reviewThreads,
+      },
+      {
+        method: "POST",
+        path: "/a/:artifactId/_mostra/v/:rev/review/threads",
+        intent: "mutation",
+        auth: "session",
+        scope: () => "review",
+        handler: served.createThread,
+      },
+      {
+        method: "POST",
+        path: "/a/:artifactId/_mostra/v/:rev/review/threads/:threadId/comments",
+        intent: "mutation",
+        auth: "session",
+        scope: () => "review",
+        handler: served.replyThread,
+      },
+      {
+        method: "POST",
+        path: "/a/:artifactId/_mostra/v/:rev/review/threads/:threadId/status",
+        intent: "mutation",
+        auth: "session",
+        scope: () => "review",
+        handler: served.threadStatus,
+      },
+      {
+        method: "GET",
+        path: "/a/:artifactId/_mostra/v/:rev/review/threads/:threadId/crop",
+        intent: "read",
+        auth: "session",
+        scope: () => "review",
+        handler: served.threadCrop,
+      },
+      {
         method: "POST",
         path: "/a/:artifactId/_mostra/v/:rev/follow",
         intent: "mutation",
@@ -2150,8 +2196,103 @@ export function createGateway(options: GatewayOptions): Gateway {
       );
     };
 
+    /**
+     * `GET /_mostra/demos/<name>/*` (D185 item 5): a demo the version keeps, behind the page's
+     * frame session, under the page's own headers. A path names its file, else its folder's
+     * `index.html` or its `.html` page; a navigation to any other path gets the demo's
+     * `index.html`, so deep links and client-side routing work.
+     */
+    const demoFiles = async (context: RouteContext): Promise<Response> => {
+      const session = context.session;
+      const url = new URL(context.request.url);
+      const meta = {
+        method: context.request.method,
+        path: url.pathname,
+        document: context.document,
+      };
+      const match = /^\/_mostra\/demos\/([a-z0-9][a-z0-9-]{0,63})(\/.*)?$/.exec(url.pathname);
+      if (!session?.versionId || !match) {
+        return refuse(checks, refusal("MOSTRA_HYGIENE_NOT_SERVED", "No demo at this path."), meta);
+      }
+      const name = match[1] as string;
+      // A quarantined version's demos are withheld as its page's files are, even from an open frame.
+      const withheld = hosted?.blocked?.(artifactId, session.versionId);
+      if (withheld) return refuse(checks, withheld, meta);
+      if (match[2] === undefined) {
+        return new Response(null, {
+          status: 308,
+          headers: {
+            ...BASE_HEADERS,
+            ...NO_STORE,
+            location: `/_mostra/demos/${name}/${url.search}`,
+          },
+        });
+      }
+      const rest = safePath(match[2]);
+      const root = join(
+        artifacts.versionDir(session.versionId),
+        "client",
+        "_mostra",
+        "demos",
+        name,
+      );
+      if (rest === undefined || !existsSync(join(root, "index.html"))) {
+        return refuse(
+          checks,
+          refusal(
+            "MOSTRA_HYGIENE_NOT_SERVED",
+            options.dev
+              ? "Demos are built at verify and publish: a development preview shows none."
+              : `This version keeps no demo "${name}".`,
+          ),
+          meta,
+        );
+      }
+      const candidates = rest.endsWith("/")
+        ? [`${rest}index.html`]
+        : [rest, `${rest}/index.html`, `${rest}.html`];
+      let file: Awaited<ReturnType<typeof findFile>>;
+      for (const candidate of candidates) {
+        file = await findFile(root, candidate);
+        if (file) break;
+      }
+      if (!file && context.document) file = await findFile(root, "/index.html");
+      if (!file) {
+        return refuse(
+          checks,
+          refusal("MOSTRA_HYGIENE_NOT_SERVED", "This demo has no file at this path."),
+          meta,
+        );
+      }
+      const damage = await integrity.serve(session.versionId, file);
+      if (damage !== undefined) {
+        const number = artifacts
+          .get({ artifactId })
+          .versions.find((v) => v.id === session.versionId)?.number;
+        return damaged(number, damage, context.document, shell() || "'none'");
+      }
+      return fileResponse(file, context.request, {
+        ...documentHeaders(kind(), ""),
+        "cache-control": "no-cache",
+      });
+    };
+
     return [
       { method: "GET", path: "/_mostra/enter", intent: "read", auth: "none", handler: enter },
+      {
+        method: "GET",
+        path: "/_mostra/demos/:name",
+        intent: "read",
+        auth: "session",
+        handler: demoFiles,
+      },
+      {
+        method: "GET",
+        path: "/_mostra/demos/:name/*",
+        intent: "read",
+        auth: "session",
+        handler: demoFiles,
+      },
       {
         method: "GET",
         path: `${THEME_BASE}*`,

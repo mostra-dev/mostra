@@ -18,6 +18,7 @@ import {
   republish,
   results,
   saved,
+  shellReady,
   viewerName,
   watchTyping,
 } from "../support/client.ts";
@@ -45,7 +46,7 @@ test.describe("fields and the trusted Submit", () => {
       const again = page.frameLocator("iframe.mostra-frame");
       await expect(again.getByTestId("name")).toHaveValue("Ana");
       await page.locator("#mostra-submit").click();
-      await expect(page.locator("[data-mostra-receipt]")).toBeVisible();
+      await expect(page.locator("[data-mostra-submission]")).toBeVisible();
       await expect(page.locator("#mostra-submit")).toHaveText("Submitted");
       const submitted = (await results(client, own.artifactId)) as {
         submission: { channel: string; viewer: { name?: string } };
@@ -78,6 +79,86 @@ async function valueElsewhere(
     await context.close();
   }
 }
+
+test.describe("a page that opens slowly (#289)", () => {
+  test("shows a loading sign over the frame within a second, and takes it away once the page is ready", async ({
+    page,
+  }, info) => {
+    const client = await Client.connect(run.socket);
+    try {
+      const own = await publishOwn(client, run.home, info);
+      const url = await linkFor(client, own.artifactId, viewerName(info));
+      // The page's own scripts arrive late, as on a cold first load; the shell's don't.
+      await page.route(
+        (address) => address.pathname.startsWith("/assets/") && address.pathname.endsWith(".js"),
+        async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, 4000));
+          await route.continue();
+        },
+      );
+      // When the shell's page first shows the sign, from the navigation's start, in its own clock.
+      await page.addInitScript(() => {
+        const scope = window as unknown as { __loadingAt?: number };
+        new MutationObserver((_changes, observer) => {
+          if (document.querySelector("[data-mostra-loading]")) {
+            scope.__loadingAt = performance.now();
+            observer.disconnect();
+          }
+        }).observe(document, { childList: true, subtree: true });
+      });
+      await gotoShell(page, url);
+      const loading = page.locator("[data-mostra-loading]");
+      await expect(loading).toHaveText("Opening the page…");
+      // Shown from the first paint: the shell's document carries the sign itself, before any of
+      // its scripts run, and it fades in within 300 ms (120 ms, then 180 ms). The time it took here
+      // is recorded, since a runner's speed decides it as much as the shell.
+      const served = await (await page.request.get(url.split("#")[0] as string)).text();
+      expect(served).toContain("data-mostra-loading");
+      // Read from the sign the page holds now (the shell replaces the document's own one).
+      await expect
+        .poll(() =>
+          loading.evaluate((element) => {
+            const style = getComputedStyle(element);
+            const sum =
+              Number.parseFloat(style.animationDelay) + Number.parseFloat(style.animationDuration);
+            return Number.isFinite(sum) ? sum : Number.POSITIVE_INFINITY;
+          }),
+        )
+        .toBeLessThanOrEqual(0.3);
+      const { at, arrived } = await page.evaluate(() => ({
+        at: (window as unknown as { __loadingAt?: number }).__loadingAt,
+        arrived: (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming)
+          .responseStart,
+      }));
+      expect(at).toBeDefined();
+      info.annotations.push({
+        type: "timing",
+        description: `the sign was in the page ${Math.round(at as number)} ms after the navigation began; the document arrived at ${Math.round(arrived)} ms`,
+      });
+      await expect
+        .poll(() => loading.evaluate((element) => Number(getComputedStyle(element).opacity)))
+        .toBe(1);
+      // The sign as a person sees it, light and dark, for the pictures (MOSTRA_E2E_SCREENS).
+      const screens = process.env["MOSTRA_E2E_SCREENS"];
+      if (screens !== undefined) {
+        for (const mode of ["light", "dark"] as const) {
+          await page.emulateMedia({ colorScheme: mode });
+          // The chrome eases between light and dark: the picture is taken once it has.
+          await page.waitForTimeout(600);
+          await page.screenshot({
+            path: join(screens, `${info.project.name}-${mode}-loading.png`),
+          });
+        }
+      }
+      await expect(page.locator("html")).not.toHaveAttribute("data-shell", "ready");
+      await shellReady(page);
+      await expect(loading).toHaveCount(0);
+      await expect(page.frameLocator("iframe.mostra-frame").getByTestId("name")).toBeVisible();
+    } finally {
+      client.close();
+    }
+  });
+});
 
 test.describe("a frame whose first handshake fails (Claude review finding 4)", () => {
   test("connects when it can, saving to Mostra, and the shell says Connecting until then", async ({
@@ -195,6 +276,92 @@ test.describe("a frame whose load fails (D157, #66)", () => {
       const done = (await results(client, own.artifactId)) as { answers: Record<string, unknown> };
       expect(done.answers).toMatchObject({ notes: "after a failed load", name: "Ana" });
       expect(refused).toBe(1);
+    } finally {
+      client.close();
+    }
+  });
+
+  test("a trusted Submit judges the draft the page confirmed, though the shell's stream lags (#194, #85)", async ({
+    page,
+  }, info) => {
+    test.setTimeout(90_000);
+    const client = await Client.connect(run.socket);
+    try {
+      const own = await publishOwn(client, run.home, info);
+      // The shell's own stream and polls answer nothing, as a stream held back under load or
+      // just reopened with its page: only a read of where the view stands now answers.
+      let held = 0;
+      await page.route("**/a/*/_mostra/v/*/events**", async (route) => {
+        if (route.request().url().includes("wait=0")) return route.fallback();
+        held += 1;
+        await new Promise<void>(() => undefined);
+      });
+      await gotoShell(page, await linkFor(client, own.artifactId, viewerName(info)));
+      await expect(page.locator("html")).toHaveAttribute("data-shell", "ready", {
+        timeout: 45_000,
+      });
+      const frame = page.frameLocator("iframe.mostra-frame");
+      const typing = await watchTyping(page, frame);
+      await frame.getByTestId("name").fill("Ana");
+      await typing.typed("name", "Ana");
+      await saved(page);
+      await page.locator("#mostra-submit").click();
+      // The required answer is in the draft the page confirmed: nothing blocks, and it is sent.
+      await expect(page.locator("#mostra-submit")).toHaveText("Submitted", { timeout: 20_000 });
+      await expect(page.locator("[data-mostra-blockers]")).toHaveCount(0);
+      const done = (await results(client, own.artifactId)) as { answers: Record<string, unknown> };
+      expect(done.answers).toMatchObject({ name: "Ana" });
+      expect(held).toBeGreaterThan(0);
+    } finally {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      client.close();
+    }
+  });
+
+  test("whose document comes up without a layout is entered again, and works (#152)", async ({
+    page,
+  }, info) => {
+    test.setTimeout(90_000);
+    const client = await Client.connect(run.socket);
+    try {
+      const own = await publishOwn(client, run.home, info);
+      // The page's first document has no layout at all, as Chromium left a hosted frame whose
+      // embedding page loaded again under load (#152): its root has no box, though the window has
+      // a size. Every later document of the tab is laid out as usual.
+      await page.addInitScript(() => {
+        if (window.parent === window || location.pathname !== "/") return;
+        if (sessionStorage.getItem("mostra-e2e-unpainted") !== null) return;
+        sessionStorage.setItem("mostra-e2e-unpainted", "1");
+        const hide = (): void => {
+          document.documentElement.style.display = "none";
+        };
+        if (document.documentElement) hide();
+        else {
+          new MutationObserver((_, observer) => {
+            if (!document.documentElement) return;
+            hide();
+            observer.disconnect();
+          }).observe(document, { childList: true });
+        }
+      });
+      await gotoShell(page, await linkFor(client, own.artifactId, viewerName(info)));
+      await expect(page.locator("html")).toHaveAttribute("data-shell", "ready", {
+        timeout: 45_000,
+      });
+      await expect(page.locator("html")).toHaveAttribute("data-frame-repaints", "1");
+      const frame = page.frameLocator("iframe.mostra-frame");
+      await expect(frame.getByTestId("mode")).toHaveText("live");
+      await expect(frame.getByTestId("notes")).toBeVisible();
+      const typing = await watchTyping(page, frame);
+      await frame.getByTestId("notes").fill("after a blank frame");
+      await frame.getByTestId("name").fill("Ana");
+      await typing.typed("notes", "after a blank frame");
+      await typing.typed("name", "Ana");
+      await saved(page);
+      await page.locator("#mostra-submit").click();
+      await expect(page.locator("#mostra-submit")).toHaveText("Submitted");
+      const done = (await results(client, own.artifactId)) as { answers: Record<string, unknown> };
+      expect(done.answers).toMatchObject({ notes: "after a blank frame", name: "Ana" });
     } finally {
       client.close();
     }

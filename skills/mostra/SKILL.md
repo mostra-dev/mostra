@@ -4,7 +4,7 @@ description: Communicate visually with the user through Mostra. Use whenever sho
 license: Apache-2.0
 compatibility: Needs a shell that runs `mostra` (or `npx` with Node.js 22.19 or later) on macOS, Linux or Windows, x64 or arm64.
 metadata:
-  version: "0.19.0"
+  version: "0.23.0"
 ---
 
 # Mostra
@@ -13,7 +13,7 @@ Mostra turns a React page you write into an **artifact**: a web page a person op
 
 ## Running Mostra
 
-Run `mostra <command>`. When `mostra` isn't on the `PATH`, run `npx -y @mostra/cli@0.19.0 <command>` everywhere this Skill says `mostra`; the first run downloads Mostra's own runtime (no global Node.js needed beyond `npx`). Every command takes `--json` (one JSON envelope on stdout, logs on stderr) and `--help`. `mostra docs <topic>` prints the reference, including every diagnostic code's page (`mostra docs MOSTRA_FIELD_DUPLICATE_ID`). `mostra list` lists the artifacts you've published, and `mostra status` shows the running instance.
+Run `mostra <command>`. When `mostra` isn't on the `PATH`, run `npx -y @mostra/cli@0.23.0 <command>` everywhere this Skill says `mostra`; the first run downloads Mostra's own runtime (no global Node.js needed beyond `npx`). Every command takes `--json` (one JSON envelope on stdout, logs on stderr) and `--help`. `mostra docs <topic>` prints the reference, including every diagnostic code's page (`mostra docs MOSTRA_FIELD_DUPLICATE_ID`). `mostra list` lists the artifacts you've published, and `mostra status` shows the running instance.
 
 When Mostra's tools are in your tool list (`artifact_create`, `artifact_verify` and the rest), use them instead: each step below has its tool, and everything else here holds unchanged. See [references/mcp.md](references/mcp.md).
 
@@ -36,7 +36,7 @@ A link that starts with `http://127.0.0.1` opens only on the computer Mostra run
 Each step ends when its check holds. Don't hand a link out before step 4 passes.
 
 1. **Decide what the person does.** Write one sentence: who it's for, what they do, what comes back to you. Pick the submission policy: `once` (the default: one submission, then it's closed), `epochs` (they can submit again, each round kept), or `none` (a long-lived page that never submits, such as a dashboard or task list: see [references/long-lived.md](references/long-lived.md)). *Done when* the sentence names the answers you need.
-2. **Create it.** `mostra new <dir> --title "<title>"` writes `index.tsx` (with the artifact's `id`; keep it) and an `AGENTS.md` for whoever edits it next. *Done when* the directory exists.
+2. **Create it.** `mostra new <dir> --title "<title>"` writes `index.tsx` (with the artifact's `id`; keep it) and an `AGENTS.md` for whoever edits it next. When one of Mostra's templates fits the job, start from it instead: `mostra new <dir> --template <name> --title "<title>"` writes a page that already passes verify, with notes for it in its `AGENTS.md`. `mostra docs templates` lists them: a date several people pick, a panel's scorecard, a proposal to approve, a questionnaire, candidates to review, replies to send, a dashboard, a team's task board, a demo of your app, and a page in its own design. *Done when* the directory exists.
 3. **Write the page.** Ordinary React 19 and TypeScript with Tailwind CSS 4, no `package.json`, no build config. Every answer is a field with a stable ID:
 
    ```tsx
@@ -73,15 +73,19 @@ Each step ends when its check holds. Don't hand a link out before step 4 passes.
 | A form with validation | `useForm` from `@mostra/react/form` (react-hook-form) | [answers.md](references/answers.md) |
 | Name or confirm the trusted Submit | `useSubmitControl({ label, confirm })` | [answers.md](references/answers.md) |
 | Let the person ping you without submitting | `useSignal(name).send(payload)`, then `mostra wait <dir> --until signal:<name>` | [answers.md](references/answers.md) |
-| Choose one of several candidates | `useChoice(reviewSetId, { candidates })` | [answers.md](references/answers.md) |
+| Compare candidates and choose one | `ReviewSet`, `Candidate` from `@mostra/kit/review` | [review.md](references/review.md) |
+| Read the person's comments, with a picture of each place | `mostra review export <dir> --out ./review` | [review.md](references/review.md) |
 | A button that does something real (send, file, deploy) | a `"use server"` function, run with `useAction(fn, { key })` | [server.md](references/server.md) |
+| Your project's own front end, live in the page | `demos` in the manifest, `WebDemo` from `@mostra/kit/demo`, `mostra demo build` | [demos.md](references/demos.md) |
+| The page as files: a folder, one HTML file, a snapshot | `mostra export <dir> --as static` (or `html`, `snapshot`) | [sharing.md](references/sharing.md#sending-the-page-as-files) |
 | Secrets for that code | `mostra secret set NAME`, then `secret("NAME")` in server code | [server.md](references/server.md) |
 | Data that updates by itself | `defineLive` in `live.ts`, `useLive(key)` in the page, `mostra push` from you | [long-lived.md](references/long-lived.md) |
 | State everyone shares and you can edit | `useField(id, initial, { scope: "artifact" })`, `mostra state set` | [long-lived.md](references/long-lived.md) |
-| Show who answered, who is here, who changed what | `useRespondents()`, `usePresence({ cursor })`, a shared field's `meta.updatedBy` | [teams.md](references/teams.md) |
+| Show who answered, who is here, who changed what | `RespondentTracker`, `PresenceAvatars`, `LiveCursors`, `Attribution` from `@mostra/kit/team`, or the hooks `useRespondents()`, `usePresence({ cursor })`, a shared field's `meta.updatedBy` | [teams.md](references/teams.md) |
 | Several pages, packages, MDX, images | `pages/`, any npm import, `index.mdx`, `public/` | [page.md](references/page.md) |
 | A look: a theme, buttons, cards, dialogs, a page's frame | `kit: { theme }`, `@/components/ui/<name>`, `@mostra/kit/layout` | [design.md](references/design.md) |
-| Charts, tables, animation, UI primitives | the preinstalled libraries | [libraries.md](references/libraries.md) |
+| Charts, live charts, tables, diagrams, code, math, maps, 3D, whiteboards | the kit's library parts (`@mostra/kit/charts`, `/live-chart`, `/data-table`, `/mermaid`, `/flow`, `/code`, `/math`, `/map`, `/scene`, `/whiteboard`, `/echarts`) | [libraries.md](references/libraries.md) |
+| Animation, UI primitives, any other library | the preinstalled libraries | [libraries.md](references/libraries.md) |
 | Someone else's component, theme, exporter or command | `mostra add <item>` (shadcn registry items), `mostra plugin add <package>` | [plugins.md](references/plugins.md) |
 | Show what Mostra can do ("Should I use Mostra?") | one live page for the person's own work, published, answered and grown with them | [walkthrough.md](references/walkthrough.md) |
 
@@ -123,8 +127,10 @@ Read the one you need when you need it.
 | [references/server.md](references/server.md) | The page must do something real: actions, secrets, idempotency |
 | [references/long-lived.md](references/long-lived.md) | A page that lives for days: shared state, live data, `none` policy, always-on |
 | [references/sharing.md](references/sharing.md) | Someone other than the person at this machine opens it, or on another device |
+| [references/demos.md](references/demos.md) | The page shows your project's own front end (an app it builds), or you send the page as a file with one |
+| [references/review.md](references/review.md) | The person compares candidates and chooses one, or comments on the page, and you act on the comments |
 | [references/teams.md](references/teams.md) | Several people answer it or work on it together: personal links, waiting for everyone, who is here |
-| [references/libraries.md](references/libraries.md) | Using charts, tables, motion or UI primitives, or an import fails |
+| [references/libraries.md](references/libraries.md) | Showing data, diagrams, code, math, a map, 3D or a whiteboard, using motion or UI primitives, or an import fails |
 | [references/plugins.md](references/plugins.md) | Adding a shadcn registry item or a plugin, a license asks for an acknowledgment, or you write a plugin |
 | [references/mcp.md](references/mcp.md) | You work through Mostra's tools (`artifact_create` and the rest) instead of the `mostra` command |
 | [references/walkthrough.md](references/walkthrough.md) | Show what Mostra can do: the person asks whether to use Mostra, or what it can do |
