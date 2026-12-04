@@ -203,6 +203,17 @@ function same(a: unknown, b: unknown): boolean {
   );
 }
 
+/** Whether two declarations of a field say the same: its label, rules, options and message. */
+function sameDeclaration(a: Registration, b: Registration): boolean {
+  return (
+    a.label === b.label &&
+    a.required === b.required &&
+    a.sensitive === b.sensitive &&
+    a.error === b.error &&
+    (a.options === b.options || JSON.stringify(a.options) === JSON.stringify(b.options))
+  );
+}
+
 /** Whether a required field's value counts as missing. */
 export function isEmpty(value: unknown): boolean {
   return (
@@ -251,7 +262,19 @@ export class Store {
   readonly #queue: MutationEntry[] = [];
 
   // Mounted fields.
-  readonly #registrations = new Map<FieldKey, { registration: Registration; count: number }>();
+  /**
+   * The mounted fields, each with every mount that declared it (MT-09, #233): one ID used twice is
+   * one shared value, whose registration is its first mount's, so two mounts that declare it
+   * differently (another label, options of their own) never take turns overwriting it.
+   */
+  readonly #registrations = new Map<
+    FieldKey,
+    { registration: Registration; readonly mounts: Map<object, Registration> }
+  >();
+  /** The latest mount registered without a handle of its own, per field (`@mostra/react/form`). */
+  readonly #unnamedMounts = new Map<FieldKey, object>();
+  /** Fields whose two declarations disagree, already said on the console (MT-09, #233). */
+  readonly #misdeclared = new Set<FieldKey>();
   /** Who hears each mount and unmount: `verify`'s field probe (D138). */
   readonly #mountObservers = new Set<(registration: Registration, mounted: boolean) => void>();
 
@@ -673,28 +696,58 @@ export class Store {
 
   // ── Mounted fields ─────────────────────────────────────────────────────────────────────
 
-  /** Registers a mounted field; returns the function that unregisters it. */
-  register(registration: Registration): () => void {
+  /**
+   * Registers a mounted field; returns the function that unregisters it. `mount` names the mount
+   * (a hook's own handle), so its later {@link updateRegistration} changes only its own declaration;
+   * a field mounted twice is one value, declared by its first mount (MT-09, #233).
+   */
+  register(registration: Registration, named?: object): () => void {
+    const mount = named ?? {};
     const key = fieldKey(registration.scope, registration.id);
     const existing = this.#registrations.get(key);
     if (existing) {
-      existing.count += 1;
-      existing.registration = { ...registration, initial: existing.registration.initial };
-    } else this.#registrations.set(key, { registration, count: 1 });
+      this.#checkSameDeclaration(key, existing.registration, registration);
+      existing.mounts.set(mount, registration);
+    } else {
+      this.#registrations.set(key, { registration, mounts: new Map([[mount, registration]]) });
+    }
+    if (named === undefined) this.#unnamedMounts.set(key, mount);
     for (const observer of this.#mountObservers) observer(registration, true);
     this.#changed([key]);
     let released = false;
     return () => {
       const entry = this.#registrations.get(key);
-      if (!entry) return;
       if (!released) {
         released = true;
         for (const observer of this.#mountObservers) observer(registration, false);
       }
-      entry.count -= 1;
-      if (entry.count <= 0) this.#registrations.delete(key);
+      if (!entry?.mounts.delete(mount)) return;
+      if (this.#unnamedMounts.get(key) === mount) this.#unnamedMounts.delete(key);
+      const first = entry.mounts.values().next();
+      if (first.done) this.#registrations.delete(key);
+      else entry.registration = { ...first.value, initial: entry.registration.initial };
       this.#changed([key]);
     };
+  }
+
+  /**
+   * Says on the console, once per field, that one field ID is declared two ways the page can't
+   * share one value between: another initial type, or another hook. It names the ID and both
+   * declarations, so an agent finds it at once (MT-09, #233); verify reports it as well
+   * (`MOSTRA_FIELD_DUPLICATE_ID`, D138 item 3).
+   */
+  #checkSameDeclaration(key: FieldKey, first: Registration, second: Registration): void {
+    if (this.#misdeclared.has(key)) return;
+    const kind = (value: unknown): string =>
+      value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
+    const hook = (registration: Registration): string => registration.hook ?? "useField";
+    if (kind(first.initial) === kind(second.initial) && hook(first) === hook(second)) return;
+    this.#misdeclared.add(key);
+    const place = (registration: Registration): string =>
+      `${hook(registration)}(${JSON.stringify(registration.id)}, ${kind(registration.initial)})${registration.label !== undefined ? ` labelled ${JSON.stringify(registration.label)}` : ""}`;
+    console.error(
+      `Mostra: the field ${JSON.stringify(first.id)} is declared twice in different ways: ${place(first)} and ${place(second)}. One ID is one stored value; give each its own ID, or declare both the same way to share it.`,
+    );
   }
 
   /**
@@ -722,20 +775,21 @@ export class Store {
     };
   }
 
-  /** Updates a mounted field's options or validation message. */
-  updateRegistration(registration: Registration): void {
+  /**
+   * Updates a mounted field's options or validation message: the declaration of `mount` (the one
+   * registered without a handle when absent). The field's registration follows its first mount, so
+   * a second mount's own label or options change nothing anyone reads, and two mounts never take
+   * turns changing it, which looped a page that used one ID twice (MT-09, #233).
+   */
+  updateRegistration(registration: Registration, mount?: object): void {
     const key = fieldKey(registration.scope, registration.id);
     const entry = this.#registrations.get(key);
-    if (!entry) return;
-    const next = { ...registration, initial: entry.registration.initial };
-    if (
-      entry.registration.label === next.label &&
-      entry.registration.required === next.required &&
-      entry.registration.sensitive === next.sensitive &&
-      entry.registration.options === next.options &&
-      entry.registration.error === next.error
-    )
-      return;
+    const handle = mount ?? this.#unnamedMounts.get(key);
+    if (!entry || handle === undefined || !entry.mounts.has(handle)) return;
+    entry.mounts.set(handle, registration);
+    const first = entry.mounts.values().next().value as Registration;
+    const next = { ...first, initial: entry.registration.initial };
+    if (sameDeclaration(entry.registration, next)) return;
     entry.registration = next;
     this.#changed([key]);
   }

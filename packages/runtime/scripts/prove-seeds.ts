@@ -1440,6 +1440,24 @@ const SEEDS: readonly Seed[] = [
     check: e2e("comments inside tabs"),
     e2e: true,
   },
+  {
+    requirement: "MT-09",
+    name: "#233: each mount of one field ID declares it in turn, and the page loops",
+    file: "../react/src/runtime/store.ts",
+    from: "    const first = entry.mounts.values().next().value as Registration;",
+    to: "    const first = registration;",
+    check: ["--project", "browser", "test/browser/hooks.test.tsx", "-t", "MT-09, #233"],
+    cwd: "../react",
+  },
+  {
+    requirement: "MT-09",
+    name: "#233: one field ID declared two ways goes unnamed",
+    file: "../react/src/runtime/store.ts",
+    from: "      this.#checkSameDeclaration(key, existing.registration, registration);\n",
+    to: "",
+    check: ["--project", "browser", "test/browser/hooks.test.tsx", "-t", "MT-09, #233"],
+    cwd: "../react",
+  },
   // MT-06: signing out (#204) and the metering window (#203). Each item's check goes red on a
   // violation planted where it is enforced (`--only MT-06`, `--name "sign-out:"` for one item).
   {

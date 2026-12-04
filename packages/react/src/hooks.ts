@@ -283,11 +283,31 @@ export function useField<T>(
     if (optionsProblem !== undefined) console.error(`Mostra: the field ${id} ${optionsProblem}`);
   }, [id, optionsProblem]);
 
+  // This mount's own handle: its declaration of the field is its own, so two mounts of one ID
+  // share one value without overwriting each other's declaration (MT-09, #233).
+  const [mount] = useState(() => ({}));
   // Registered once per mount and ID; the next effect keeps its options current.
   // biome-ignore lint/correctness/useExhaustiveDependencies: options change through updateRegistration.
   useEffect(
     () =>
-      store.register({
+      store.register(
+        {
+          id,
+          scope,
+          initial: first,
+          ...(label !== undefined ? { label } : {}),
+          ...(required !== undefined ? { required } : {}),
+          ...(sensitive !== undefined ? { sensitive } : {}),
+          ...(choices !== undefined ? { options: choices } : {}),
+        },
+        mount,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the next effect keeps the options current.
+    [store, id, scope, first, mount],
+  );
+  useEffect(() => {
+    store.updateRegistration(
+      {
         id,
         scope,
         initial: first,
@@ -295,39 +315,31 @@ export function useField<T>(
         ...(required !== undefined ? { required } : {}),
         ...(sensitive !== undefined ? { sensitive } : {}),
         ...(choices !== undefined ? { options: choices } : {}),
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the next effect keeps the options current.
-    [store, id, scope, first],
-  );
-  useEffect(() => {
-    store.updateRegistration({
-      id,
-      scope,
-      initial: first,
-      ...(label !== undefined ? { label } : {}),
-      ...(required !== undefined ? { required } : {}),
-      ...(sensitive !== undefined ? { sensitive } : {}),
-      ...(choices !== undefined ? { options: choices } : {}),
-      ...(error !== undefined ? { error } : {}),
-    });
+        ...(error !== undefined ? { error } : {}),
+      },
+      mount,
+    );
   });
   // A submit waits for an asynchronous check of the value it would send, then counts its answer.
   useEffect(() => {
     if (validation.kind !== "later") return;
     return store.beforeSubmit(async () => {
       const message = await validation.settled;
-      store.updateRegistration({
-        id,
-        scope,
-        initial: first,
-        ...(label !== undefined ? { label } : {}),
-        ...(required !== undefined ? { required } : {}),
-        ...(sensitive !== undefined ? { sensitive } : {}),
-        ...(choices !== undefined ? { options: choices } : {}),
-        ...(message !== undefined ? { error: message } : {}),
-      });
+      store.updateRegistration(
+        {
+          id,
+          scope,
+          initial: first,
+          ...(label !== undefined ? { label } : {}),
+          ...(required !== undefined ? { required } : {}),
+          ...(sensitive !== undefined ? { sensitive } : {}),
+          ...(choices !== undefined ? { options: choices } : {}),
+          ...(message !== undefined ? { error: message } : {}),
+        },
+        mount,
+      );
     });
-  }, [store, validation, id, scope, first, label, required, sensitive, choices]);
+  }, [store, validation, id, scope, first, label, required, sensitive, choices, mount]);
 
   const set = useCallback(
     (next: T | ((previous: T) => T)) => {
