@@ -448,12 +448,18 @@ export function FromPage(props: {
   readonly text: string;
   readonly data: string;
 }): ReactElement | null {
+  const caption = useId();
   const text = pageText(props.text);
   if (text === "") return null;
+  // A long text scrolls inside its block, which takes the focus so a keyboard scrolls it too
+  // (WCAG 2.1.1), named by its caption.
   return (
     <figure className="mostra-from-page" data-mostra-from-page={props.data}>
-      <figcaption>{props.caption}</figcaption>
-      <blockquote>{text}</blockquote>
+      <figcaption id={caption}>{props.caption}</figcaption>
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region a keyboard must reach */}
+      <blockquote tabIndex={0} aria-labelledby={caption}>
+        {text}
+      </blockquote>
     </figure>
   );
 }
