@@ -10635,6 +10635,22 @@ const SEEDS: readonly Seed[] = [
     to: '      if (value !== "") continue;',
     check: ["--project", "unit", "test/unit/page-code.test.ts", "-t", "type-check configuration"],
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-03: a browser-only page's script imports a module outside its own files",
+    file: "src/publish/page-code.ts",
+    from: '      if (target !== "" && moduleRefused(dir, path, target)) return named(path, literal);',
+    to: '      if (target === "\\u0000") return named(path, literal);',
+    check: ["--project", "unit", "test/unit/page-code.test.ts", "-t", "a module or a reference"],
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-03: a browser-only page's stylesheet scans a directory outside its own",
+    file: "src/publish/page-code.ts",
+    from: '    if (target.toLowerCase() !== "none") imports.push(target === "" ? "." : target);',
+    to: "    void target;",
+    check: ["--project", "unit", "test/unit/page-code.test.ts", "-t", "scanned source"],
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");

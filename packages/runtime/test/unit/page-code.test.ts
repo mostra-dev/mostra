@@ -3,8 +3,9 @@
  * at-rule that loads code, and any import or URL that names a file outside the page, in every
  * spelling CSS allows.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { fileBringsCode } from "../../src/publish/page-code.ts";
 import { tempDir } from "../support.ts";
@@ -32,6 +33,26 @@ describe("a browser-only page's own files (MT-08)", () => {
         "content.css": `.q::before { content: "\\201C"; }\n`,
       }),
     ).toBeUndefined();
+  });
+
+  it("takes every template and Skill example as written (those that run code are refused by their own rules)", async () => {
+    const root = fileURLToPath(new URL("../../../../", import.meta.url));
+    /** Every file under `dir`, as paths relative to `top`. */
+    const files = (top: string, dir: string = top): string[] =>
+      readdirSync(dir).flatMap((name) => {
+        const at = join(dir, name);
+        return statSync(at).isDirectory() ? files(top, at) : [relative(top, at)];
+      });
+    const pages = [
+      ...readdirSync(join(root, "templates")).map((name) => join(root, "templates", name)),
+      ...readdirSync(join(root, "skills/mostra/assets/examples")).map((name) =>
+        join(root, "skills/mostra/assets/examples", name),
+      ),
+    ].filter((dir) => statSync(dir).isDirectory());
+    expect(pages.length).toBeGreaterThan(10);
+    for (const dir of pages) {
+      expect(await fileBringsCode(dir, files(dir)), dir).toBeUndefined();
+    }
   });
 
   it("refuses an at-rule that loads code, however it is spelled", async () => {
@@ -76,6 +97,49 @@ describe("a browser-only page's own files (MT-08)", () => {
     expect(
       await judged({ "a.css": '@import "./b.txt";', "b.txt": '@import "/abs/evil.css";' }),
     ).toMatch(/b\.txt: \/abs\/evil\.css/);
+  });
+
+  it("refuses a module or a reference a script names outside the page, and takes its own and its packages'", async () => {
+    for (const js of [
+      'import secret from "/data/homes/other/workspace/x/secret.ts";',
+      "import type { Key } from '../../other/keys';",
+      'export * from "../outside";',
+      'const m = await import("/abs/x.js");',
+      "const m = await import(`/abs/${name}.js`);",
+      'const m = require("../../x");',
+      'import "file:///etc/passwd";',
+      'import x from "C:/Users/other/x.ts";',
+      'import x from "@/../../x";',
+      '/// <reference path="/abs/types.d.ts" />',
+      '/// <reference path="../../types.d.ts" />',
+    ]) {
+      expect(await judged({ "index.tsx": js }), js).toMatch(/outside its own/);
+    }
+    expect(
+      await judged({
+        "index.tsx": `import { useField } from "@mostra/react";\nimport { Button } from "@/components/ui/button";\nimport part from "./parts/part";\nexport { other } from "./other";\nconst lazy = () => import("./lazy");\nconst page = import(\`./pages/\${name}.tsx\`);\nconst api = fetch("/api/data");\nimport { readFileSync } from "node:fs";\nimport confetti from "https://esm.sh/canvas-confetti";\n/// <reference types="vite/client" />\n`,
+        "parts/part.ts": 'import up from "../index";\nexport default up;',
+      }),
+    ).toBeUndefined();
+  });
+
+  it("refuses a stylesheet's scanned source or composed file outside the page", async () => {
+    for (const css of [
+      '@import "tailwindcss" source("/data/homes");',
+      "@import 'tailwindcss' source(../../other);",
+      '@tailwind utilities source("/abs");',
+      '.a { composes: b from "/abs/x.css"; }',
+      ".a { composes: b c from '../outside.css'; }",
+    ]) {
+      expect(await judged({ "a.css": css }), css).toMatch(/outside its own/);
+    }
+    expect(
+      await judged({
+        "a.css":
+          '@import "tailwindcss" source(none);\n@import "tailwindcss" source("./src");\n.a { composes: b from "./b.css"; }',
+        "b.css": ".b { color: red; }",
+      }),
+    ).toBeUndefined();
   });
 
   it("refuses a type-check configuration that names a file outside the page", async () => {

@@ -156,6 +156,15 @@ function cssReferences(text: string): { imports: string[]; urls: string[] } {
   for (const set of plain.matchAll(/image-set\(([^)]*)\)/gi)) {
     for (const found of (set[1] ?? "").matchAll(/(["'])(.*?)\1/g)) urls.push(found[2] ?? "");
   }
+  // Tailwind's `source(…)` (on an `@import` or `@tailwind`) names a directory its scanner reads,
+  // and a CSS module's `composes: … from "…"` a stylesheet the build reads.
+  for (const found of plain.matchAll(/\bsource\(\s*(["']?)([^"')]*?)\1\s*\)/gi)) {
+    const target = (found[2] ?? "").trim();
+    if (target.toLowerCase() !== "none") imports.push(target === "" ? "." : target);
+  }
+  for (const found of plain.matchAll(/\bcomposes\s*:[^;{}]*?\bfrom\s+(["'])([^"']*)\1/gi)) {
+    imports.push(found[2] ?? "");
+  }
   return { imports, urls };
 }
 
@@ -173,6 +182,16 @@ function importRefused(root: string, from: string, target: string): boolean {
   if (target.startsWith(".")) return !inside(root, from, target);
   // A package's stylesheet, resolved among the build's packages: never one that climbs out.
   return target.split(/[/\\]/).includes("..") || target.includes("\\");
+}
+
+/**
+ * Whether a build here may not read the module a script names: as a stylesheet's import, but a
+ * scheme other than `file:` (`node:`, `https:`, `data:`) names no file of this machine.
+ */
+function moduleRefused(root: string, from: string, target: string): boolean {
+  if (/^file:/i.test(target)) return true;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(target) && !/^[a-z]:[/\\]/i.test(target)) return false;
+  return importRefused(root, from, target);
 }
 
 /** Whether a build here may not read the file a stylesheet's or a module's URL names. */
@@ -236,6 +255,19 @@ export async function fileBringsCode(
       }
     }
     for (const target of urls) if (urlRefused(dir, path, target)) return named(path, target);
+  }
+  // The build and the type check read every module a script names, and a type check every file a
+  // triple-slash reference names: none may name one outside the page (a package's name is the
+  // build's to resolve among its packages, never one that climbs out).
+  for (const [path, text] of texts) {
+    if (!MODULE.test(path)) continue;
+    for (const found of text.matchAll(
+      /(?:\bfrom|\bimport|\bimport\s*\(|\brequire\s*\(|\bexport\s*\*\s*from)\s*(["'`])((?:(?!\1)[^\\\n]|\\.)*)\1|\/\/\/\s*<reference\s+(?:path|types|lib)\s*=\s*(["'])([^"'\n]*)\3/g,
+    )) {
+      const literal = found[2] ?? found[4] ?? "";
+      const target = found[1] === "`" ? (literal.split("${")[0] ?? "") : literal;
+      if (target !== "" && moduleRefused(dir, path, target)) return named(path, literal);
+    }
   }
   // A type check reads what a `tsconfig.json` names (`extends`, `references`, `paths`, `files`),
   // so none of it may name a file outside the page either.
