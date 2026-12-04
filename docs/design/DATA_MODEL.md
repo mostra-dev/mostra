@@ -264,6 +264,7 @@ The plan update of 2026-10-16 added stored data for the remote server and teams.
 - **WP-17** (D175, as built): migration 18 widens `session.mode` with `app`, the app channel's sessions (item 4), and adds `remote_missing.hosted_cursor` and `remote_missing.envelope_json` (#139, item 9). A home keeps the MCP App pages it made under `cache/mcp-app/<versionId>/<exporter key>/` (`index.html`, `mcp-app.json`), a cache it can make again; a hosted home keeps the page it makes of each version beside its ledger as `pages/<versionId>.json` (`{ html, meta }`), written once and removed with the artifact (item 8).
 - **WP-20** (D121, as built, D183): migration 20 adds `thread` and `comment` (§3) and the review events (§4), the mention event `review.mentioned` among them (CO-06); a hosted home keeps its comments' crops in its own `blobs/`, rendered by the owner instance, which keeps a copy in its own.
 - **WP-33 to WP-35** (D170): homes an organization owns, in §7.6.
+- **MT-08** (D189, as built): ledger migration 21 adds `remote_link.authoring` (`full`, `browser` or `off`, default `off`, set only by the instance) and `remote_link.via` (`device` or `key`), `authoring_dir(dir PRIMARY KEY, link_id, at)` (on a hosted home: which owner link allocated each authoring directory, so later requests naming it go there; at most 10,000, the oldest dropped), and `tally_shown(artifact_id, field_id, counts_json, total, PRIMARY KEY(artifact_id, field_id))` (§7.4). Directory migration 8 adds `instance_link.authoring` (the mode the owner last told, NULL for an owner older than MT-08), `token.lookup` with a partial index (a device code's user code, digested, so it is found by index) and `identity.handle` (the handle the provider verified, written only with a verifier).
 
 ### 7.1 A remote server's data directory
 
@@ -417,9 +418,13 @@ tally(artifact_id, field_id, choice, count INTEGER NOT NULL, PRIMARY KEY(artifac
 
 Written only inside the submit transaction, one more for the choice the new submission's snapshot holds (D165 item 12), in hosted and local homes alike. A trigger refuses a count that goes down. The live key `$tally/<field>` reads it; nothing else of a submission reaches viewers through it.
 
+As built (MT-08, D189 item 7): `tally_shown` holds the counts a tally's viewers see, replaced in the submit transaction each time a field's counted answers reach a multiple of its `batch`; nothing is shown before the first batch, and the owner's views read `tally` itself.
+
 ### 7.5 Retention
 
 The open server deletes nothing on its own (D165 item 13): hosted homes keep every version, submission and event as local homes do (D47), and `files/` keeps every file a kept version names. An operator removes an artifact through its server handle (`remove`, INTERFACES §18.6), which deletes the artifact's rows and links and its home's `home_file` rows no other version of the home names, in one transaction with `file_ref`'s counts; a file no home holds is swept after a grace period, so a push that names it meanwhile keeps it. The route's label stays in `label_issued`, never to be issued again. Retention policies (automatic removal after a time) are `ee/` or operator features (D165 item 11), never the core's. A submission still pending delivery to its owner is never removed by anything but an explicit `remove`.
+
+As built (MT-08, D189 item 11): a file no home names any more (`file_ref.homes` 0) is deleted 24 hours after `unreferenced_at` by the hourly sweep, its row in the same transaction; a home that names it again before then keeps it. What a hosted home holds is bounded by `bounds` (INTERFACES §18.1): its ledger file, its drafts per artifact, its comments and crops; a hosted draft's `draft.changed` events keep each field's digest, never its value.
 
 ### 7.6 Organization homes
 
