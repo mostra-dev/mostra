@@ -5,6 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import {
+  BRIDGE_HELD_MAX,
   BRIDGE_MESSAGES,
   type BridgeEvent,
   type BridgeRejection,
@@ -241,60 +242,116 @@ describe("the bridge (SH-04)", () => {
 });
 
 describe("the shell's budget for what its frame sends (MT-08, AJ-51)", () => {
-  /** A shell end whose clock moves only as the test says, and whose handler costs `cost` ms. */
+  /**
+   * A shell end whose clock moves only as the test says, whose handlers cost `cost` ms, and whose
+   * timers run only when the test says.
+   */
   const budgeted = (cost: number) => {
     const shellWindow = new FakeWindow(SHELL);
     const frameWindow = new FakeWindow(ARTIFACT);
     let clock = 0;
     const seen: string[] = [];
     const rejected: BridgeRejection[] = [];
-    connectBridge({
+    const timers: { run: () => void; at: number }[] = [];
+    const bridge = connectBridge({
       side: "shell",
       receiver: shellWindow,
       peer: () => frameWindow,
       peerOrigin: ARTIFACT,
       now: () => clock,
-      onNotification: (message) => {
+      schedule: (run, ms) => {
+        const timer = { run, at: clock + ms };
+        timers.push(timer);
+        return () => timers.splice(timers.indexOf(timer), 1);
+      },
+      onNotification: (message, params) => {
         clock += cost;
-        seen.push(message.method);
+        seen.push(`${message.method}${JSON.stringify(params)}`);
+      },
+      onRequest: (message, params) => {
+        clock += cost;
+        seen.push(`${message.method}${JSON.stringify(params)}`);
+        return undefined;
       },
       onRejected: (reason) => rejected.push(reason),
     });
-    const send = (): void =>
-      shellWindow.deliver(
-        { jsonrpc: "2.0", method: "mostra/ready", params: {} },
-        frameWindow,
-        ARTIFACT,
-      );
+    const deliver = (data: unknown): void => shellWindow.deliver(data, frameWindow, ARTIFACT);
     return {
-      send,
+      bridge,
       seen,
       rejected,
-      tick: (ms: number) => {
-        clock += ms;
-      },
+      ready: (n: number) => deliver({ jsonrpc: "2.0", method: "mostra/ready", params: { n } }),
+      page: (path: string) => deliver({ jsonrpc: "2.0", method: "mostra/page", params: { path } }),
+      open: (id: number) =>
+        deliver({
+          jsonrpc: "2.0",
+          id,
+          method: "ui/open-link",
+          params: { url: `https://example.com/${String(id)}` },
+        }),
       other: () =>
         shellWindow.deliver({ jsonrpc: "2.0", method: "mostra/ready", params: {} }, {}, ARTIFACT),
+      /** Moves the clock `ms` on and runs every timer due by then. */
+      tick: (ms: number) => {
+        clock += ms;
+        for (const timer of timers.filter((each) => each.at <= clock)) {
+          timers.splice(timers.indexOf(timer), 1);
+          timer.run();
+        }
+      },
+      waiting: () => timers.length,
     };
   };
 
-  it("drops the frame's messages unread once it spent the second's budget, and reads them again the next second", () => {
+  it("reads the frame's messages past the second's budget in a later second, in order, the latest of each notification", () => {
     const shell = budgeted(10);
-    for (let index = 0; index < 100; index += 1) shell.send();
-    // 250 ms of a second at 10 ms a message: 25 read, the rest dropped before anything parses them.
+    for (let n = 0; n < 100; n += 1) shell.ready(n);
+    shell.page("/a");
+    shell.open(1);
+    shell.page("/b");
+    // 250 ms of a second at 10 ms a message: 25 read now, nothing dropped, the rest waits.
     expect(shell.seen).toHaveLength(25);
-    expect(shell.rejected.filter((reason) => reason === "over-budget")).toHaveLength(75);
+    expect(shell.rejected).toEqual([]);
+    expect(shell.waiting()).toBe(1);
     shell.tick(1000);
-    shell.send();
-    expect(shell.seen).toHaveLength(26);
+    // The latest readiness, the request, then the latest page: each read once, in the order sent.
+    expect(shell.seen.slice(25)).toEqual([
+      'mostra/ready{"n":99}',
+      'ui/open-link{"url":"https://example.com/1"}',
+      'mostra/page{"path":"/b"}',
+    ]);
+    expect(shell.waiting()).toBe(0);
   });
 
-  it("never lets another window's messages spend the frame's budget", () => {
+  it("keeps every request waiting, up to its bound, and spreads them over the seconds", () => {
+    const shell = budgeted(10);
+    for (let id = 1; id <= 25 + BRIDGE_HELD_MAX + 9; id += 1) shell.open(id);
+    expect(shell.seen).toHaveLength(25);
+    // Past the line's bound a request is dropped, and only then.
+    expect(shell.rejected).toEqual(Array.from({ length: 9 }, () => "over-budget"));
+    shell.tick(1000);
+    expect(shell.seen).toHaveLength(50);
+    expect(shell.seen[25]).toBe('ui/open-link{"url":"https://example.com/26"}');
+    for (let second = 0; second < 20; second += 1) shell.tick(1000);
+    expect(shell.seen).toHaveLength(25 + BRIDGE_HELD_MAX);
+  });
+
+  it("never lets another window's messages spend the frame's budget, nor reads a held one once the frame changed", () => {
     const shell = budgeted(10);
     for (let index = 0; index < 100; index += 1) shell.other();
     expect(shell.rejected.every((reason) => reason === "wrong-source")).toBe(true);
-    shell.send();
+    shell.ready(1);
     expect(shell.seen).toHaveLength(1);
+  });
+
+  it("waits for nothing once the bridge is closed", () => {
+    const shell = budgeted(10);
+    for (let n = 0; n < 40; n += 1) shell.ready(n);
+    expect(shell.waiting()).toBe(1);
+    shell.bridge.close();
+    expect(shell.waiting()).toBe(0);
+    shell.tick(1000);
+    expect(shell.seen).toHaveLength(25);
   });
 
   it("leaves a page's end without a budget", () => {

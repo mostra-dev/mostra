@@ -517,6 +517,9 @@ export interface Bridge {
 export const BRIDGE_FIELDS_MAX = 1e4;
 
 // @public
+export const BRIDGE_HELD_MAX = 256;
+
+// @public
 export const BRIDGE_MESSAGES: readonly AnyBridgeMessage[];
 
 // @public
@@ -573,6 +576,7 @@ export interface BridgeOptions {
     readonly peer: () => BridgePeer | null | undefined;
     readonly peerOrigin: string;
     readonly receiver: BridgeReceiver;
+    readonly schedule?: (run: () => void, ms: number) => () => void;
     readonly side: BridgeSide;
 }
 

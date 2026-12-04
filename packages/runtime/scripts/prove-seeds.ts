@@ -10617,8 +10617,8 @@ const SEEDS: readonly Seed[] = [
     requirement: "MT-08",
     name: "AJ-03: a browser-only page's module names an asset outside its own files",
     file: "src/publish/page-code.ts",
-    from: "    if (!MODULE.test(path)) continue;",
-    to: "    if (MODULE.test(path) || !MODULE.test(path)) continue;",
+    from: '      if (target !== "" && urlRefused(dir, path, target)) return named(path, literal);',
+    to: '      if (target === "\\u0000") return named(path, literal);',
     check: [
       "--project",
       "unit",
@@ -10674,6 +10674,24 @@ const SEEDS: readonly Seed[] = [
     from: '        const base = pattern.split(/[*?{[]/)[0] ?? "";',
     to: '        const base = ".";',
     check: ["--project", "unit", "test/unit/page-code.test.ts", "-t", "a glob"],
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-51: the shell drops what its frame sends past its budget, a readiness too",
+    file: "../protocol/src/bridge.ts",
+    from: "    held.push({ event, method });",
+    to: '    options.onRejected?.("over-budget", event);\n    return;',
+    check: ["test/bridge.test.ts", "-t", "in a later second"],
+    cwd: "../protocol",
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-51: the shell keeps every notification its frame sends past its budget",
+    file: "../protocol/src/bridge.ts",
+    from: "      if (earlier !== -1) held.splice(earlier, 1);",
+    to: "",
+    check: ["test/bridge.test.ts", "-t", "in a later second"],
+    cwd: "../protocol",
   },
 ];
 

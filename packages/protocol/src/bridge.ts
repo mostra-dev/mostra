@@ -761,16 +761,27 @@ export type BridgeRejection =
   | "unknown-method"
   | "wrong-direction"
   | "invalid-params"
-  /** The peer spent this end's time budget for the moment (MT-08): dropped before it is read. */
+  /**
+   * The peer spent this end's time budget and filled the line of messages held for the next second
+   * (MT-08): dropped before it is read.
+   */
   | "over-budget";
 
 /**
  * How much of each second a shell spends on what its frame sends, at most (MT-08, AJ-51): past it,
- * the frame's messages are dropped unread until the next second, so a page that floods the bridge
- * slows only itself and the trusted chrome stays responsive. A page's ordinary traffic (fields and
- * blockers as a person types, its controls, its readiness) takes a few milliseconds a second.
+ * the frame's messages wait, in order, for a later second, so a page that floods the bridge slows
+ * only itself and the trusted chrome stays responsive. A page's ordinary traffic (fields and
+ * blockers as a person types, its controls, its readiness) takes a few milliseconds a second; a slow
+ * device that spends more on it only delays it, and never loses a message the page needs read.
  */
 export const BRIDGE_SHELL_BUDGET_MS = 250;
+
+/**
+ * How many of the peer's messages wait for a later second, at most. Every notification the peer
+ * sends says what is so now (its fields, its readiness, its page, where its anchors are), so a
+ * waiting one is replaced by its method's next; requests each wait. Past this, a request is dropped.
+ */
+export const BRIDGE_HELD_MAX = 256;
 
 /** Options for {@link connectBridge}. */
 export interface BridgeOptions {
@@ -801,11 +812,14 @@ export interface BridgeOptions {
   /**
    * The most milliseconds of each second this end spends reading and answering the peer's
    * messages (MT-08): {@link BRIDGE_SHELL_BUDGET_MS} on the shell's side by default, none on a
-   * page's. Past it, the peer's messages are dropped (`over-budget`) until the second ends.
+   * page's. Past it, the peer's messages wait for a later second, a notification replaced by the
+   * next of its method, up to {@link BRIDGE_HELD_MAX} (past it, `over-budget`).
    */
   readonly budgetMs?: number;
   /** A monotonic clock in milliseconds, for tests; `performance.now()` by default. */
   readonly now?: () => number;
+  /** Runs `run` after `ms`, returning how to cancel it, for tests; `setTimeout` by default. */
+  readonly schedule?: (run: () => void, ms: number) => () => void;
 }
 
 /** One end of a connected bridge. */
@@ -902,8 +916,30 @@ export function connectBridge(options: BridgeOptions): Bridge {
   // The protocol package names no platform's types: a monotonic clock where the platform has one.
   const clock = (globalThis as { readonly performance?: { now(): number } }).performance;
   const now = options.now ?? (() => (clock !== undefined ? clock.now() : Date.now()));
+  // The protocol package names no platform's types: the platform's timers where it has them.
+  const timers = globalThis as {
+    readonly setTimeout?: (run: () => void, ms: number) => unknown;
+    readonly clearTimeout?: (handle: unknown) => void;
+  };
+  const schedule =
+    options.schedule ??
+    ((run: () => void, ms: number): (() => void) => {
+      const pending = timers.setTimeout?.(run, ms);
+      return () => timers.clearTimeout?.(pending);
+    });
   let second = Number.NEGATIVE_INFINITY;
   let spent = 0;
+  /** The peer's messages waiting for a later second, oldest first. */
+  const held: { readonly event: BridgeEvent; readonly method: string | undefined }[] = [];
+  let cancelDrain: (() => void) | undefined;
+  /** Whether this second's budget has room, starting a new second when one has passed. */
+  const room = (at: number): boolean => {
+    if (at - second >= 1000) {
+      second = at;
+      spent = 0;
+    }
+    return budget === undefined || spent < budget;
+  };
   const handle = (event: BridgeEvent): void => {
     const rejection = screen(event);
     if (rejection !== undefined) {
@@ -918,6 +954,30 @@ export function connectBridge(options: BridgeOptions): Bridge {
     }
     rpc.receive(event.data);
   };
+  /** Reads one of the peer's messages, its time spent from the second's budget. */
+  const timed = (event: BridgeEvent): void => {
+    const started = now();
+    try {
+      handle(event);
+    } finally {
+      spent += now() - started;
+    }
+  };
+  /** Reads what waits while the budget has room; then waits for the next second. */
+  const drain = (): void => {
+    cancelDrain = undefined;
+    while (held.length > 0) {
+      const at = now();
+      if (!room(at)) {
+        cancelDrain = schedule(drain, Math.max(1, second + 1000 - at));
+        return;
+      }
+      const next = held.shift() as (typeof held)[number];
+      // A message of a window that is no longer the peer (the frame reloaded) is dropped.
+      if (next.event.source !== options.peer()) options.onRejected?.("wrong-source", next.event);
+      else timed(next.event);
+    }
+  };
   const listener = (event: BridgeEvent): void => {
     if (budget === undefined) {
       handle(event);
@@ -929,20 +989,23 @@ export function connectBridge(options: BridgeOptions): Bridge {
       options.onRejected?.("wrong-source", event);
       return;
     }
-    const started = now();
-    if (started - second >= 1000) {
-      second = started;
-      spent = 0;
+    if (held.length === 0 && room(now())) {
+      timed(event);
+      return;
     }
-    if (spent >= budget) {
+    // It waits behind what already waits, so the peer's messages are read in the order sent.
+    const classified = classifyMessage(event.data);
+    const method = classified.kind === "notification" ? classified.message.method : undefined;
+    if (method !== undefined) {
+      const earlier = held.findIndex((waiting) => waiting.method === method);
+      if (earlier !== -1) held.splice(earlier, 1);
+    }
+    if (held.length >= BRIDGE_HELD_MAX) {
       options.onRejected?.("over-budget", event);
       return;
     }
-    try {
-      handle(event);
-    } finally {
-      spent += now() - started;
-    }
+    held.push({ event, method });
+    if (cancelDrain === undefined) drain();
   };
   options.receiver.addEventListener("message", listener);
 
@@ -963,6 +1026,9 @@ export function connectBridge(options: BridgeOptions): Bridge {
     },
     close() {
       options.receiver.removeEventListener("message", listener);
+      cancelDrain?.();
+      cancelDrain = undefined;
+      held.length = 0;
       rpc.close();
     },
   };

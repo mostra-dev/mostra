@@ -249,24 +249,29 @@ export default function Page() { return <main><h1>Demo</h1></main>; }
       { path: "secret.txt", content: "OTHER-DIRECTORY-SECRET" },
     ]);
     const name = other.split(/[\\/]/).pop() as string;
-    // The chat app knows the other directory's place: `artifact_create` answered it.
+    // The chat app knows the other directory's place: `artifact_create` answered it. Written with
+    // `/` (a CSS string's `\\` is an escape), as a page on Windows would write it too.
+    const posix = other.replaceAll("\\", "/");
+    // The same path with its first character a CSS escape (`\\2f ` for `/`, `\\44 ` for `D`).
+    const escaped = `\\${(posix.codePointAt(0) as number).toString(16)} ${posix.slice(1)}`;
     for (const css of [
       `@import "tailwindcss";\n@import "../${name}/evil.css";\n`,
-      `@import "tailwindcss";\n@import "${other}/evil.css";\n`,
+      `@import "tailwindcss";\n@import "${posix}/evil.css";\n`,
       `@import "tailwindcss";\nbody { background: url("../${name}/secret.txt"); }\n`,
-      `@import "tailwindcss";\nbody { background: url("${other}/secret.txt"); }\n`,
-      `@import "tailwindcss";\n@import "\\2f ${other.slice(1)}/evil.css";\n`,
+      `@import "tailwindcss";\nbody { background: url("${posix}/secret.txt"); }\n`,
+      `@import "tailwindcss";\n@import "${escaped}/evil.css";\n`,
     ]) {
       const dir = await page([
         { path: "index.tsx", content: `import "./styles.css";\n${PAGE}` },
         { path: "styles.css", content: css },
       ]);
       const verdict = await verify(client, dir);
-      expect(verdict.status, css).toBe("fail");
+      const said = `${css}: ${JSON.stringify(verdict.diagnostics?.map((d) => [d.code, d.message]))}`;
+      expect(verdict.status, said).toBe("fail");
       // Refused before the build: no resolver of the build ever reads the other directory.
       expect(
         verdict.diagnostics?.map((d) => d.code),
-        css,
+        said,
       ).toContain("MOSTRA_REMOTE_PAGE_RUNS_CODE");
       expect(existsSync(mark), css).toBe(false);
     }
@@ -274,7 +279,7 @@ export default function Page() { return <main><h1>Demo</h1></main>; }
     const dir = await page([
       {
         path: "index.tsx",
-        content: `const secret = new URL(${JSON.stringify(`${other}/secret.txt`)}, import.meta.url).href;\nvoid secret;\n${PAGE}`,
+        content: `const secret = new URL(${JSON.stringify(`${posix}/secret.txt`)}, import.meta.url).href;\nvoid secret;\n${PAGE}`,
       },
     ]);
     const verdict = await verify(client, dir);

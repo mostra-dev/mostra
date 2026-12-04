@@ -22,8 +22,10 @@ imports nothing but `zod` (tools/package-map.ts).
   and no Node built-ins, and its size is gated (`size-limit`). Errors always carry a diagnostic in
   `error.data`.
 - **The shell's side of the bridge has a budget (D189 item 9).** `connectBridge` with `budgetMs`
-  (the shell's default `BRIDGE_SHELL_BUDGET_MS`, 250 ms a second) drops over-budget messages
-  unread (`over-budget`); a message from a window that isn't its peer costs nothing. The artifact's
+  (the shell's default `BRIDGE_SHELL_BUDGET_MS`, 250 ms a second) reads over-budget messages in a
+  later second, in order, keeping the latest of each notification and every request up to
+  `BRIDGE_HELD_MAX` (past it, `over-budget`); a message from a window that isn't its peer costs
+  nothing. `schedule` and `now` are the timers and clock, for tests. The artifact's
   side has none. The clock is `globalThis.performance` or `Date.now`: the package has no platform
   types.
 - **ID forms (INTERFACES §1).** IDs are opaque `<prefix>_<body>` strings; callers validate them and
