@@ -5,12 +5,16 @@
 #   build       release-build.yml on GitHub's runners: the bundles built, audited and smoke-tested
 #               with no Node.js, every package packed and dry-run published, the npm path
 #   publish     in the protected `release` environment, one run at a time, for a version with no
-#               changeset pending that isn't released in full: attestations, the GitHub release
-#               (published and checked from outside first: the one source of truth for its
-#               bundles), then npm trusted publishing (provenance, no token), crates.io when a crate
-#               is publishable. `plan` decides between `fresh` and `finish` (a published release npm
-#               lacks part of: its tag's source for the packages and its own archives, never a new
-#               build); packages/bundle/scripts/github-release.ts
+#               changeset pending that isn't released in full: attestations, the provenance asset,
+#               the draft GitHub release, its tag signed with gitsign and verified, the release
+#               published on that tag (and checked from outside first: the one source of truth for
+#               its bundles), then npm trusted publishing (provenance, no token), crates.io when a
+#               crate is publishable. `plan` decides between `fresh` and `finish` (a published
+#               release npm lacks part of: its tag's source for the packages and its own archives,
+#               never a new build); packages/bundle/scripts/github-release.ts, release-tag.ts and
+#               provenance.ts (MT-10)
+#   tag         the release's tag verified again from a fresh clone: annotated, signed, in Rekor,
+#               and signed by this workflow on main (MT-10)
 #   plugin      the harness plugin built from the release's tag and published to its own
 #               repository, tagged v<version> (D147, tools/plugins/)
 #   docs        the docs site built from the release's tag and deployed to its Worker in the
@@ -70,6 +74,9 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           TELEMETRY_ENDPOINT: ${{ vars.MOSTRA_RELEASE_TELEMETRY_ENDPOINT }}
+          # Whether the release is published comes from GitHub's API, since the signed tag is
+          # pushed before the draft is published (MT-10).
+          GH_TOKEN: ${{ github.token }}
         run: |
           node packages/bundle/scripts/github-release.ts state --event "$EVENT" --ref "$REF" \
             --plugin-repo https://github.com/mostra-dev/mostra-plugin.git > "$RUNNER_TEMP/state"
@@ -138,22 +145,69 @@ jobs:
           name: release-packages
           path: ${{ runner.temp }}/release
       - name: Attest the bundles
+        id: attest
         if: needs.plan.outputs.mode == 'fresh'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/assets/mostra-*.tar.gz
+      # The provenance travels with the release (MT-10): the attestation's Sigstore bundle as the
+      # asset mostra-<version>.intoto.jsonl, checked to attest exactly the archives SHA256SUMS lists,
+      # then verified as anyone would verify an archive with it, offline.
+      - name: The provenance asset
+        if: needs.plan.outputs.mode == 'fresh'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          cp "$RUNNER_TEMP/release/assets/SHA256SUMS" "$RUNNER_TEMP/assets/"
+          node packages/bundle/scripts/provenance.ts --bundle "$BUNDLE" --assets "$RUNNER_TEMP/assets"
+          for archive in "$RUNNER_TEMP"/assets/mostra-*.tar.gz; do
+            gh attestation verify "$archive" --repo mostra-dev/mostra \
+              --signer-workflow mostra-dev/mostra/.github/workflows/release.yml \
+              --bundle "$RUNNER_TEMP/assets/mostra-$VERSION.intoto.jsonl"
+          done
       # The release first, and checked from outside, then npm (Opus review findings 1 and 2): once
       # published, the release and its assets are immutable, and the @mostra/sdk npm gets pins
-      # exactly them, so an install never meets a pin without its archive.
-      - name: The GitHub release (published, immutable)
+      # exactly them, so an install never meets a pin without its archive. It is a draft until its
+      # tag is signed, and GitHub publishes it on that tag (MT-10).
+      - name: The draft GitHub release
         if: needs.plan.outputs.mode == 'fresh'
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
         run: |
-          cp "$RUNNER_TEMP/release/assets/SHA256SUMS" "$RUNNER_TEMP/assets/"
+          node packages/bundle/scripts/github-release.ts draft --assets "$RUNNER_TEMP/assets" \
+            --notes "$RUNNER_TEMP/release/npm/notes.md" --target "$SHA"
+      - name: The pinned gitsign
+        if: needs.plan.outputs.mode == 'fresh'
+        run: node packages/bundle/scripts/release-tag.ts install --dir "$RUNNER_TEMP/gitsign"
+      # Keyless: the run's OIDC identity gets a short-lived certificate from Sigstore's Fulcio that
+      # names this workflow on main, and the signature is logged in Rekor (MT-10, D191).
+      - name: Sign the release tag (gitsign)
+        if: needs.plan.outputs.mode == 'fresh'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          node packages/bundle/scripts/release-tag.ts sign --target "$SHA" \
+            --gitsign "$RUNNER_TEMP/gitsign/gitsign"
+      - name: The GitHub release (published on its signed tag, immutable)
+        if: needs.plan.outputs.mode == 'fresh'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
           node packages/bundle/scripts/github-release.ts publish --assets "$RUNNER_TEMP/assets" \
             --notes "$RUNNER_TEMP/release/npm/notes.md" --target "$SHA"
+      # Finishing a published release: its own provenance asset joins the assets it is compared with.
+      - name: The published release's provenance
+        if: needs.plan.outputs.mode == 'finish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$RUNNER_TEMP/release/assets/SHA256SUMS" "$RUNNER_TEMP/assets/"
+          node packages/bundle/scripts/github-release.ts provenance --out "$RUNNER_TEMP/assets"
       - name: The release holds exactly these bundles, and each downloads
         env:
           GH_TOKEN: ${{ github.token }}
@@ -191,6 +245,36 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
           CRATES: ${{ steps.crates.outputs.publish }}
         run: for crate in $CRATES; do cargo publish --locked --allow-dirty -p "$crate"; done
+
+  # The release's tag, verified again where nothing of the publish job is (MT-10, D191): a fresh,
+  # anonymous clone fetches v<version> and checks it is an annotated tag, that its signature and
+  # its Rekor entry hold (git verify-tag) and that its certificate names release.yml on main
+  # (gitsign verify-tag), as SECURITY.md tells anyone to check it.
+  tag:
+    name: tag (verify-tag)
+    needs: [plan, publish]
+    if: always() && needs.publish.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: The pinned gitsign
+        run: node packages/bundle/scripts/release-tag.ts install --dir "$RUNNER_TEMP/gitsign"
+      - name: git verify-tag and gitsign verify-tag
+        env:
+          # A fresh release is tagged at this run's commit; one this run finished, at its own.
+          TARGET: ${{ needs.plan.outputs.mode == 'fresh' && github.sha || '' }}
+        run: |
+          node packages/bundle/scripts/release-tag.ts verify ${TARGET:+--target "$TARGET"} \
+            --gitsign "$RUNNER_TEMP/gitsign/gitsign"
 
   # The remote server's container image (WP-30, D165 item 11), once the release is published: both
   # Linux bundles of the release, checked against their records, built into one multi-architecture

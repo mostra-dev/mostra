@@ -1,0 +1,10 @@
+{
+  "$comment": "Gitsign, which signs each release's tag keylessly in the release workflow and verifies it (MT-10, D191). Pinned by version and by the SHA-256 of each release binary, from the release's checksums.txt and checksums-darwin.txt (github.com/sigstore/gitsign/releases/tag/v<version>, read on 2026-12-04); packages/bundle/scripts/release-tag.ts downloads the binary and refuses any other bytes. A new version is a deliberate change.",
+  "version": "0.18.0",
+  "sha256": {
+    "darwin-arm64": "32db71436dcfcba055517165ac6dfaa8aacbc73c405405259149df4a188ff7b1",
+    "darwin-x64": "224253f24e98cd024741c80d8ba7a42a9ce11710ba94b6e88084e7a987406540",
+    "linux-arm64": "dec27cbc6602c62542f738312082d481254c743ff91055ecc394cf3a60be1c01",
+    "linux-x64": "2bc625472a08fea3bb6a57982c7d8b4978d1032251d305ceef3bf2ded0ca4483"
+  }
+}
