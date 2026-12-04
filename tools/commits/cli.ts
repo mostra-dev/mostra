@@ -27,6 +27,19 @@ const SUBJECT = new RegExp(
 );
 const MAX_SUBJECT = 100;
 
+/**
+ * Commits already pushed whose message breaks a rule: history is append-only (STANDARDS,
+ * Repository discipline), so such a commit can't be rewritten, and is recorded here by its full ID
+ * with why. The range check reports it and passes it; a new commit never joins this list without
+ * the maintainer's review of the pull request that adds it.
+ */
+export const RECORDED_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
+  [
+    "1756aa44159876777959b00c14d5b466d03d576a",
+    "MT-08's work-in-progress commit, pushed with the hooks skipped before a context compaction; its subject's type is `wip`",
+  ],
+]);
+
 /** One commit to check. */
 export interface CommitMessage {
   readonly id: string;
@@ -102,6 +115,11 @@ function main(): void {
   } else if (mode === "range" && argument) {
     const commits = commitsIn(argument);
     for (const commit of commits) {
+      const recorded = RECORDED_EXCEPTIONS.get(commit.id);
+      if (recorded !== undefined) {
+        console.log(`! ${commit.id.slice(0, 10)}: a recorded exception (${recorded})`);
+        continue;
+      }
       for (const problem of checkMessage(commit)) {
         console.error(`✗ ${commit.id.slice(0, 10)}: ${problem}`);
         failures++;

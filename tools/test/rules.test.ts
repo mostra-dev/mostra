@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { eeLeaks } from "../api/pack.ts";
 import { affectedPackages, directOwners } from "../check/plan.ts";
-import { checkMessage } from "../commits/cli.ts";
+import { checkMessage, RECORDED_EXCEPTIONS } from "../commits/cli.ts";
 import { brokenLinks } from "../docs/links.ts";
 import { runSync } from "../lib/repo.ts";
 import { listPackages } from "../lib/workspace.ts";
@@ -306,6 +306,13 @@ describe("commit messages", () => {
       "the second line must be blank",
     );
     expect(checkMessage(commit(`feat: ${"x".repeat(120)}${signed}`))[0]).toContain("at most 100");
+  });
+
+  it("records an exception only by a full commit ID, with why", () => {
+    for (const [id, why] of RECORDED_EXCEPTIONS) {
+      expect(id).toMatch(/^[0-9a-f]{40}$/);
+      expect(why.length).toBeGreaterThan(20);
+    }
   });
 
   it("checks merge commits for a sign-off and accepts Git's merge subjects (review finding 12)", () => {
