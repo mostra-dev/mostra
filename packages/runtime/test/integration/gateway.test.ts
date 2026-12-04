@@ -130,6 +130,23 @@ describe("serving versions (RT-05, VR-03)", () => {
       });
       expect([400, 404], path).toContain(answer.status);
     }
+    // The shell serves what it runs and nothing more: no source map, nor a comment naming one
+    // (#269).
+    const page = await browser.ask({ url: `${opened.link.shell}/a/${receipt.artifactId}` });
+    const scripts = [...page.body.matchAll(/<script[^>]+src="([^"]+)"/g)].map(
+      (m) => m[1] as string,
+    );
+    expect(scripts.length).toBeGreaterThan(0);
+    for (const src of scripts) {
+      const script = await browser.ask({ url: new URL(src, opened.link.shell).href });
+      expect(script.status, src).toBe(200);
+      expect(script.body, src).not.toContain("sourceMappingURL");
+      const map = await browser.ask({
+        url: `${new URL(src, opened.link.shell).href}.map`,
+        headers: { accept: "application/json" },
+      });
+      expect([400, 404], `${src}.map`).toContain(map.status);
+    }
   });
 
   it("reaches no part of a mostra dev preview of the same source (VR-03, VR-08, D96)", async () => {
