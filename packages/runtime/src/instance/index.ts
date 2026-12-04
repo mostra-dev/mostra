@@ -1297,6 +1297,12 @@ async function assemble(home: OwnedHome, options: StartInstanceOptions): Promise
         deliveries: () => interaction.deliveries(),
         workers: () => pool.status(),
         idleExitAt: () => idle?.exitAt(),
+        // A daemon only: one started always-on has no idle watch, and a login service keeps it.
+        ...(options.mode === "daemon"
+          ? {
+              idleExits: () => idle !== undefined && !hasLoginService(home.path, environment),
+            }
+          : {}),
         checks: (deep) =>
           instanceChecks({
             deep,

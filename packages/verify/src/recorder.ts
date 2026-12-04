@@ -14,10 +14,11 @@ export interface RecordedEntry {
   /** Its place in the page's order of entries, from 0. */
   readonly seq: number;
   /**
-   * `error` and `warn` (the console), `uncaught` (an error event), `rejection`, or `caught`
-   * (an error a React error boundary caught, reported by the page's root).
+   * `error` and `warn` (the console), `uncaught` (an error event), `rejection`, `caught`
+   * (an error a React error boundary caught, reported by the page's root), or `notice` (an error
+   * event the browser raises about its own work, which breaks nothing: a ResizeObserver loop).
    */
-  readonly kind: "error" | "warn" | "uncaught" | "rejection" | "caught";
+  readonly kind: "error" | "warn" | "uncaught" | "rejection" | "caught" | "notice";
   /** The message, or the error's name and message, as the page gave it. */
   readonly text: string;
   /** The `code`s of the value and its `cause` chain: `MostraError`s carry one. */
@@ -68,12 +69,27 @@ export function recorder(): void {
     };
   }
   addEventListener("error", (event) => {
-    const error = (event as ErrorEvent).error as unknown;
-    record({
-      kind: "uncaught",
-      text: (error === undefined ? (event as ErrorEvent).message : describe(error)).slice(0, 2000),
-      codes: codesOf(error),
-    });
+    const errorEvent = event as ErrorEvent;
+    const error = errorEvent.error as unknown;
+    if (error === undefined || error === null) {
+      // An error event with no error object still says what happened in its message, and where
+      // (#288): the browser's own ResizeObserver loop notice is one, and breaks nothing.
+      const message = typeof errorEvent.message === "string" ? errorEvent.message : "";
+      const where =
+        typeof errorEvent.filename === "string" && errorEvent.filename !== ""
+          ? ` (${errorEvent.filename}:${errorEvent.lineno}:${errorEvent.colno})`
+          : "";
+      record({
+        kind: message.startsWith("ResizeObserver loop") ? "notice" : "uncaught",
+        text: `${message === "" ? "An error event that carried no message" : message}${where}`.slice(
+          0,
+          2000,
+        ),
+        codes: [],
+      });
+      return;
+    }
+    record({ kind: "uncaught", text: describe(error).slice(0, 2000), codes: codesOf(error) });
   });
   addEventListener("unhandledrejection", (event) => {
     const reason = (event as PromiseRejectionEvent).reason as unknown;

@@ -215,6 +215,16 @@
         "$ref": "#/$defs/HostedPushResult"
       }
     },
+    "hosted/release": {
+      "direction": "client-to-instance",
+      "mutating": true,
+      "params": {
+        "$ref": "#/$defs/HostedReleaseParams"
+      },
+      "result": {
+        "$ref": "#/$defs/HostedReleaseResult"
+      }
+    },
     "hosted/submission": {
       "direction": "client-to-instance",
       "mutating": false,
@@ -4504,6 +4514,27 @@
         "version": {
           "$ref": "#/$defs/VersionPush"
         },
+        "state": {
+          "type": "object",
+          "properties": {
+            "revision": {
+              "$ref": "#/$defs/DocumentRevision"
+            },
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/FieldState"
+              }
+            }
+          },
+          "required": [
+            "revision",
+            "fields"
+          ]
+        },
         "requestId": {
           "type": "string",
           "minLength": 1
@@ -4569,6 +4600,55 @@
         }
       ],
       "description": "A push's state: the client files the server still lacks, or the hosted version."
+    },
+    "HostedReleaseParams": {
+      "type": "object",
+      "properties": {
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId"
+        },
+        "tokenId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "artifactId"
+      ]
+    },
+    "HostedReleaseResult": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "object",
+          "properties": {
+            "revision": {
+              "$ref": "#/$defs/DocumentRevision"
+            },
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/FieldState"
+              }
+            }
+          },
+          "required": [
+            "revision",
+            "fields"
+          ]
+        }
+      },
+      "required": [
+        "state"
+      ]
     },
     "HostedRoute": {
       "type": "object",
@@ -4806,6 +4886,9 @@
         },
         "idleExitAt": {
           "type": "string"
+        },
+        "idleExits": {
+          "type": "boolean"
         },
         "shares": {
           "readOnly": true,
@@ -9671,6 +9754,13 @@
           "items": {
             "$ref": "#/$defs/RespondentSpec"
           }
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "carry",
+            "hosted"
+          ]
         },
         "requestId": {
           "type": "string",

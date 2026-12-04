@@ -18,7 +18,7 @@ import { type CommandContext, type CommandDef, defineCommand } from "../command.
 import { EXIT } from "../exit.ts";
 import type { Environment } from "../home.ts";
 import { usage } from "../parse.ts";
-import { arg, artifactRef, flag } from "./shared.ts";
+import { arg, artifactRef, flag, localLinksWarning } from "./shared.ts";
 
 /**
  * Whether this session can show a browser: not over SSH without a display. On macOS and Windows a
@@ -169,6 +169,11 @@ export const openCommand: CommandDef = defineCommand({
         : {}),
       ...(requestId !== undefined ? { requestId } : {}),
     });
+    // A link made for someone else, on this computer's own address, reaches nobody (#287).
+    if (viewerRef !== undefined) {
+      const local = await localLinksWarning(context, [link.url]);
+      if (local) context.warn(local);
+    }
     return show(context, link);
   },
 });
