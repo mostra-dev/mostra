@@ -16,4 +16,106 @@
 
 ## Decisions
 
-- **M118** (2026-11-30T14:03:43Z): Mirza's answers to the session's question set. Every critical and high finding is fixed, with the cheap mediums and lows; the rest are filed as issues, each deferred one checked to be medium or low by its own finding. Relayed authoring runs only on a link its owner turned on locally (`--authoring`, off by default, never set by the server). The device page names the machine and the approver chooses the default. "Verified" sits only beside what the provider verified. A tally's counts move in batches of five, which the page's author may lower to one. Hosted shells grant frames no powerful features (tenant isolation). A host the operator supplies offers no sign-in. Artifact text is normalized and kept apart from the shell's words. The resource limits as proposed, with 300 new anonymous viewers an hour per address and route. The sixth advisory (medium) is filed for the next unit unless it takes under an hour. The credit reads "Found by an independent security review of Mostra commissioned by the maintainer". No deadline: quality decides.
+- **M118** (2026-11-30): Mirza's answers to the session's question set (14:03:43Z), his correction of the second (15:11:20Z) and a note on it (15:44:33Z), recorded as D189. Every critical and high finding fixed, with the cheap mediums and lows; the rest filed, each checked to be medium or low by its own finding. A chat app's pages are built only on a machine whose owner allowed it (`--authoring`, never set by the server); after the correction, a machine an operator runs builds a chat app's pages that run nothing of their own, so a person with only a chat app keeps making pages and nothing a page brings runs on shared infrastructure ("an extra step, not a lost feature"); per the note, a page that needs no machine is no problem whatever the person's machine is doing. The device page names the machine and the approver ticks the default. "Verified" only beside what the provider verified. Tally counts in batches of five, which an author may lower to one, the owner seeing every answer. Hosted frames get no powerful features (tenant isolation). A host the operator supplies offers no sign-in. Page text normalized and kept apart from the shell's words. The bounds as proposed, with 300 new anonymous viewers an hour. The sixth advisory filed. The credit "Found by an independent security review of Mostra commissioned by the maintainer". No deadline.
+- **Delegated** (M118's "I trust you to make the most robust … decision"): the authoring modes and their routing (D189 item 2), what `browser` mode refuses and the egress guard (item 3), the operating layer's side written as a request (mostra-cloud#86, for CP-07), `bindingFrameBytes` at 32 MiB rather than 16 (item 11: a relayed result batch may be 16 MiB before its envelope, D131).
+
+## What was built
+
+| Part | Where | What it does |
+|---|---|---|
+| Authoring modes and routing (the critical) | `link/manager.ts`, `link/author.ts`, `server/authoring.ts`, `server/mcp.ts`, `publish/page-code.ts`, `deps/index.ts`, `verify/egress.ts`, `net/`; ledger migration 21, directory migration 8 | `full`, `browser`, `off` per link, kept by the instance; a page built where it was made, a new one on the person's chosen machine or an operator's; `browser` refuses what runs code before it builds; verify's and crops' browser behind an egress guard |
+| Relay scoping | `link/relay.ts`, `actions/index.ts`, `server/relay.ts` | Calls, cancels and reconciles only for the asking server's artifacts; latest version's rule; waiting runs judged again; no stack to viewers |
+| Sign-in and device linking | `server/auth.ts`, `api.ts`, `pages.ts`, `authorize.ts`, `oauth-clients.ts`, `index.ts`, `hosted-pages.ts` | Two-step device page, indexed codes and their bounds; bounded `state`; no redirect for self-named clients' early errors; general metadata refusals; no page sign-in on operator hosts |
+| Bounds | `server/bounds.ts`, `config.ts`, `readers.ts`, `sweep.ts`, `hosted.ts`, `operator.ts`, `api.ts`, `interaction/fields.ts`, `interaction/review.ts`, `review/index.ts`, `interaction/ephemeral.ts`, `gateway/routes.ts` | Every bound a setting with a default and a named refusal; slow readers dropped; files collected; per-home event order; draft events as digests, read with values by their own page |
+| Page access | `gateway/capabilities.ts`, `gateway/routes.ts`, `gateway/browser.ts`, `gateway/app.ts`, `interaction/tally.ts`, `live/index.ts`, `publish/publisher.ts` | Wrong secrets per address and route; quarantine on every session route; tallies in batches; `mostra run --into-existing` |
+| The shell | `packages/shell/src/{viewer,chrome,model,focus,words}.ts(x)`, `shell.css`, `gateway/worker.ts`, `gateway/http.ts`, `protocol/src/bridge.ts` | No powerful features for hosted frames; worker signs frame navigations only; checked Submit labels, "From the page"; dialogs hold the keyboard; the bridge's budget; twenty blockers listed; the sender line's handle |
+| The access-control suite | `tests/security/` (`@mostra/security`), `tests/e2e/specs/isolation.spec.ts` | 24 properties against real servers, run by `hygiene`; the link's secret in no URL or `Referer` |
+| Diagnostics | `@mostra/protocol` | `MOSTRA_REMOTE_AUTHORING_OFF`, `MOSTRA_REMOTE_PAGE_RUNS_CODE`, `MOSTRA_REMOTE_STORAGE_FULL`, `MOSTRA_ARTIFACT_EXISTS`, with their pages |
+| Dossier and docs | D189, M118; INTERFACES §5, §9, §18; DATA_MODEL §7; FAILURE_MODEL §11.3; REPO_STANDARDS; VERIFIED_FACTS (MT-08); `SECURITY.md`; the docs site's security model; the self-hosting page; the Skill; three `AGENTS.md`; `.changeset/mt08-security.md` | |
+| The operating layer's side | mostra-cloud#86 (`docs/requests/MT-08-OPERATOR-SIDE.md`) | What CP-07 does: chat-app authoring back on the owner host, its egress firewall, the reviewer's sign-in, the events feed, the cell's bounds, invitation mail |
+
+## Evidence
+
+MT-08 owns no requirement (D152): one row per advisory finding, each closed through the real interface (a real `mostra-runtime server` with its fake providers and the fixture operator module, real owner daemons, pages through the real front, gateway and shell, the shell in real browsers), with a test red on the old code: its seeds (`node packages/runtime/scripts/prove-seeds.ts --only MT-08 --name "<finding>:"`) are red when planted and green when restored. Its checks extend RM-03's, MC-04's, HY-01's, HY-08's, HY-09's, RM-07's, RM-08's, RM-09's and AC-03's rows.
+
+| Item | State | Check | Command | Result |
+|---|---|---|---|---|
+| AJ-03 (critical): authoring on an operator's machine | verified | An operator-keyed machine builds, verifies and publishes a page that runs nothing of its own; refuses server code before any of it runs, a live source, a stylesheet loading code, a demo build, a package outside the kit and the four templates that run code; builds nothing from outside the page's own files (a stylesheet's import or URL, a module's asset URL, a type-check configuration, in any spelling); verify's browser reaches nothing of the machine's network; a key-linked machine is never the default | `vitest --project integration authoring.test.ts`; `page-code.test.ts`, `egress.test.ts`, `authoring-route.test.ts` (unit); `operator.test.ts` | 10 + 6 + 3 + 4 pass; 9 seeds red, then green |
+| AJ-39 (medium): demo builds | verified | A demo build on a `browser` machine is refused before it runs | `authoring.test.ts -t "demo build"` | pass; in AJ-03's seeds |
+| AJ-40 (high): authoring on a person's machine | verified | A machine whose owner didn't turn authoring on refuses every authoring step, whatever a server claims (a played hostile server); `--authoring` turns it on; a chat app's consent names the machine that builds its pages, only when one does | `owner-guard.test.ts`; `authoring.test.ts -t "chosen machine\|consent"` | pass; 2 seeds red, then green |
+| AJ-41 (medium): a relayed call into another artifact | verified | A call naming another artifact's version is refused; the hosted artifact's own runs | `owner-guard.test.ts -t AJ-41` | pass; seed red, then green |
+| AJ-42 (medium): authoring paths | verified | A link inside the workspace to a directory not made yet writes nothing outside it | `owner-author.test.ts -t AJ-42` (unit) | pass; seed red, then green |
+| AJ-43 (low): relay cancel, reconcile, checks | verified | One linked server reads, cancels and starts none of another's runs; an unknown function is refused before recording | `owner-guard.test.ts -t AJ-43` | pass; 3 seeds red, then green. Residual filed: #333 |
+| AJ-65 (medium): a bundle over an existing artifact | verified | Refused with `MOSTRA_ARTIFACT_EXISTS` unless `--into-existing` | `bundle.test.ts -t AJ-65`; CLI `contract.test.ts` | pass; seed red, then green |
+| AJ-11 (high): live keys | verified | Only declared keys reach the owner; a view follows at most `liveKeysPerView` | `relay.test.ts -t AJ-11`; `ephemeral.test.ts` | pass; 2 seeds red, then green |
+| AJ-56 (high): drafts | verified | A write past `draftBytesPerArtifact` is 507 naming it, a shrinking write never; events keep digests, the page reads values | `storage-bounds.test.ts -t AJ-56` | pass; 3 seeds red, then green |
+| AJ-57 (high): ledger growth | verified | Past `ledgerBytesPerHome` what stores is 507, the page still opens | `storage-bounds.test.ts -t AJ-57` | pass; seed red, then green |
+| AJ-60 (high): unread answers | verified | An unread answer drops its connection after `slowReaderSeconds`; one address's unread bytes bounded | `storage-bounds.test.ts -t AJ-60`; `readers.test.ts` | pass; 3 seeds red, then green |
+| AJ-36 (high): comments | verified | Past `threadsPerArtifact` or `commentBytesPerArtifact`, 507 naming them | `storage-bounds.test.ts -t AJ-36` | pass; 2 seeds red, then green |
+| AJ-37 (high): crops | verified | A crop past `cropBytes`, or not a whole PNG, isn't kept | `storage-bounds.test.ts -t AJ-37`; `cropper.test.ts` | pass; 4 seeds red, then green |
+| AJ-38 (medium): crop renders | verified | Bounded with threads (AJ-36): one crop per thread | as AJ-36 | in AJ-36's seeds |
+| AJ-59 (high): MCP batches | verified | A batch is refused before any `limits` call or dispatch | `mcp-bounds.test.ts -t AJ-59` | pass; seed red, then green |
+| AJ-09 (high): push rounds | verified | A later round of a version with other files is refused | `binding.test.ts -t AJ-09` | pass; seed red, then green |
+| AJ-14 (high): anonymous views | verified | Past `newAnonymousViewers`, visitors from one address are metered as one | `storage-bounds.test.ts -t AJ-14` | pass; seed red, then green |
+| AJ-22 (medium): unreferenced files | verified | A removed page's files are collected once no home names them | `storage-bounds.test.ts -t AJ-22` | pass; seed red, then green |
+| AJ-44 (high): the event feed | verified | One home's refused event holds back only that home | `storage-bounds.test.ts -t AJ-44` | pass; seed red, then green |
+| AJ-62 (medium): abandoned listens | verified | A listen stream its client left ends | `mcp-bounds.test.ts -t AJ-62` | pass; seed red, then green |
+| AJ-63 (medium): bindings and MCP concurrency | verified | Past `bindingsPerAccount` 429; a message past `bindingFrameBytes` closes 1009; `mcpRequestsPerAccount` at once | `binding.test.ts -t AJ-63`; `mcp-bounds.test.ts -t AJ-63` | pass; 3 seeds red, then green |
+| AJ-06 (high): a label top-level | verified | A label opened in a tab of its own serves nothing; no popup escapes the sandbox | `isolation.spec.ts` (Chromium, Firefox, WebKit) | pass; seed red, then green |
+| AJ-07 (high): fullscreen | verified | The hosted frame's fullscreen is refused; `Permissions-Policy` says so | `isolation.spec.ts` | pass; seed red, then green |
+| AJ-08 (high): shared grants | verified | Location and the other powerful features refused to the hosted frame | `isolation.spec.ts` | pass; seed red, then green |
+| AJ-48 (high): the sender line | verified | "Verified" only beside a provider's handle; Google without a mark | `signin-facts.test.ts`; shell `sender.test.ts` | pass; 3 seeds red, then green |
+| AJ-49 (medium): focus | verified | What a person types into the report stays in the shell while the page takes focus | `isolation.spec.ts -g AJ-49` | pass in three engines (WebKit residual #332); seed red, then green |
+| AJ-50 (medium): page text in the trusted zone | verified | Submit labels checked after NFKC; the confirmation under "From the page" | `isolation.spec.ts -g AJ-50`; shell `page-words.test.ts` | pass; 6 seeds red, then green |
+| AJ-51 (medium): bridge floods | verified | The report opens during a flood | `isolation.spec.ts -g AJ-51`; protocol `bridge.test.ts` | pass; seed red, then green |
+| AJ-53 (low): sandbox tokens, problem panel | verified | No custom-protocol navigation; twenty blockers listed | `isolation.spec.ts` | pass; 2 seeds red, then green. The rest filed: #329 |
+| AJ-52 (medium): the suffix list | blocked | The operator's step | filed: #328 | external |
+| AJ-04 (high): lockout | verified | Wrong secrets from one address hold back only it | `page-access.test.ts -t AJ-04` | pass; seed red, then green |
+| AJ-05 (high): quarantine of open pages | verified | An open page takes no answer once taken down | `page-access.test.ts -t AJ-05` | pass; seed red, then green |
+| AJ-45 (high): tally | verified | Viewers' counts move only at a batch's end; the owner's every answer | `tally.test.ts` (unit); `hosted.test.ts` | pass; 2 seeds red, then green |
+| AJ-23 (medium): version-chosen policy | verified | An older version's looser rule doesn't outlive the newer | `page-access.test.ts -t AJ-23` | pass; seed red, then green |
+| AJ-24 (medium): runs after a pause | verified | A waiting run paused since never reaches the owner | `page-access.test.ts -t AJ-24` | pass; seed red, then green |
+| AJ-25 (medium): stacks | verified | A page reads a failed run's message, never the stack | `page-access.test.ts -t AJ-25` | pass; seed red, then green |
+| AJ-18 (high, runtime half): invitation sender | verified | The operator receives the sender's verified handle, never the name as verified | `signin-facts.test.ts -t invitation` | pass; in AJ-48's seeds. The mail is the operator's (mostra-cloud#86) |
+| AJ-46 (low), AJ-47 (low) | unverified | Filed: #327; AJ-47 kept in its private advisory until the release | | |
+| AJ-17 (high): device phishing | verified | The machine named before linking; default only on the person's tick | `signin-guards.test.ts -t AJ-17` | pass; 2 seeds red, then green |
+| AJ-12 (high): device-code flood | verified | Creation bounded per address and server-wide; codes found by index | `signin-guards.test.ts -t AJ-12` | pass; seed red, then green |
+| AJ-27 (medium): user-code guessing | verified | Wrong codes bounded per address and account; a right one never counted | `signin-guards.test.ts -t AJ-27` | pass; seed red, then green |
+| AJ-15 (medium): open redirect | verified | No redirect to a self-named client before the person acted | `signin-guards.test.ts -t AJ-15` | pass; 2 seeds red, then green |
+| AJ-58 (high): unbounded state | verified | `state` over 512 bytes refused, nothing kept | `signin-guards.test.ts -t AJ-58` | pass; seed red, then green |
+| AJ-34 (low): development page | verified | Served for the development provider alone | `signin-guards.test.ts -t AJ-34` | pass; seed red, then green |
+| AJ-16 (medium): resolver answers | verified | A refusal says nothing of the resolver | `signin-guards.test.ts -t AJ-16` | pass; seed red, then green |
+| AJ-28 (medium): custom domains | verified | No page sign-in on an operator's host | `operator.test.ts -t AJ-28` | pass; 2 seeds red, then green |
+| AJ-55 (low), AJ-64 (low) | unverified | AJ-55 is the operator's; AJ-64 filed: #330 | | |
+| The access-control suite | verified | 24 properties, each named for what it holds, against real servers; the link's secret in no URL or `Referer` (e2e) | `pnpm --filter @mostra/security test:hygiene`; `isolation.spec.ts -g secret` | 24 pass; 5 seeds red, then green; a cross-account property is held by each home's own ledger (a guard) |
+
+## Reviews (D80, D172 item 0)
+
+- **The session's own review** of its diff found, and fixed with tests and seeds red on the old code:
+  - a `browser`-only page could still name a file outside its own in a stylesheet's `@import` (Tailwind's and Vite's own resolvers read it, past the module-resolution guard), which loaded a JavaScript module from another directory on the operator's machine; likewise a stylesheet's `url()`, a module's `new URL(…, import.meta.url)` and a `tsconfig.json`'s `extends`. Refused before the build, in every spelling CSS allows (`page-code.ts`, `page-code.test.ts`, `authoring.test.ts`, 3 seeds);
+  - the hosted draft events' digests (AJ-56) reached the page and the shell too, whose required-answer check and every version's runtime read values: a page now reads its own draft's events with the values its draft holds (`withDraftValues`, found by CI's hosted sign-out and keyboard surfaces);
+  - the "From the page" quote scrolled without being reachable by keyboard (axe `scrollable-region-focusable` at 390 px).
+- **Claude Opus 5.5**: to be run by Mirza on the candidate.
+
+## Agent-facing and viewer-facing words for review (D149)
+
+- Diagnostics: `MOSTRA_REMOTE_AUTHORING_OFF`, `MOSTRA_REMOTE_PAGE_RUNS_CODE`, `MOSTRA_REMOTE_STORAGE_FULL`, `MOSTRA_ARTIFACT_EXISTS` (titles, hints, pages), and `MOSTRA_REMOTE_NO_INSTANCE`'s fix.
+- The API origin's pages (`API_PAGE_WORDS`): the device page's warning for a code that came in a link, "Link this machine?", who asked and when, the box for chat apps and its note, the consent page's line naming the machine that builds.
+- The shell: the sender line's "signed in with GitHub as @ada" and "signed in with Google", "From the page", "From the page's owner", "and N more".
+- CLI help: `mostra login --default`, `--authoring`; `mostra run --into-existing`.
+- The Skill: `references/mcp.md` (building a chat app's pages, the three diagnostics), `sharing.md` (`--authoring --default`, `run --into-existing`), `answers.md` (`batch`).
+- `SECURITY.md`'s scope, the docs site's security model, the self-hosting page's `bounds`, the `AGENTS.md` of the runtime, shell, protocol and `tests/security`, and the changeset's release notes.
+
+## Untested boundaries
+
+- **The operating layer's side**: re-opening chat-app authoring on the owner host, its egress firewall and the reviewer's sign-in are CP-07's (mostra-cloud#86); the open runtime holds on its own, checked here against a fixture operator module.
+- **WebKit's keyboard**: a key typed as a page takes focus can be lost from the report, never reaching the page (#332).
+- **Build-time reads by native code**: Rolldown and Tailwind's Rust scanner read files themselves; a `browser`-only page's references are refused before the build, so they are given none outside the page, but no OS-level confinement stands behind that check.
+- **Load on this machine**: local runs met verify's readiness bound under load from other work (load average near 30), and a storage-filling e2e case depends on the browser's quota for the disk it runs on; CI's runs are the evidence.
+
+## Deviations
+
+- `bindingFrameBytes` defaults to 32 MiB, not M118's 16 (D189 item 11).
+- A commit pushed with its hooks skipped (`1756aa44`, subject type `wip`) is a recorded exception in `tools/commits/cli.ts`: history is append-only.
+- `pin-project-lite` moved off its yanked 0.2.17, as MT-09 does, so `cargo-deny` passes on this branch alone.
+- Mediums and lows filed rather than fixed: #327 to #333 on "After the first release"; AJ-47 and the sixth advisory stay in their private advisories until the release, then are filed.
