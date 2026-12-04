@@ -46,6 +46,13 @@ const integration = (file: string, ...filter: string[]): string[] => [
   ...(filter.length > 0 ? ["-t", ...filter] : []),
 ];
 
+/** The access-control suite (`tests/security`, MT-08): its file and, optionally, a test's name. */
+const security = (file: string, ...filter: string[]): string[] => [
+  file,
+  ...(filter.length > 0 ? ["-t", ...filter] : []),
+];
+const SECURITY = "../../tests/security";
+
 const hygiene = (...filter: string[]): string[] => [
   "--project",
   "hygiene",
@@ -10534,6 +10541,61 @@ const SEEDS: readonly Seed[] = [
     from: "          params.intoExisting !== true &&\n",
     to: "          false &&\n",
     check: integration("bundle.test.ts", "AJ-65"),
+  },
+  // The access-control suite's guards (MT-08): each property it holds goes red on a violation.
+  // What one account holds is another home's ledger altogether, so no one-line plant reaches it
+  // across accounts; the suite holds it as a guard.
+  {
+    requirement: "MT-08",
+    name: "security: a link's scopes don't hold its session routes",
+    file: "src/gateway/routes.ts",
+    from: "  const denied = scopeRefusal(route, params, session.grant.scopes);\n  if (denied) return denied;",
+    to: "  const denied = undefined;\n  if (denied) return denied;",
+    check: security("links.test.ts", "view-only"),
+    cwd: SECURITY,
+  },
+  {
+    requirement: "MT-08",
+    name: "security: a paused page runs its actions",
+    file: "src/gateway/actions.ts",
+    from: "    const pause = interaction.pauseOf(page.artifactId);\n    if (!pause) return undefined;",
+    to: "    const pause = interaction.pauseOf(page.artifactId);\n    if (!pause || pause) return undefined;",
+    also: [
+      {
+        file: "src/server/relay.ts",
+        from: "    const pause = interaction.pauseOf(page.artifactId);\n    if (pause) {",
+        to: "    const pause = interaction.pauseOf(page.artifactId);\n    if (pause && false) {",
+      },
+    ],
+    check: security("actions.test.ts", "paused"),
+    cwd: SECURITY,
+  },
+  {
+    requirement: "MT-08",
+    name: "security: an upload no pending push names is taken",
+    file: "src/server/api.ts",
+    from: "    const declared = home.wanted(sha);\n    if (declared === undefined) {",
+    to: "    const declared = home.wanted(sha);\n    if (declared === undefined && false) {",
+    check: security("server.test.ts", "upload"),
+    cwd: SECURITY,
+  },
+  {
+    requirement: "MT-08",
+    name: "security: the API origin's sign-in cookie loses its __Host- prefix",
+    file: "src/server/authorize.ts",
+    from: '  const sessionCookie = secure ? "__Host-mostra-signin" : "mostra-signin";',
+    to: '  const sessionCookie = secure ? "mostra-signin" : "mostra-signin";',
+    check: security("server.test.ts", "cookies"),
+    cwd: SECURITY,
+  },
+  {
+    requirement: "MT-08",
+    name: "security: a hosted shell keeps the link's secret in its address once its session is kept",
+    file: "../shell/src/shell.tsx",
+    from: "      if (kept) strip();",
+    to: "      if (kept && false) strip();",
+    check: ["specs/isolation.spec.ts", "-g", "secret"],
+    e2e: true,
   },
 ];
 

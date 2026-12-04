@@ -127,6 +127,31 @@ test.describe("a hosted page against the trusted chrome (MT-08)", () => {
     await alone.close();
   });
 
+  test("the link's secret is in no URL or Referer once the shell has exchanged it", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(150_000);
+    const url = await hostile(browser);
+    const secret = new URL(url).hash.replace(/^#t=/, "");
+    expect(secret.length).toBeGreaterThanOrEqual(26);
+    const seen: string[] = [];
+    // Every request of the tab and its frames, as the browser sends it.
+    page.context().on("request", (request) => {
+      seen.push(`${request.url()} ${request.headers()["referer"] ?? ""}`);
+    });
+    await openInShell(page, url);
+    // The address bar holds it no more, and neither does the history a page could read.
+    await expect.poll(() => page.url()).not.toContain(secret);
+    expect(await page.evaluate(() => location.hash)).not.toContain("t=");
+    const frame = page.frameLocator("iframe.mostra-frame");
+    await expect(frame.getByRole("heading", { name: "Hostile page" })).toBeVisible();
+    // A request the page makes carries no trace of it either.
+    await frame.locator("body").evaluate(() => fetch("/_mostra/missing").catch(() => undefined));
+    expect(seen.length).toBeGreaterThan(3);
+    for (const line of seen) expect(line, line).not.toContain(secret);
+  });
+
   test("the frame gets no fullscreen and no location, and the shell's answers say so (AJ-07, AJ-08)", async ({
     page,
     context,

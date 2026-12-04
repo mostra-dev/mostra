@@ -26,7 +26,7 @@ export const SPEC_SECONDS: Readonly<Record<string, number>> = {
   "review-surfaces.spec.ts": 58,
   "hosted.spec.ts": 56,
   // MT-08: estimated from hosted.spec.ts, its server and owner the same, five cases of its own.
-  "isolation.spec.ts": 40,
+  "isolation.spec.ts": 48,
   "gateway.spec.ts": 45,
   "kit.spec.ts": 44,
   // WP-19: a minute on a laptop, but its three measurements wait out the source's 10,000 points
