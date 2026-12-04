@@ -267,6 +267,7 @@ export class Store {
    * one shared value, whose registration is its first mount's, so two mounts that declare it
    * differently (another label, options of their own) never take turns overwriting it.
    */
+  #stopJournalPlace: (() => void) | undefined;
   readonly #registrations = new Map<
     FieldKey,
     { registration: Registration; readonly mounts: Map<object, Registration> }
@@ -385,6 +386,8 @@ export class Store {
       this.#markReady();
       return;
     }
+    // Where edits are kept is part of what the page reports to its shell (#222).
+    this.#stopJournalPlace = this.#options.journal.onPlace?.(() => this.#changed([]));
     const transport = this.#transport();
     this.#stopStream = transport.subscribe(undefined, {
       onSnapshot: (snapshot) => this.#applySnapshot(snapshot),
@@ -414,8 +417,18 @@ export class Store {
     }
   }
 
+  /**
+   * Where the page keeps edits it hasn't sent (MT-09, #222): on the device (the browser's store),
+   * only in memory (it didn't open in time, or can't), or still opening.
+   */
+  journalPlace(): "opening" | "device" | "memory" {
+    const journal = this.#options.journal;
+    return journal.place?.() ?? (journal.durable ? "device" : "memory");
+  }
+
   /** Stops the stream and timers (the page is going away, or a test ends). */
   stop(): void {
+    this.#stopJournalPlace?.();
     this.#stopStream?.();
     this.server.stop();
     this.team.stop();
@@ -481,6 +494,14 @@ export class Store {
         this.#markReady();
         // Edits made before the first snapshot waited for it (Claude review finding 4).
         if (this.#pending.size > 0) this.#schedule();
+      });
+      // The browser's store opened after the page started (MT-09, #222): what closed tabs left
+      // in it is replayed then, as it would have been at the start.
+      void this.#options.journal.durableLater?.then((durable) => {
+        if (!durable) return;
+        void this.#recoverJournal().finally(() => {
+          if (this.#pending.size > 0) this.#schedule();
+        });
       });
     }
   }

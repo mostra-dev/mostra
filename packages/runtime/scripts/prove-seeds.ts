@@ -1466,6 +1466,42 @@ const SEEDS: readonly Seed[] = [
     to: "  const covers = coverageMatcher(candidate.fields);",
     check: ["--project", "unit", "test/unit/verify.test.ts", "-t", "#260"],
   },
+  {
+    requirement: "MT-09",
+    name: "#222: a store that never opens never says answers aren't kept on the device",
+    file: "../react/src/runtime/journal.ts",
+    from: '      if (this.#place === "opening") this.#move("memory");',
+    to: '      if (false) this.#move("memory");',
+    check: ["--project", "browser", "test/browser/journal.test.tsx"],
+    cwd: "../react",
+  },
+  {
+    requirement: "MT-09",
+    name: "#222: a write made while the store takes over goes to memory and is lost",
+    file: "../react/src/runtime/journal.ts",
+    from: "    const next = this.#chain.then(operation, operation);",
+    to: "    const next = operation();",
+    check: ["--project", "browser", "test/browser/journal.test.tsx"],
+    cwd: "../react",
+  },
+  {
+    requirement: "MT-09",
+    name: "#222: what closed tabs left is never replayed once the store opens late",
+    file: "../react/src/runtime/store.ts",
+    from: "      void this.#options.journal.durableLater?.then((durable) => {",
+    to: "      void Promise.resolve(false).then((durable) => {",
+    check: ["--project", "browser", "test/browser/journal.test.tsx"],
+    cwd: "../react",
+  },
+  {
+    requirement: "MT-09",
+    name: "#222: the shell never says the page keeps answers only in memory",
+    file: "../shell/src/viewer.tsx",
+    from: '        memoryOnly: params.journal === "memory",',
+    to: "        memoryOnly: false,",
+    check: e2e("never opens"),
+    e2e: true,
+  },
   // MT-06: signing out (#204) and the metering window (#203). Each item's check goes red on a
   // violation planted where it is enforced (`--only MT-06`, `--name "sign-out:"` for one item).
   {

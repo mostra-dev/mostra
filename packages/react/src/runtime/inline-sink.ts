@@ -19,7 +19,9 @@ export type Unavailable =
   | "tools"
   | "streaming"
   | "calls"
-  | "personal";
+  | "personal"
+  /** The browser's store didn't open, so unsent answers aren't kept on this device (#222). */
+  | "device";
 
 /** What the inline chrome offers hooks. */
 export interface InlineSink {

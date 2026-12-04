@@ -62,6 +62,8 @@ export const INLINE_WORDS: {
     streaming: "Results here arrive all at once.",
     calls: "A step that took longer than 45 seconds stopped here. Open the full page to run it.",
     personal: "This link is made for one person, so it opens only for them.",
+    device:
+      "This browser isn't keeping your answers on this device: stay online until they say Saved.",
   },
   origin: (origin) =>
     `This chat app blocks ${origin}, which the page loads. Open the full page to see all of it.`,

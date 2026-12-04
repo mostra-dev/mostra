@@ -26,7 +26,7 @@ import {
 } from "../shell-bridge.ts";
 import { blockersForShell, clip, firstThatMatter } from "./bridge-limits.ts";
 import { mountExportNotice, readExport, readSnapshot, snapshotStorage } from "./exported.ts";
-import { IndexedDbJournal, type Journal, MemoryJournal } from "./journal.ts";
+import { DeferredJournal, type Journal, MemoryJournal } from "./journal.ts";
 import { guardFrameServiceWorker } from "./service-worker.ts";
 import { Store } from "./store.ts";
 import { HttpTransport } from "./transport.ts";
@@ -226,9 +226,9 @@ export async function startRuntime(): Promise<Runtime> {
     if (exported) mountExportNotice(exported);
     return { store, target, mode: target === "live" ? "static" : target, shell: undefined };
   }
-  bootMark("journal-opening");
-  const journal: Journal = (await IndexedDbJournal.open()) ?? new MemoryJournal();
-  bootMark("journal-open");
+  // The page starts at once; its edits are kept in memory until the browser's store opens, and
+  // past the bound it says it isn't keeping them on the device (MT-09, #222).
+  const journal: Journal = DeferredJournal.open();
   const store = new Store({
     mode: "live",
     transport: new HttpTransport(view.viewId, {
@@ -297,6 +297,7 @@ function wireShell(store: Store, shell: ShellConnection): void {
       ),
       save: store.pageSave(),
       unsaved: store.unsaved(),
+      ...(store.journalPlace() === "memory" ? { journal: "memory" as const } : {}),
     };
     const text = JSON.stringify(params);
     if (text === last) return;

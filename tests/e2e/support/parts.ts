@@ -15,7 +15,8 @@
  * test fails until it is added (`tools/test/e2e-parts.test.ts`).
  */
 export const SPEC_SECONDS: Readonly<Record<string, number>> = {
-  "client.spec.ts": 336,
+  // MT-09 added #222's page whose store never opens (about 20 s: its 8 s bound, a submit).
+  "client.spec.ts": 356,
   "surfaces.spec.ts": 327,
   // WP-24, measured on a laptop with its builds cached: three demos built through their spec.
   "demos.spec.ts": 150,

@@ -15,7 +15,7 @@ import {
 } from "@mostra/protocol";
 import { startInline } from "./inline.ts";
 import { noteUnavailable } from "./inline-sink.ts";
-import { IndexedDbJournal, type Journal, MemoryJournal } from "./journal.ts";
+import { DeferredJournal, type Journal, MemoryJournal } from "./journal.ts";
 import { builtVersion, connectMcpHost } from "./mcp-host.ts";
 import { applyHostContext } from "./mcp-theme.ts";
 import { McpAppTransport } from "./mcp-transport.ts";
@@ -183,7 +183,13 @@ export async function startMcpApp(
   }
   const view = readViewContext(opened);
   const places = inlinePlaces(handles.artifactId);
-  const journal: Journal = (await IndexedDbJournal.open(places.journal)) ?? new MemoryJournal();
+  // As a full page does: the page starts at once, and says so past the bound when the browser's
+  // store doesn't open (MT-09, #222).
+  const deferred = DeferredJournal.open(places.journal);
+  const journal: Journal = deferred;
+  deferred.onPlace(() => {
+    if (deferred.place() === "memory") noteUnavailable("device");
+  });
   const store = new Store({
     mode: "live",
     transport: new McpAppTransport(host, {

@@ -15,6 +15,16 @@ export const SAVE_WORDS: Readonly<
   conflict: "Changed elsewhere",
 };
 
+/**
+ * When the page's browser store didn't open within its bound, or can't be used (MT-09, #222):
+ * answers still reach the page as they are saved, but nothing keeps an unsent one on this device.
+ */
+export const JOURNAL_WORDS = {
+  memory: "This browser isn't keeping your answers on this device.",
+  memoryDetail:
+    "They're saved as you go: stay online until it says Draft saved before you close or reload.",
+} as const;
+
 /** The mark of a `mostra dev` preview (D140 item 12), shown as long as the view lasts. */
 export const DEV_WORDS = {
   preview: "Development preview, not published",

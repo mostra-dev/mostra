@@ -1621,6 +1621,7 @@ export type FieldScope = "viewer" | "artifact";
 // @public
 export interface FieldsParams {
     readonly fields: readonly FieldRegistration[];
+    readonly journal?: "memory";
     readonly save: SaveState;
     readonly unsaved: boolean;
 }

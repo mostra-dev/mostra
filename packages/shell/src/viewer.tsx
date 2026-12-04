@@ -113,6 +113,7 @@ import {
   DEV_WORDS,
   FRAME_WORDS,
   HOSTED_WORDS,
+  JOURNAL_WORDS,
   LOADING_WORDS,
   ORPHAN_WORDS,
   SERVER_WORDS,
@@ -897,6 +898,7 @@ export function ViewerPage(props: {
         fields: params.fields,
         save: params.save,
         unsaved: params.unsaved,
+        memoryOnly: params.journal === "memory",
       })),
     onControl: (request) => {
       const now = Date.now();
@@ -1321,6 +1323,13 @@ export function ViewerPage(props: {
       {chrome && sessionUnstored() && (
         <div className="mostra-banner mostra-warn" data-mostra-storage="unsaved" role="status">
           <div>{HOSTED_WORDS.storageFull}</div>
+        </div>
+      )}
+      {state.memoryOnly && (
+        <div className="mostra-banner mostra-warn" data-mostra-journal="memory" role="status">
+          <div>
+            <strong>{JOURNAL_WORDS.memory}</strong> <span>{JOURNAL_WORDS.memoryDetail}</span>
+          </div>
         </div>
       )}
       {state.ticket.devPreview && (
