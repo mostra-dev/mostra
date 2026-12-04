@@ -66,8 +66,15 @@ export async function startEgressGuard(options: {
 }): Promise<EgressGuard> {
   const { log } = options;
   const sockets = new Set<Socket>();
-  const refused = (what: string, host: string): void =>
-    log.info("verify.egress_refused", { what, host: host.slice(0, 256) });
+  /** What the guard carried for the run, logged when it closes: evidence when a page never got ready. */
+  const carried = { requests: 0, tunnels: 0, refused: 0, slowestMs: 0 };
+  const refused = (what: string, host: string, port: number): void => {
+    carried.refused += 1;
+    log.info("verify.egress_refused", { what, host: host.slice(0, 256), port });
+  };
+  const timed = (started: number): void => {
+    carried.slowestMs = Math.max(carried.slowestMs, Date.now() - started);
+  };
 
   const server = createServer((request, response) => {
     // A plain HTTP request through the proxy: its absolute URL names where it goes.
@@ -84,9 +91,11 @@ export async function startEgressGuard(options: {
         return;
       }
       const port = Number(url.port || 80);
+      const started = Date.now();
+      carried.requests += 1;
       const to = await destination(url.hostname, port, options.serves);
       if (to === undefined) {
-        refused("http", url.hostname);
+        refused("http", url.hostname, port);
         response.writeHead(403, { "content-type": "text/plain" }).end("Not reachable from here.");
         return;
       }
@@ -104,6 +113,7 @@ export async function startEgressGuard(options: {
           timeout: IDLE_MS,
         },
         (answer: IncomingMessage) => {
+          timed(started);
           response.writeHead(answer.statusCode ?? 502, answer.headers);
           answer.pipe(response);
         },
@@ -128,9 +138,10 @@ export async function startEgressGuard(options: {
       const split = target.lastIndexOf(":");
       const host = split > 0 ? target.slice(0, split) : "";
       const port = Number(target.slice(split + 1));
+      carried.tunnels += 1;
       const to = host === "" ? undefined : await destination(host, port, options.serves);
       if (to === undefined) {
-        refused("connect", host);
+        refused("connect", host, port);
         client.end("HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n");
         return;
       }
@@ -173,6 +184,7 @@ export async function startEgressGuard(options: {
   return {
     server: `http://127.0.0.1:${port}`,
     async close() {
+      log.info("verify.egress_carried", { ...carried });
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },

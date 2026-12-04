@@ -463,7 +463,8 @@ describe("which machine builds a chat app's page (MT-08)", () => {
       return (await who.ask("GET", `${back.pathname}${back.search}`)).body;
     };
     // The laptop (stopped by now) linked under this computer's name, as `mostra login` names it.
-    const machine = hostname().slice(0, 128) || "Mostra instance";
+    // The server shows a machine's name to 64 characters (`machineName`).
+    const machine = [...(hostname().slice(0, 128) || "Mostra instance")].slice(0, 64).join("");
     const ada = await consentFor("Ada");
     expect(ada).toContain("Build pages on your machine");
     expect(ada).toContain(machine);

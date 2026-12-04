@@ -5,6 +5,7 @@
  * login` and a chat app would.
  */
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import {
   type HostedPushResult,
   hostedPushMethod,
@@ -43,8 +44,10 @@ import {
 } from "../../packages/runtime/test/server-support.ts";
 import { tempDir } from "../../packages/runtime/test/support.ts";
 
-const OPERATOR = new URL("../../packages/runtime/test/fixtures/operator.mjs", import.meta.url)
-  .pathname;
+// A file path, not a URL's path: on Windows `URL.pathname` reads `/D:/…`.
+const OPERATOR = fileURLToPath(
+  new URL("../../packages/runtime/test/fixtures/operator.mjs", import.meta.url),
+);
 
 const sha = (bytes: string | Buffer): string => createHash("sha256").update(bytes).digest("hex");
 
