@@ -57,7 +57,7 @@ mostra logout                             # sign out; hosted pages keep working,
 
 - The person answering sees "Your answer was sent." once the server has it, and nothing about this machine. You see the delivery states.
 - Only the source, its versions and its secrets stay on this machine; the server holds the built page and what people enter.
-- Several machines can sign in to one account. The one that shared a page receives its answers. `mostra login <server> --default` makes this machine the one pages created from a chat app go to.
+- Several machines can sign in to one account. The one that shared a page receives its answers. `mostra login <server> --authoring --default` lets chat apps build pages on this machine and asks to make it the one their new pages go to: the person ticks that when they approve the code. Without `--authoring`, no chat app builds anything here.
 - `mostra share stop` and `mostra share list` include hosted shares.
 - `mostra pause ./x --reason "Closed until Monday"` stops a page taking answers and running actions, here and on every server it's hosted on; it stays viewable, its links keep working, and the draft people typed is kept. `mostra resume ./x` opens it again. A pause the server's operator made can only be lifted by the operator.
 

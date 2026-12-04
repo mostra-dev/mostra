@@ -73,9 +73,19 @@ from `dist/`, found beside the runtime package or through `MOSTRA_SHELL_DIR`.
   `replace: true` only when the viewer chooses the new one.
 - **The token leaves the address bar first.** `open()` reads `#t=` and calls
   `history.replaceState` before any request (D97).
-- **The bridge talks to one window at one origin.** `connectBridge` gets the frame's
-  `contentWindow` and the artifact origin from the ticket answer; nothing else is accepted
-  (SH-04).
+- **The bridge talks to one window at one origin, and gives it a budget.** `connectBridge` gets
+  the frame's `contentWindow` and the artifact origin from the ticket answer; nothing else is
+  accepted (SH-04). The shell spends at most `BRIDGE_SHELL_BUDGET_MS` of each second on the frame's
+  messages and drops the rest unread, so a page can't freeze the chrome (D189 item 9).
+- **A page can't speak as the shell or take its keyboard (D189 item 9).** `allowedSubmitLabel`
+  refuses unseen, private-use and mixed-script characters and the shell's own words after NFKC;
+  `pageText` normalizes what a page asks the shell to say, and `FromPage` shows it under "From the
+  page". Every trusted dialog holds the keyboard with `holdFocus` (`src/focus.ts`), which makes
+  the frames inert and unlaid while it is open; a new dialog uses it.
+- **A hosted shell grants its frame no powerful feature (D189 item 8).** `viewer.tsx` gives a
+  hosted frame `HOSTED_FRAME_ALLOW` and withholds the sandbox's popup escape and custom-protocol
+  navigation, since a browser keys a delegated permission on the apex every tenant shares; local
+  frames keep everything.
 - **On a hosted shell nothing is a cookie, and the chrome is the shell's (D161, D165, D167).**
   `src/hosted.ts` keeps each route's session secret in the origin's storage (in memory when a
   write fails, keeping the link's fragment and telling the viewer) and sends it as
