@@ -168,11 +168,11 @@ function cssReferences(text: string): { imports: string[]; urls: string[] } {
   return { imports, urls };
 }
 
-/** Whether `target`, named by the file at `from` (both under `root`), resolves inside `root`. */
+/** Whether `target`, named by the file at `from` (both under `root`), resolves to `root` or inside it. */
 function inside(root: string, from: string, target: string): boolean {
   const resolved = resolve(dirname(join(root, from)), target);
   const between = relative(root, resolved);
-  return between !== "" && !between.startsWith("..") && !isAbsolute(between);
+  return !between.startsWith("..") && !isAbsolute(between);
 }
 
 /** Whether a build here may not read what a stylesheet imports. */
@@ -266,22 +266,32 @@ export async function fileBringsCode(
     )) {
       const literal = found[2] ?? found[4] ?? "";
       const target = found[1] === "`" ? (literal.split("${")[0] ?? "") : literal;
+      // An escape could spell any path (`\\x2f` is a `/`): no module's name needs one.
+      if (target.includes("\\")) return named(path, literal);
       if (target !== "" && moduleRefused(dir, path, target)) return named(path, literal);
     }
   }
   // A type check reads what a `tsconfig.json` names (`extends`, `references`, `paths`, `files`),
-  // so none of it may name a file outside the page either.
+  // and the build and the type check what a `package.json` maps (`imports`, `exports`, `types`),
+  // so none of it may name a file outside the page either. Each string is read as JSON reads it
+  // (`\\u002f` is a `/`); one JSON can't read refuses the page.
   for (const [path, text] of texts) {
-    if (!/(^|\/)[jt]sconfig[^/]*\.json$/i.test(path)) continue;
+    if (!/(^|\/)([jt]sconfig[^/]*|package)\.json$/i.test(path)) continue;
     for (const found of text.matchAll(/"((?:[^"\\]|\\.)*)"/g)) {
-      const value = found[1] ?? "";
-      if (!/[/\\]/.test(value) && !value.startsWith(".")) continue;
-      if (/^[/\\~]/.test(value) || /^[a-z][a-z0-9+.-]*:/i.test(value)) return named(path, value);
-      if (value.startsWith(".") && !inside(dir, path, value.replace(/\*.*$/, "x"))) {
-        return named(path, value);
+      let value: string;
+      try {
+        value = JSON.parse(`"${found[1] ?? ""}"`) as string;
+      } catch {
+        return named(path, found[1] ?? "");
       }
+      if (/^(file|link|portal):/i.test(value)) return named(path, value);
+      if (/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[a-z]:[/\\]/i.test(value)) continue;
+      if (!/[/\\]/.test(value) && !value.startsWith(".")) continue;
+      if (/^[/\\~]/.test(value) || /^[a-z]:/i.test(value)) return named(path, value);
+      if (!inside(dir, path, value.replace(/\*.*$/, "x"))) return named(path, value);
     }
   }
+
   for (const [path, text] of texts) {
     if (!MODULE.test(path)) continue;
     for (const found of text.matchAll(
@@ -290,6 +300,7 @@ export async function fileBringsCode(
       const literal = found[2] ?? "";
       // A template's part before its first `${…}` is where Vite's glob starts.
       const target = found[1] === "`" ? (literal.split("${")[0] ?? "") : literal;
+      if (target.includes("\\")) return named(path, literal);
       // A template that starts with `${…}` names nothing Vite reads at build.
       if (target !== "" && urlRefused(dir, path, target)) return named(path, literal);
     }

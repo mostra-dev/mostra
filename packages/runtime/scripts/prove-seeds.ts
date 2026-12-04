@@ -10651,6 +10651,22 @@ const SEEDS: readonly Seed[] = [
     to: "    void target;",
     check: ["--project", "unit", "test/unit/page-code.test.ts", "-t", "scanned source"],
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-03: a browser-only page's configuration hides a path behind a JSON escape",
+    file: "src/publish/page-code.ts",
+    from: '        value = JSON.parse(`"${found[1] ?? ""}"`) as string;',
+    to: '        value = found[1] ?? "";',
+    check: ["--project", "unit", "test/unit/page-code.test.ts", "-t", "type-check configuration"],
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-03: a browser-only page's asset URL hides a path behind an escape",
+    file: "src/publish/page-code.ts",
+    from: '      if (target.includes("\\\\")) return named(path, literal);\n      // A template',
+    to: "      // A template",
+    check: ["--project", "unit", "test/unit/page-code.test.ts", "-t", "an escape"],
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");

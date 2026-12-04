@@ -142,8 +142,30 @@ describe("a browser-only page's own files (MT-08)", () => {
     ).toBeUndefined();
   });
 
+  it("refuses a package.json that maps a module outside the page", async () => {
+    for (const value of [
+      '"imports": { "#x": "/data/homes/other/x.ts" }',
+      '"exports": "../../x.js"',
+      '"dependencies": { "x": "file:../../x" }',
+      '"dependencies": { "x": "link:/abs" }',
+    ]) {
+      expect(await judged({ "package.json": `{ ${value} }` }), value).toMatch(/outside its own/);
+    }
+  });
+
+  it("refuses an escape in a module's name or an asset's URL", async () => {
+    for (const js of [
+      'import x from "\\u002fabs/x";',
+      'const u = new URL("a\\x2f..\\x2f..\\x2fx", import.meta.url);',
+    ]) {
+      expect(await judged({ "index.tsx": js }), js).toMatch(/outside its own/);
+    }
+  });
+
   it("refuses a type-check configuration that names a file outside the page", async () => {
     for (const value of [
+      '"extends": "src\\u002f..\\u002f..\\u002fother/tsconfig.json"',
+      '"include": ["src/../../other/**/*"]',
       '"extends": "/data/homes/other/tsconfig.json"',
       '"extends": "../../tsconfig.json"',
       '"references": [{ "path": "../other" }]',
@@ -153,7 +175,8 @@ describe("a browser-only page's own files (MT-08)", () => {
     }
     expect(
       await judged({
-        "tsconfig.json": `{ "compilerOptions": { "jsx": "react-jsx", "paths": { "@/*": ["./*"] } }, "include": ["./src/**/*"] }`,
+        "tsconfig.json": `{ "$schema": "https://json.schemastore.org/tsconfig", "compilerOptions": { "jsx": "react-jsx", "baseUrl": ".", "rootDir": "./", "types": ["vite/client"], "paths": { "@/*": ["./*"] } }, "include": ["./src/**/*", "*.tsx"] }`,
+        "package.json": `{ "name": "page", "type": "module", "imports": { "#parts/*": "./parts/*" }, "homepage": "https://example.com/a/b" }`,
       }),
     ).toBeUndefined();
   });
