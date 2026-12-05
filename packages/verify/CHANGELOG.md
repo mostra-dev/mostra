@@ -1,5 +1,13 @@
 # @mostra/verify
 
+## 0.23.1
+
+### Patch Changes
+
+- [#321](https://github.com/mostra-dev/mostra/pull/321) [`8b6edc5`](https://github.com/mostra-dev/mostra/commit/8b6edc540d8046fde3dc735067bd9911c9adcf00) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - `mostra verify` names an error event that carries no error object by its message and place, instead of reporting "null" ([#288](https://github.com/mostra-dev/mostra/issues/288)), and takes the browser's own "ResizeObserver loop completed with undelivered notifications" notice as a hint (`MOSTRA_CONSOLE_WARNING`), since it breaks nothing, so a page that scales an element to its container passes.
+- Updated dependencies [[`2cc4049`](https://github.com/mostra-dev/mostra/commit/2cc4049eae374faa893c8cd3a516a654bb72c538), [`676583b`](https://github.com/mostra-dev/mostra/commit/676583b0d5ec1da0501257a7d9850e42a0ee0bc8), [`f602154`](https://github.com/mostra-dev/mostra/commit/f6021540785fae73a0f35b706c18a71e390b4156), [`d232ecd`](https://github.com/mostra-dev/mostra/commit/d232ecdc62c63519092dea902aefc76d5356775c)]:
+  - @mostra/protocol@0.23.1
+
 ## 0.23.0
 
 ### Patch Changes

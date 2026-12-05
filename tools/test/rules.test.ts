@@ -18,7 +18,7 @@ import {
   releaseGroupProblems,
   workflowProblems,
 } from "../repo-lint/cli.ts";
-import { engineProblems } from "../repo-lint/engines.ts";
+import { engineProblems, removedDependencies } from "../repo-lint/engines.ts";
 import { type Bundle, compareBundles, compareSnapshots, type Schema } from "../schemas/compat.ts";
 
 const bundle = (defs: Record<string, Schema>, revision = "2026-10-10"): Bundle => ({
@@ -632,5 +632,21 @@ describe("Node.js lines (#92)", () => {
     expect(engineProblems({ ...cli, node: undefined }, [])[0]).toContain('declares no "engines"');
     expect(engineProblems({ ...cli, node: "twenty-two" }, [])[0]).toContain("isn't a semver range");
     expect(engineProblems(cli, [dep("twenty-four")])).toHaveLength(1);
+  });
+
+  it("reads the dependencies the workspace's overrides remove, and only those (MT-10)", () => {
+    const removed = removedDependencies(
+      [
+        "overrides:",
+        "  lodash-es@4.17.21: 4.18.1",
+        "  dompurify@<3.5.0: ^3.5.0",
+        "  '@excalidraw/excalidraw>sass': '-'",
+        "  'a@^1.2.0>b': '-'",
+        "  'c>d': 1.0.0",
+        "  e: '-'",
+      ].join("\n"),
+    );
+    expect([...removed]).toEqual(["@excalidraw/excalidraw>sass", "a>b"]);
+    expect(removedDependencies("packages:\n  - packages/*\n").size).toBe(0);
   });
 });
