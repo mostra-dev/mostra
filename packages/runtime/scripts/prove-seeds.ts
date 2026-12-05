@@ -5196,7 +5196,7 @@ const SEEDS: readonly Seed[] = [
     requirement: "RT-01",
     name: "development moves to another Node.js than the bundle ships (D155 item 5, Opus review)",
     file: "../../.node-version",
-    from: "24.22.1",
+    from: "24.22.3",
     to: "24.23.0",
     check: ["test/node-pins.test.ts", "-t", "pins the Node.js development runs on"],
     cwd: "../../tools",
