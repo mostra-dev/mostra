@@ -972,7 +972,7 @@ As built (MT-08, D189 items 5 to 11):
 - **Access.** Wrong link secrets are counted per client address and route (`bounds.wrongSecrets`), never refusing a right secret sent from elsewhere. A quarantined route or version answers 403 `MOSTRA_REMOTE_UNDER_REVIEW` on every session route and the shell's Submit, not only its files and tickets. A host `routing.resolve` supplied offers no page sign-in (`HostedChrome.signIn` false, `session/signin/start` 403 `MOSTRA_HYGIENE_ORIGIN_REFUSED`).
 - **Viewers.** Past `bounds.newAnonymousViewers` from one address on one route, a visitor still views and answers, metered under one pooled viewer key. A hosted draft's `draft.changed` events carry each field's digest, never its value.
 - **Review.** Past `threadsPerArtifact` or `commentBytesPerArtifact` (text and anchors, in bytes), a new thread or comment is 507 `MOSTRA_REMOTE_STORAGE_FULL`; a crop the owner sends is kept only as a PNG of at most `cropBytes` whose layout checks out (signature, `IHDR` first, whole chunks, `IEND` last, 1 to 16,384 pixels a side).
-- **Unread answers.** An answer making no progress to its reader for `slowReaderSeconds`, or past `pendingBytesPerClient` of a client's unread answers (the largest first), drops its connection.
+- **Unread answers.** An answer making no progress to its reader for `slowReaderSeconds`, or past `pendingBytesPerClient` of a client address's stalled answers (the largest first), drops its connection. An answer whose reader is reading never counts toward its address's bound, so one person's stalled answers never cost a colleague at the same address theirs.
 
 ### 18.5 Sign-in and the authorization server
 

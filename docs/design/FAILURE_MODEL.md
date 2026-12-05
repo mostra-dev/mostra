@@ -310,7 +310,7 @@ The plan update of 2026-10-16 added failure cases for the remote server and team
 | Wrong link secrets for a page from one address (MT-08) | That address is held back for the route (`wrongSecrets`); a right secret from anywhere else still opens the page |
 | A page an operator quarantines is open in a tab (MT-08) | Its next write, submit, run, call or live read answers 403 `MOSTRA_REMOTE_UNDER_REVIEW`; runs that waited for the owner end `withdrawn`, never reaching it |
 | A link holder fills a page with drafts, comments, signals or runs (MT-08) | Each is bounded (`bounds`): past a bound the store is refused with 507 `MOSTRA_REMOTE_STORAGE_FULL` naming the setting; a person's write that shrinks a draft is always taken |
-| A client opens answers and never reads them, or abandons an MCP stream (MT-08) | After `slowReaderSeconds` without progress, or past `pendingBytesPerClient` unread, its connection is dropped; an abandoned stream ends with its request |
+| A client opens answers and never reads them, or abandons an MCP stream (MT-08) | After `slowReaderSeconds` without progress, or past `pendingBytesPerClient` of its address's stalled answers, its connection is dropped (an answer being read never counts); an abandoned stream ends with its request |
 | The operator refuses one home's event for good (MT-08) | Retried for that home alone; every other home's events keep going |
 
 ### 11.4 Teams (D168)

@@ -5,9 +5,10 @@
  * among it), so a few hundred unread polls of one 16 MiB draft would hold the server's memory.
  *
  * Every answer the server writes is watched: one whose bytes haven't drained for
- * `slowReaderMs` loses its connection, and one client address holds at most
- * `pendingBytesPerClient` of unsent bytes across its answers, its largest dropped first past it.
- * A reader that reads never notices: its queue drains as it reads.
+ * `slowReaderMs` loses its connection, and one client address's stalled answers hold at most
+ * `pendingBytesPerClient` of unsent bytes together, the largest dropped first past it. A reader
+ * that reads never notices, whatever its address's other readers do: its queue drains between
+ * two looks, so it never counts as stalled (an office or a classroom answers from one address).
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Log } from "../log.ts";
@@ -35,7 +36,10 @@ interface Watched {
   readonly client: string;
   /** When its unsent bytes stopped draining, or undefined while they drain. */
   stalledSince: number | undefined;
-  /** Its unsent bytes at the last look: fewer now means its reader is reading, however slowly. */
+  /**
+   * Its unsent bytes at the last look: fewer now means its reader is reading, however slowly.
+   * None before its first look, so an answer just written isn't judged before it could drain.
+   */
   lastBytes: number;
 }
 
@@ -75,7 +79,8 @@ export function watchReaders(options: ReadersOptions): Readers {
         drop(entry, "slow", bytes);
         continue;
       }
-      if (bytes > 0) {
+      // Only stalled answers count toward their address's bound: one being read is never dropped.
+      if (stalled) {
         const held = byClient.get(entry.client) ?? [];
         held.push({ entry, bytes });
         byClient.set(entry.client, held);
@@ -96,7 +101,12 @@ export function watchReaders(options: ReadersOptions): Readers {
 
   return {
     track(_request, response, client) {
-      const entry: Watched = { response, client, stalledSince: undefined, lastBytes: 0 };
+      const entry: Watched = {
+        response,
+        client,
+        stalledSince: undefined,
+        lastBytes: Number.POSITIVE_INFINITY,
+      };
       watched.add(entry);
       response.once("close", () => watched.delete(entry));
     },

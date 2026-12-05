@@ -10988,6 +10988,34 @@ const SEEDS: readonly Seed[] = [
     check: ["test/bridge.test.ts", "-t", "burst at once"],
     cwd: "../protocol",
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-60: an answer being read is dropped for its address's stalled ones",
+    file: "src/server/readers.ts",
+    from: "      if (stalled) {\n        const held = byClient.get(entry.client) ?? [];",
+    to: "      if (bytes > 0) {\n        const held = byClient.get(entry.client) ?? [];",
+    check: [
+      "--project",
+      "unit",
+      "test/unit/readers.test.ts",
+      "-t",
+      "never drops an answer being read",
+    ],
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-60: an answer just written is judged stalled at its first look",
+    file: "src/server/readers.ts",
+    from: "        lastBytes: Number.POSITIVE_INFINITY,",
+    to: "        lastBytes: 0,",
+    check: [
+      "--project",
+      "unit",
+      "test/unit/readers.test.ts",
+      "-t",
+      "never drops an answer being read",
+    ],
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");

@@ -310,15 +310,23 @@ describe("readers who don't read (MT-08)", () => {
         });
       // Twelve unread answers of about 7 MB each from one address, read only after 6 s: the
       // server dropped every one (its reader too slow, and the address past its bound), so none
-      // arrives whole. A reader that reads gets its answer whole.
-      const answers = await Promise.all(Array.from({ length: 12 }, () => unread(6_000)));
-      for (const answer of answers) {
+      // arrives whole. A reader at the same address that reads, while those still wait, gets its
+      // answer whole (an office's colleague), and so does one after them.
+      const waiting = Promise.all(Array.from({ length: 12 }, () => unread(6_000)));
+      const poll = () =>
+        browser.fetchJson(
+          opened.frameOrigin,
+          `/_mostra/v/${REVISION}/events/poll?view=${opened.viewId}&wait=0`,
+          { signal: AbortSignal.timeout(30_000) },
+        );
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      const beside = await poll();
+      expect(beside.status).toBe(200);
+      expect(beside.body.length).toBeGreaterThan(7_000_000);
+      for (const answer of await waiting) {
         expect(answer.full === undefined || answer.bytes < answer.full).toBe(true);
       }
-      const read = await browser.fetchJson(
-        opened.frameOrigin,
-        `/_mostra/v/${REVISION}/events/poll?view=${opened.viewId}&wait=0`,
-      );
+      const read = await poll();
       expect(read.status).toBe(200);
       expect(read.body.length).toBeGreaterThan(7_000_000);
     },

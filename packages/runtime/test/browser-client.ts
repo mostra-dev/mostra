@@ -194,6 +194,10 @@ export function send(ask: Ask): Promise<Answer> {
       },
       (res) => {
         const chunks: Buffer[] = [];
+        // An answer the server cut off fails its request, as a browser's fetch does, rather than
+        // waiting for an end that never comes.
+        res.on("error", reject);
+        res.on("aborted", () => reject(new Error("The server ended the answer before its end.")));
         res.on("data", (chunk: Buffer) => chunks.push(chunk));
         res.on("end", () => {
           const headers: Record<string, string[]> = {};

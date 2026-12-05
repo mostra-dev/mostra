@@ -51,10 +51,35 @@ describe("readers who don't read (MT-08, AJ-60)", () => {
       readers.track({} as IncomingMessage, small.response, "a");
       readers.track({} as IncomingMessage, large.response, "a");
       readers.track({} as IncomingMessage, elsewhere.response, "b");
+      // The first look takes their measure; the second finds them stalled.
+      vi.advanceTimersByTime(1_000);
+      expect(large.socket.destroy).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1_000);
       expect(large.socket.destroy).toHaveBeenCalled();
       expect(small.socket.destroy).not.toHaveBeenCalled();
       expect(elsewhere.socket.destroy).not.toHaveBeenCalled();
+      readers.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never drops an answer being read for its address's stalled ones, nor one just written", () => {
+    vi.useFakeTimers();
+    try {
+      const readers = watchReaders({ slowReaderMs: 60_000, pendingBytesPerClient: 1_000, log });
+      const stalled = answer(900);
+      readers.track({} as IncomingMessage, stalled.response, "office");
+      vi.advanceTimersByTime(1_000);
+      // A colleague's large answer, written just before a look, and then read.
+      const reading = answer(5_000);
+      readers.track({} as IncomingMessage, reading.response, "office");
+      for (let second = 0; second < 4; second += 1) {
+        vi.advanceTimersByTime(1_000);
+        reading.socket.writableLength = Math.max(0, reading.socket.writableLength - 1_000);
+      }
+      expect(reading.socket.destroy).not.toHaveBeenCalled();
+      expect(stalled.socket.destroy).not.toHaveBeenCalled();
       readers.stop();
     } finally {
       vi.useRealTimers();
