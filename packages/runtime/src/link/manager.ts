@@ -682,8 +682,10 @@ export function createLink(options: LinkOptions): Link {
         // runs none of the page's server code and is always taken, confined like its link.
         const asked = String((params as { readonly method?: unknown } | undefined)?.method);
         const row = ledger.read((db) => linkRow(db, connection.server));
-        const mode = row?.authoring ?? "off";
         const confined = row?.via === "key" ? "browser" : "full";
+        // A machine an operator's key links never builds `full`, whatever its record says.
+        const recorded = row?.authoring ?? "off";
+        const mode = recorded === "full" ? confined : recorded;
         if (AUTHOR_METHODS_WITHOUT_AUTHORING.has(asked)) {
           return options.author(connection.server, params, confined);
         }

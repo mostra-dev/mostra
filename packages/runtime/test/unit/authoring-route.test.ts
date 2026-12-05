@@ -50,4 +50,14 @@ describe("routing a chat app's authoring (MT-08)", () => {
     expect(where([laptop("off", 1), cell(2)], "laptop")).toBe("MOSTRA_REMOTE_NO_INSTANCE");
     expect(where([cell(2)], "gone")).toBe("MOSTRA_REMOTE_NO_INSTANCE");
   });
+
+  it("tells the agent a page that needs no machine can be made again, when one is there to make it", () => {
+    const message = (links: AuthoringLink[]) => {
+      const route = routeAuthoring(links, "laptop");
+      return "refused" in route ? route.refused.diagnostic.message : "";
+    };
+    expect(message([laptop("full", undefined), cell(2)])).toContain("made again now as a new page");
+    expect(message([laptop("full", undefined), cell(undefined)])).not.toContain("new page");
+    expect(message([laptop("full", undefined)])).not.toContain("new page");
+  });
 });

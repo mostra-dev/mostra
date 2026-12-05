@@ -53,13 +53,18 @@ export function routeAuthoring(
     if (holder !== undefined && takes(holder) && holder.session !== undefined) {
       return { linkId: holder.linkId, session: holder.session };
     }
+    // A page that runs nothing of its own can still be made again on a machine the server's
+    // operator runs, whatever the person's own machine is doing: the agent hears so.
+    const elsewhere = links.some((link) => link.mode === "browser" && link.session !== undefined)
+      ? " A page that runs nothing of its own outside a browser can be made again now as a new page."
+      : "";
     return {
       refused: noInstance(
         holder === undefined
           ? "The machine that holds this page is no longer linked to this account; create the page again."
           : !takes(holder)
-            ? "The machine that holds this page no longer builds chat apps' pages."
-            : "The machine that holds this page isn't connected to the server now. Start Mostra on it (mostra daemon start), then try again.",
+            ? `The machine that holds this page no longer builds chat apps' pages.${elsewhere}`
+            : `The machine that holds this page isn't connected to the server now. Start Mostra on it (mostra daemon start), then try again.${elsewhere}`,
       ),
     };
   }
