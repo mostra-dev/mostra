@@ -48,7 +48,7 @@ It writes `review/review.md` (or `review.json` with `--format json`) and `review
 | Review ID | `review ID header.title` | Find the element you marked |
 | Data point | `chart-datum` Revenue, March | Find the series and point of a chart |
 | Candidate | `sidebar`/`airy` | Know which candidate the comment is about |
-| Field or anchor | `field q.budget`, `anchor pricing` | Find the field the comment is on, or an element you named with `data-mostra-anchor` |
+| Field or anchor | `field q.budget`, `anchor summary` | Find the field the comment is on, or an element you named with `data-mostra-anchor` |
 | Where it is | `in the tab "Round 1"` | Know which tab or collapsed part held it; opening the thread in the page shows it there |
 | Selectors | CSS path, quoted text | Find an element you didn't mark |
 | Selected words | `the selected words "…"` (`selection: true`) | Know exactly which of your words the person answered |
@@ -61,7 +61,7 @@ Mentions (`@Grace`) reach hosts as `review.mentioned` events, which a host can r
 
 ## Anchoring your own content
 
-Comments stay on their place across renders, builds and tabs. A place a field is bound to anchors by the field's ID; for any other element that matters, give it a stable name, `data-mostra-anchor="pricing"`. A comment inside a tab (`role="tabpanel"`, as the kit's tabs are) or a `details` remembers which one, and so does one inside a part your page hides on its own terms when you name it: `data-mostra-context="Round 1"`. Keep IDs React generates out of anything you expect a comment to find again.
+Comments stay on their place across renders, builds and tabs. A place a field is bound to anchors by the field's ID; for any other element that matters, give it a stable name, `data-mostra-anchor="summary"`. A comment inside a tab (`role="tabpanel"`, as the kit's tabs are) or a `details` remembers which one, and so does one inside a part your page hides on its own terms when you name it: `data-mostra-context="Round 1"`. Keep IDs React generates out of anything you expect a comment to find again.
 
 
 A chart drawn with the kit's chart part already anchors comments to its series and data point. For content of your own whose places the page can name better than a box (a map's region, a table's cell range, a seat), register an anchor provider once, at the top of a module:
