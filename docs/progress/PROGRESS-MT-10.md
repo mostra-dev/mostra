@@ -32,12 +32,14 @@
 |---|---|---|
 | The advisories check | `tools/advisories/` (`cli.ts`, `policy.ts`, `osv-scanner.json`), `tools/check/jobs.ts`, `tools/check/matrix.ts`, `osv-scanner.toml` | `pnpm check --job advisories`, a static leg: OSV-Scanner 2.7.1 (pinned by SHA-256 per platform) over every lockfile; each advisory fixed or explained, one entry each with a reason and a review date at most 183 days away; stale, expired, duplicate or package-wide explanations fail it |
 | Signed release tags | `packages/bundle/scripts/release-tag.ts`, `packages/bundle/gitsign.json`, `.github/workflows/release.yml` (`publish`, `tag`), `release-build.yml` | gitsign 0.18.0 signs `v<version>` keylessly as `release.yml` on `main`, verifies it (`git verify-tag`, `gitsign verify-tag` with the identity) and pushes it before the draft is published on it; a later job verifies it from a fresh clone; every rehearsal downloads the pinned gitsign |
-| The provenance asset | `packages/bundle/scripts/provenance.ts`, `github-release.ts` (`draft`, `publish`, `provenance`, `state` by the API) | The archives' SLSA attestation as `mostra-<version>.intoto.jsonl` on the release, checked to attest exactly `SHA256SUMS`'s archives and verified offline with `gh attestation verify --bundle --signer-workflow` before publishing |
+| The provenance asset | `packages/bundle/scripts/provenance.ts`, `github-release.ts` (`draft`, `publish`, `provenance`, `state` by the API) | The archives' SLSA attestation as `mostra-<version>.intoto.jsonl` on the release, checked to attest exactly `SHA256SUMS`'s archives and verified offline with `gh attestation verify --bundle --cert-identity` (exactly `release.yml` on `main`) before publishing |
 | Verifying a release | `SECURITY.md`, the release notes' footer (`notes.ts`) | How anyone verifies a tag, a bundle and an npm package |
-| Dependency updates | Renovate's #241, #121, #145 and #146 (rebased on main, with the runtime's changeset); #122 carried on as #348 (on today's main, Biome left for #349), #179 as #344 (the bundles' Node.js 24.22.3 pins, RT-01's seed re-anchored) and #180 as #345 (typify and schemars held at 0.8, #343); #338 (DOMPurify, fast-uri, launch-editor, Zod overrides; Excalidraw's Sass removed from the workspace and from the kit's on-demand installs); #340 (rustix, webpki-root-certs); #347 (tar 8, the SDK's extractor ported); `cross-spawn` 7.1.0 once 7 days old | Each merged on its own with `ci:full` |
+| Dependency updates | Renovate's #241, #121, #145 and #146 (rebased on main, with the runtime's changeset); #122 carried on as #348 (on today's main, Biome left for #349, Playwright held at 1.64.1 for #353), #179 as #344 (the bundles' Node.js 24.22.3 pins, RT-01's seed re-anchored) and #180 as #345 (typify and schemars held at 0.8, #343); #338 (DOMPurify, fast-uri, launch-editor, Zod overrides; Excalidraw's Sass removed from the workspace and from the kit's on-demand installs); #340 (rustix, webpki-root-certs); #347 (tar 8, the SDK's extractor ported); #352 (`cross-spawn` 7.1.1, which also fixes GHSA-w3gc-668g-rf8f, published 2026-12-04 against 7.1.0) | Each merged on its own with `ci:full` |
 | Renovate | `renovate.json` | typify and schemars in a group of their own; Biome in one of its own (#349) |
 | Scorecard's Pinned-Dependencies | `tools/deploy/test/caddy/Dockerfile`; `tools/plugins/harnesses/` (`package.json`, `package-lock.json`), `.github/workflows/harness-plugins.yml` | Caddy's images by digest; the harness check's four CLIs and its loopback registry installed with `npm ci` from a lockfile, and its registry record read from a file rather than piped into a program |
 | The npm smoke tests' failure message | `packages/bundle/scripts/npm-smoke.sh`, `npm-old-node.sh` | `tail -n 20`: Git for Windows' tail refused the obsolete `tail -20` with two files, and #145's Windows arm64 leg lost the install's error |
+| One pinned download | `packages/bundle/scripts/pinned-download.ts` | Node.js for the bundles, gitsign and OSV-Scanner fetched alike: retried with the body, time-limited, checked before written (the review of #334) |
+| The advisories check every day | `.github/workflows/advisories.yml`, `tools/advisories/explained.ts` | The check on `main` daily, since CI's nightly may skip for days; dependency review allows exactly the GHSA IDs the policy reads |
 | Dossier and playbooks | D191, M121; REPO_STANDARDS §2, §6, §9, §10; VERIFIED_FACTS (MT-10); `docs/agents/handle-an-advisory.md` (new), `release.md`; `packages/bundle/AGENTS.md` | |
 
 ## Issues filed
@@ -47,6 +49,11 @@
 - #220: another occurrence on #145.
 - #349: Biome 2.6's new formatters and lint rules, decided one by one, after the first release.
 - #346: the OpenSSF Best Practices badge (Scorecard's CII-Best-Practices), after the first release.
+- #350: the release smoke test's daemon didn't start within 30 s after the bundle was moved (Windows x64, #146).
+- #353: Playwright 1.65.1's Firefox crashed the review suite and its WebKit failed the hosted pages' navigations on every platform (#348); Playwright, `@playwright/test` and `playwright-core` stay at 1.64.1 until it is understood.
+- #354: `mostra dev`'s restarted live producer didn't reach the page in time once (Windows arm64, #345).
+
+**GHSA-w3gc-668g-rf8f and Mostra's own `cmd.exe` path.** The advisory (cross-spawn's batch-file detection bypassed by a command that isn't a plain program name) was checked against `packages/runtime/src/platform/tools.ts`'s `programCommand`, which runs a demo's build script through `cmd.exe`: it decides by the file it resolved itself, with the child's own `PATHEXT`, so a quoted command or one with a space resolves to nothing and is refused, and the build line is the artifact author's own (D05). Nothing to change.
 
 ## Scorecard
 
