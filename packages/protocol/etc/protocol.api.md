@@ -517,7 +517,7 @@ export interface Bridge {
 export const BRIDGE_FIELDS_MAX = 1e4;
 
 // @public
-export const BRIDGE_HELD_MAX = 256;
+export const BRIDGE_HELD_MAX = 128;
 
 // @public
 export const BRIDGE_MESSAGES: readonly AnyBridgeMessage[];
