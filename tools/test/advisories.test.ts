@@ -169,14 +169,21 @@ describe("the advisories check against a lockfile (needs OSV's API)", () => {
   );
   const explain = (lines: readonly string[]): void =>
     writeFileSync(join(dir, "osv-scanner.toml"), `${lines.join("\n")}\n`);
-  const explained = (id: string, until = "2027-03-01"): string[] => [
+  // Dates from the real day: OSV-Scanner judges effectiveUntil by its own clock, never by
+  // --today, so a fixed date would turn these tests red the day after it (the review of #334).
+  const day = (offset: number): string =>
+    new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const TODAY = day(0);
+  const UNTIL = day(90);
+  const LATE = day(91);
+  const explained = (id: string, until = UNTIL): string[] => [
     "[[IgnoredVulns]]",
     `id = "${id}"`,
     `effectiveUntil = ${until}`,
     'reason = "A fixture: the lockfile exists only for this test."',
   ];
   const check = (
-    today = "2026-12-04",
+    today = TODAY,
     env: NodeJS.ProcessEnv = process.env,
   ): { code: number; output: string } => {
     const result = spawnSync(
@@ -205,11 +212,11 @@ describe("the advisories check against a lockfile (needs OSV's API)", () => {
 
   it("is red when an explanation runs out, and when one outlives its advisory", () => {
     explain([...explained("GHSA-vh95-rmgr-6w4m"), "", ...explained("CVE-2021-44906")]);
-    const late = check("2027-03-02");
+    const late = check(LATE);
     expect(late.code).toBe(1);
     // The policy judges the date as of `--today`; OSV-Scanner itself drops an explanation on the
     // real day after its effectiveUntil, so the advisory is then reported as well.
-    expect(late.output).toContain("its explanation ran out on 2027-03-01");
+    expect(late.output).toContain(`its explanation ran out on ${UNTIL}`);
     explain([
       ...explained("GHSA-vh95-rmgr-6w4m"),
       "",
@@ -236,7 +243,7 @@ describe("the advisories check against a lockfile (needs OSV's API)", () => {
     // A planted scanner that finds nothing: run, it would turn the check green.
     writeFileSync(join(cache, version, name), "#!/bin/sh\necho '{\"results\":[]}'\n");
     chmodSync(join(cache, version, name), 0o755);
-    const result = check("2026-12-04", { ...process.env, MOSTRA_OSV_SCANNER_CACHE: cache });
+    const result = check(TODAY, { ...process.env, MOSTRA_OSV_SCANNER_CACHE: cache });
     expect(result.code).toBe(1);
     expect(result.output).toContain("GHSA-xvch-5gv4-984h");
   });
