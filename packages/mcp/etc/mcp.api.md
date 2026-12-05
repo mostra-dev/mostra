@@ -286,6 +286,4 @@ export interface WorkspaceFile {
     readonly path: string;
 }
 
-// (No @packageDocumentation comment for this package)
-
 ```
