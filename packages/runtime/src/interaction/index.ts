@@ -162,7 +162,7 @@ import {
 } from "./viewers.ts";
 import { waitFor } from "./wait.ts";
 
-export { type AudienceOptions, oneAnswerShared, withAudienceWarnings } from "./audience.ts";
+export { withAudienceWarnings } from "./audience.ts";
 export { createEphemeralBus, type EphemeralBus } from "./ephemeral.ts";
 export { appendEvent, compactEvents, redactEvents } from "./events.ts";
 export { readState, replaceState, type StateSnapshot, seedAnswers } from "./fields.ts";
