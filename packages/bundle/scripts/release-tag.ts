@@ -7,12 +7,17 @@
  * or rotate. The tag is made before the GitHub release is published, which then uses it, and
  * immutable releases keep it from moving.
  *
+ *   node packages/bundle/scripts/release-tag.ts check --target <sha>
  *   node packages/bundle/scripts/release-tag.ts install --dir <dir>
  *   node packages/bundle/scripts/release-tag.ts sign --target <sha> --gitsign <path>
  *   node packages/bundle/scripts/release-tag.ts verify [--target <sha>] --gitsign <path>
  *
  * `--repo` acts on another checkout than this one (its `origin`, its version): for the tests.
  *
+ * - `check` fails when `origin` already holds the tag at another commit, or as a lightweight tag:
+ *   the publish job runs it before it attests or drafts anything, so a run that can't sign leaves
+ *   no second attestation and no draft of other bytes behind (the review of #334). A tag at
+ *   `--target` passes: `sign` verifies it.
  * - `install` downloads the gitsign release binary pinned in `packages/bundle/gitsign.json` for
  *   this machine, refuses any other bytes, and prints its path.
  * - `sign` makes the tag at `--target`, signs it with the run's OIDC identity (`id-token: write`),
@@ -197,6 +202,18 @@ function fetchTag(): void {
   run("git", ["fetch", "--quiet", "--no-tags", "origin", `+refs/tags/${tag}:refs/tags/${tag}`]);
 }
 
+function check(): void {
+  const tag = tagName();
+  if (!values.target) fail("--target is required.");
+  const plan = signPlan(remoteTag(), values.target);
+  if (typeof plan === "object") fail(`${tag}: ${plan.problem}.`);
+  console.log(
+    plan === "sign"
+      ? `✓ ${tag} isn't on origin yet: this run signs it`
+      : `✓ ${tag} is on origin at this run's commit: this run verifies it`,
+  );
+}
+
 function sign(): void {
   const tag = tagName();
   if (!values.target || !values.gitsign) fail("--target and --gitsign are required.");
@@ -257,7 +274,8 @@ function verify(): void {
 }
 
 if (import.meta.main) {
-  if (command === "install") await install();
+  if (command === "check") check();
+  else if (command === "install") await install();
   else if (command === "sign") sign();
   else if (command === "verify") verify();
   else fail("usage: release-tag.ts install|sign|verify …");

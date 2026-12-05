@@ -81,7 +81,7 @@ function setup(name: string, version = "9.9.9"): { repo: string; origin: string;
 }
 
 function tag(
-  command: "sign" | "verify",
+  command: "check" | "sign" | "verify",
   repo: string,
   gitsign: string,
   target: string | undefined,
@@ -162,6 +162,34 @@ describe.skipIf(process.platform === "win32")("the release's signed tag", () => 
     expect(signed.code).toBe(1);
     expect(signed.output).toContain(`isn't signed by ${SIGNER}`);
     expect(git(other.origin, "tag", "--list")).toBe("");
+  });
+
+  it("checks before anything is made: a free tag or one at this commit pass, one elsewhere fails (the review of #334)", () => {
+    const { repo, gitsign } = setup("check");
+    const first = git(repo, "rev-parse", "HEAD");
+    const free = tag("check", repo, gitsign, first);
+    expect(free.code, free.output).toBe(0);
+    expect(free.output).toContain("isn't on origin yet");
+    expect(tag("sign", repo, gitsign, first).code).toBe(0);
+    const same = tag("check", repo, gitsign, first);
+    expect(same.code, same.output).toBe(0);
+    expect(same.output).toContain("at this run's commit");
+    git(
+      repo,
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.com",
+      "commit",
+      "--quiet",
+      "--allow-empty",
+      "-m",
+      "later push to main",
+    );
+    const elsewhere = tag("check", repo, gitsign, git(repo, "rev-parse", "HEAD"));
+    expect(elsewhere.code).toBe(1);
+    expect(elsewhere.output).toContain("a release tag never moves");
+    expect(elsewhere.output).toContain(first);
   });
 
   it("refuses a tag whose signature doesn't match what it signs", () => {

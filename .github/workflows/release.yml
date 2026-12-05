@@ -155,6 +155,13 @@ jobs:
         run: |
           state="$(node packages/bundle/scripts/github-release.ts published)"
           echo "$state" | tee -a "$GITHUB_OUTPUT"
+      # A tag already at another commit is a release this run can't make: stop before anything is
+      # attested or drafted (the review of #334).
+      - name: The release tag is free, or this run's
+        if: needs.plan.outputs.mode == 'fresh' && steps.already.outputs.published == 'false'
+        env:
+          SHA: ${{ github.sha }}
+        run: node packages/bundle/scripts/release-tag.ts check --target "$SHA"
       - name: Attest the bundles
         id: attest
         if: needs.plan.outputs.mode == 'fresh' && steps.already.outputs.published == 'false'

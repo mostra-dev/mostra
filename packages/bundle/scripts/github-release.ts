@@ -31,10 +31,11 @@
  * - `draft` makes the release a draft (created at `--target` if missing) whose assets are exactly
  *   the local ones: the archives, their records, `SHA256SUMS` and the provenance
  *   (`mostra-<version>.intoto.jsonl`, provenance.ts). A release already published must hold exactly
- *   these assets (a re-run of the same workflow run), else this fails.
- * - `publish` does what `draft` does, then publishes the draft, only once `origin` holds the
- *   release's signed tag at `--target` (release-tag.ts, MT-10): GitHub publishes the release on
- *   that tag, and immutable releases keep it from moving.
+ *   these assets (a re-run of the same workflow run), else this fails; so does a tag already on
+ *   `origin` at another commit, before anything of the draft is replaced.
+ * - `publish` checks that the draft holds exactly the local assets (it uploads nothing), then
+ *   publishes it, only once `origin` holds the release's signed tag at `--target` (release-tag.ts,
+ *   MT-10): GitHub publishes the release on that tag, and immutable releases keep it from moving.
  * - `provenance` downloads the published release's provenance asset into `--out` when it has one
  *   (a run that finishes a release compares its assets with the release's).
  * - `published` prints `published=true` or `published=false` for `$GITHUB_OUTPUT`: a re-run of a
@@ -104,18 +105,30 @@ interface Release {
   readonly assets: readonly { id: number; name: string; digest?: string; size: number }[];
 }
 
-/** The release of `tag`, drafts included (they have no tag yet, so they're found by name). */
+/**
+ * The release of `tag`, drafts included: GitHub's API names a draft by the tag it will be published
+ * on, whether or not that tag exists yet (since MT-10 the signed tag is pushed before the draft is
+ * published).
+ */
 function release(): Release | undefined {
   const out = run("gh", ["api", "--paginate", "--slurp", `repos/${REPO}/releases?per_page=100`]);
   const pages = JSON.parse(out as string) as Release[][];
   return pages.flat().find((candidate) => candidate.tag_name === tag);
 }
 
-/** Whether the tag exists on `origin`. */
-function tagged(): boolean {
+/** The commit `origin`'s tag points at, annotated (peeled) or lightweight; none when it has none. */
+function tagCommit(): string | undefined {
+  const out = run("git", [
+    "ls-remote",
+    "--tags",
+    "origin",
+    `refs/tags/${tag}`,
+    `refs/tags/${tag}^{}`,
+  ]);
+  const lines = (out as string).split("\n").map((line) => line.trim().split(/\s+/));
   return (
-    run("git", ["ls-remote", "--exit-code", "--tags", "origin", `refs/tags/${tag}`], true) !==
-    undefined
+    lines.find(([, ref]) => ref === `refs/tags/${tag}^{}`)?.[0] ??
+    lines.find(([, ref]) => ref === `refs/tags/${tag}`)?.[0]
   );
 }
 
@@ -287,7 +300,7 @@ function fetchAssets(): void {
  * The draft of the release, holding exactly the local assets; `true` when the release is already
  * published with exactly them (a re-run of the run that published it).
  */
-function draft(): boolean {
+function draft(): void {
   if (!values.assets || !values.notes || !values.target)
     fail("--assets, --notes and --target are required.");
   const dir = resolve(values.assets);
@@ -302,8 +315,15 @@ function draft(): boolean {
     const problems = assetProblems(current, local);
     if (problems.length > 0) fail(`${tag} is published with other assets: ${problems.join("; ")}.`);
     console.log(`✓ ${tag} is already published with exactly these assets`);
-    return true;
+    return;
   }
+  // A tag already at another commit is a release this run can't make (a release tag never moves):
+  // stop before the draft's assets are replaced with bytes built from another commit.
+  const at = tagCommit();
+  if (at !== undefined && at !== values.target)
+    fail(
+      `${tag} is already at ${at}, not this run's ${values.target}: re-run the failed jobs of the Release run for ${at} (docs/agents/release.md).`,
+    );
   if (!current) {
     run("gh", [
       "release",
@@ -320,8 +340,8 @@ function draft(): boolean {
       resolve(values.notes),
     ]);
   }
-  // A draft has no tag and nothing published names its assets yet, so they may be replaced: a
-  // run that failed while uploading left some behind.
+  // Nothing published names a draft's assets yet, so they may be replaced: a run that failed
+  // while uploading left some behind.
   run("gh", [
     "release",
     "upload",
@@ -341,11 +361,24 @@ function draft(): boolean {
   if (problems.length > 0)
     fail(`the draft ${tag} doesn't hold this run's assets: ${problems.join("; ")}.`);
   console.log(`✓ the draft ${tag} holds exactly this run's ${local.size} assets`);
-  return false;
 }
 
 function publish(): void {
-  if (draft()) return;
+  if (!values.assets || !values.target) fail("--assets and --target are required.");
+  const local = localAssets(resolve(values.assets));
+  const current = release();
+  if (current && !current.draft) {
+    // A re-run of the run that published it: the same assets, or the pins would name others.
+    const problems = assetProblems(current, local);
+    if (problems.length > 0) fail(`${tag} is published with other assets: ${problems.join("; ")}.`);
+    console.log(`✓ ${tag} is already published with exactly these assets`);
+    return;
+  }
+  // The draft `draft` made, checked, never uploaded again (the review of #334).
+  if (!current) fail(`${tag} has no draft: make it first (github-release.ts draft).`);
+  const problems = assetProblems(current, local);
+  if (problems.length > 0)
+    fail(`the draft ${tag} doesn't hold this run's assets: ${problems.join("; ")}.`);
   // The release is published on the signed tag, which release-tag.ts made and verified at this
   // run's commit; GitHub's own tag would be a lightweight one at --target.
   const commit = annotatedTagCommit();
@@ -399,7 +432,6 @@ async function verify(): Promise<void> {
   if (!values.assets) fail("--assets is required.");
   const dir = resolve(values.assets);
   const local = localAssets(dir);
-  if (!tagged()) fail(`${tag} isn't published (no tag).`);
   const current = release();
   if (!current || current.draft) fail(`${tag} isn't published.`);
   const problems = assetProblems(current, local);
