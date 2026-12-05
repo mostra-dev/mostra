@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * A data table on TanStack Table 9 in the page's theme (D26, D48): rows an agent has, with columns
+ * A data table on TanStack Table 9 in the page's theme: rows an agent has, with columns
  * it names, sorting by any column a person clicks, an optional search across every column, and
  * pages when there are many rows. It reads the theme's surfaces, rules and text, and announces its
  * sort order (`aria-sort`). For a table that needs more (grouping, row selection saved as a field,
  * virtual scrolling), TanStack Table itself is one import away. Takes `className`; `mostra add
- * mostra-data-table` copies it (D68).
+ * mostra-data-table` copies it.
  */
 
 import {

@@ -22,7 +22,7 @@ import { serverFunctionId } from "./runtime/server-client.ts";
 /** What `useAction` shows of its run (INTERFACES §2.3). */
 export interface ActionHandle<A extends unknown[], R> {
   /**
-   * Runs the action: a durable run (D24) whose result this resolves with, or whose failure it
+   * Runs the action: a durable run whose result this resolves with, or whose failure it
    * rejects with as a `MostraError`. While this hook's run is in flight, another call joins it; with
    * a `key`, every call anywhere joins the one run of that key, so it happens at most once.
    */
@@ -44,7 +44,7 @@ export interface ActionHandle<A extends unknown[], R> {
   readonly log: readonly string[];
   /** For an action that returns an async iterable: the items it yielded so far. */
   readonly partial: readonly (R extends AsyncIterable<infer T> ? T : unknown)[];
-  /** Cancels the run: the action's `abortSignal` fires (AC-04). */
+  /** Cancels the run: the action's `abortSignal` fires. */
   cancel(): void;
   /** The run's `run_` ID, once it has one. */
   readonly runId?: string;
@@ -59,7 +59,7 @@ export interface ActionHandle<A extends unknown[], R> {
 
 const NO_LOG: readonly string[] = [];
 
-/** What a control of an action says where no server runs it: an export (D185 item 8). */
+/** What a control of an action says where no server runs it: an export. */
 const UNAVAILABLE = "Runs only on the live page";
 
 /** What `useAction` knows of one function and key. */
@@ -73,7 +73,7 @@ const IDLE: IdentityState = { starting: false };
 const NO_STATES: ReadonlyMap<string, IdentityState> = new Map();
 
 /**
- * Runs a `"use server"` function as durable action runs (D24, D54): each call is recorded before
+ * Runs a `"use server"` function as durable action runs: each call is recorded before
  * it runs, streams progress, log lines and partial results, survives the tab closing, and is
  * found again after a reload. Without a `key`, a call while this hook's run is in flight joins it,
  * so a double click runs once; with a `key`, the run of that key happens at most once across
@@ -111,7 +111,7 @@ export function useAction<A extends unknown[], R>(
   const inFlight = useRef(new Map<string, Promise<unknown>>());
   useSyncExternalStore(server.subscribe, server.version, server.version);
 
-  // A keyed run started earlier, in another tab or before a reload, is shown again (AC-02).
+  // A keyed run started earlier, in another tab or before a reload, is shown again.
   useEffect(() => {
     if (key === undefined || fnId === undefined || store.mode !== "live") return;
     let active = true;
@@ -138,7 +138,7 @@ export function useAction<A extends unknown[], R>(
           ),
         );
       }
-      // One run in flight per hook instance and function and key (D54): a second click joins it.
+      // One run in flight per hook instance and function and key: a second click joins it.
       const joined = inFlight.current.get(identity);
       if (joined) return joined as Promise<Awaited<R>>;
       update(identity, { starting: true, startError: undefined });
@@ -199,7 +199,7 @@ export function useAction<A extends unknown[], R>(
       log: view?.log ?? NO_LOG,
       partial: (view?.partial ?? []) as ActionHandle<A, Awaited<R>>["partial"],
       ...(runId !== undefined ? { runId } : {}),
-      // An export runs nothing (D185 item 8): the control says so where it sits.
+      // An export runs nothing: the control says so where it sits.
       available,
       ...(available ? {} : { unavailable: UNAVAILABLE }),
     };
@@ -221,7 +221,7 @@ export function useAction<A extends unknown[], R>(
 // biome-ignore lint/suspicious/noEmptyInterface: augmented by each artifact's declaration.
 export interface LiveSources {}
 
-/** The value types of a `live.ts` module's sources, by export name (D56). */
+/** The value types of a `live.ts` module's sources, by export name. */
 export type LiveValuesOf<M> = {
   [K in keyof M as M[K] extends { readonly "~mostra.live": unknown } ? K : never]: M[K] extends {
     readonly __value?: infer T;
@@ -231,7 +231,7 @@ export type LiveValuesOf<M> = {
 };
 
 /**
- * A tally's key, `$tally/<field>` (D165 item 12): the counts of a fixed-choice field the manifest's
+ * A tally's key, `$tally/<field>`: the counts of a fixed-choice field the manifest's
  * `tally` names, which Mostra keeps and pushes itself.
  */
 export type TallyKey = `$tally/${string}`;
@@ -267,12 +267,12 @@ export interface LiveResult<T> {
   readonly at?: string;
   /**
    * On a hosted page, `true` while the page's owner is offline, so its producer can't refresh the
-   * value: `data` is the last value, from `at` (D165 item 4).
+   * value: `data` is the last value, from `at`.
    */
   readonly ownerOffline?: boolean;
   /**
    * In an export, `true`: `data` is the value as it was when the page was exported, from `at`, and
-   * never changes (D185 item 8).
+   * never changes.
    */
   readonly frozen?: boolean;
 }
@@ -281,9 +281,9 @@ export interface LiveResult<T> {
 const DEFAULT_WINDOW = 1024;
 
 /**
- * Reads a live source of `live.ts`, or one an agent or host pushes to (D56): the latest value, or
+ * Reads a live source of `live.ts`, or one an agent or host pushes to: the latest value, or
  * in append mode the recent values for a high-rate chart. The value is shared by every component
- * that shows it and updates without a reload; nothing of it is a durable event (D63).
+ * that shows it and updates without a reload; nothing of it is a durable event.
  *
  * ```tsx
  * const { data, isLoading, error } = useLive("inbox");
@@ -294,7 +294,7 @@ export function useLive<K extends LiveKey>(
   key: K,
   options: { readonly mode: "append"; readonly window?: number },
 ): LiveResult<LiveValue<K>[]>;
-/** Reads a live source's latest value (D56). See the first signature. */
+/** Reads a live source's latest value. See the first signature. */
 export function useLive<K extends LiveKey>(
   key: K,
   options?: { readonly mode?: "latest"; readonly window?: number },

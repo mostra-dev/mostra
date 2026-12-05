@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 /**
- * The page's side of the shell's review overlay (WP-20): it answers `mostra/review.hitTest` and
+ * The page's side of the shell's review overlay: it answers `mostra/review.hitTest` and
  * `mostra/review.scrollTo`, follows `mostra/review.track` with `mostra/review.positions`, and tells
  * the shell the page's review sets (`mostra/surfaces`). The agent that reads the DOM loads only
  * when the shell first asks, so a page nobody reviews carries none of it.
@@ -64,7 +64,7 @@ export function showSurface(surface: ReviewSurface): () => void {
  */
 function reportSelections(bridge: Bridge): void {
   // Whether a pointer is down in the page: the first selection is usually made by a drag that began
-  // before the agent loads, and the agent reports words only once the drag ends (MT-09, #257).
+  // before the agent loads, and the agent reports words only once the drag ends.
   let pressed = false;
   const down = (event: PointerEvent): void => {
     if (event.isPrimary) pressed = true;

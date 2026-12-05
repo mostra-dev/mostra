@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * Code in the page's theme (D26): `Code` shows it highlighted by Shiki (VS Code's grammars, its
+ * Code in the page's theme: `Code` shows it highlighted by Shiki (VS Code's grammars, its
  * regular expressions run in JavaScript, no WebAssembly), and `CodeEditor` lets a person write it in
- * CodeMirror 6, saved as a field like every kit input (`id`, D52). Both colour code with the theme's
+ * CodeMirror 6, saved as a field like every kit input (`id`). Both colour code with the theme's
  * text colours, each of which holds WCAG AA on the theme's cards: keywords in its highlight,
  * strings in its success colour, numbers in its warning colour, comments muted, in light and dark.
  * A page restyles them through `--code-*` variables. Both take `className`; `mostra add mostra-code`
- * copies the module (D68).
+ * copies the module.
  */
 
 import {
@@ -373,7 +373,7 @@ const editorTheme = EditorView.theme({
 
 /** {@link CodeEditor}'s props. */
 export interface CodeEditorProps extends Omit<React.ComponentProps<"div">, "id" | "children"> {
-  /** The field the code saves as (D52): stable, and unique on the page. */
+  /** The field the code saves as: stable, and unique on the page. */
   readonly id: string;
   /** What the code is, for the field's label in results and for screen readers. */
   readonly label: string;

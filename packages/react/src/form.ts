@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * `@mostra/react/form`: react-hook-form on Mostra fields (D52, D26). `useForm` is react-hook-form's
+ * `@mostra/react/form`: react-hook-form on Mostra fields. `useForm` is react-hook-form's
  * own, with one more option, `id`: every answer persists as the Mostra field `<id>.<path>` (a
  * field array as one answer, `<id>.items`), so a large form saves as the viewer types, resets
  * included, survives reloads and other tabs, converges with other writers, and arrives in
@@ -78,18 +78,18 @@ function leafOf(values: unknown, name: string): string {
 /** Options of {@link useForm}: react-hook-form's, and the form's field ID. */
 export interface MostraFormOptions<TFieldValues extends FieldValues>
   extends Omit<UseFormProps<TFieldValues>, "values"> {
-  /** The field ID every field of the form is persisted under: `<id>.<name>` (D52). */
+  /** The field ID every field of the form is persisted under: `<id>.<name>`. */
   readonly id: string;
   /** Labels for results and the shell's blockers, by field name. */
   readonly labels?: Readonly<Partial<Record<FieldPath<TFieldValues>, string>>>;
-  /** `viewer` (default): the viewer's draft. `artifact`: shared state (D63). */
+  /** `viewer` (default): the viewer's draft. `artifact`: shared state. */
   readonly scope?: "viewer" | "artifact";
-  /** Field names kept out of events and logs (D52), still delivered with the submission. */
+  /** Field names kept out of events and logs, still delivered with the submission. */
   readonly sensitive?: readonly FieldPath<TFieldValues>[];
 }
 
 /**
- * react-hook-form's `useForm`, persisted to Mostra fields under `id` (D52). Everything else is
+ * react-hook-form's `useForm`, persisted to Mostra fields under `id`. Everything else is
  * react-hook-form's own: `register`, `handleSubmit`, `formState`, resolvers.
  */
 export function useForm<TFieldValues extends FieldValues = FieldValues>(
@@ -103,7 +103,7 @@ export function useForm<TFieldValues extends FieldValues = FieldValues>(
   // The form starts from its answers as Mostra has them, over its defaults. After that, every
   // answer follows the store: the store's value of a field is the viewer's own unsaved edit while
   // there is one, else the gateway's, so another writer's change reaches the input once the
-  // viewer's edit landed, and never overwrites it before (GPT review finding 5).
+  // viewer's edit landed, and never overwrites it before.
   const [defaults] = useState(() => hookOptions.defaultValues);
   const defaultOf = useCallback((leaf: string): unknown => get(defaults ?? {}, leaf), [defaults]);
   const storedValue = useCallback(
@@ -140,7 +140,7 @@ export function useForm<TFieldValues extends FieldValues = FieldValues>(
   // Every change saves the answers that differ from what Mostra holds, leaf by leaf: a typed
   // value, a row appended or removed, and a `reset()` alike, so what the viewer sees is what a
   // submit sends (Claude review findings 1 and 2). An answer still at its default and never
-  // stored stays unstored: a default is written only before a submit (D110).
+  // stored stays unstored: a default is written only before a submit.
   const save = useCallback(
     (values: unknown): void => {
       const current = leaves(values);
@@ -157,7 +157,7 @@ export function useForm<TFieldValues extends FieldValues = FieldValues>(
         });
       }
       // A stored answer the form doesn't have is left alone: it may be an answer an earlier
-      // version asked for, which is kept and delivered as not carried over (D42).
+      // version asked for, which is kept and delivered as not carried over.
     },
     [store, scope, prefix, stored, storedValue, defaultOf, stableLabels, sensitiveNames],
   );
@@ -194,7 +194,7 @@ export function useForm<TFieldValues extends FieldValues = FieldValues>(
   // their blockers. Only mounted ones: a field whose input left the page, or that `unregister`
   // removed, is released, so it neither blocks a submit nor has its default written (D110, GPT
   // review finding 11). A field inside a field array registers its array: its own rules run in
-  // react-hook-form, whose errors block the submit (D106).
+  // react-hook-form, whose errors block the submit.
   const rules = useRef(new Map<string, boolean>());
   const mounted = useRef(new Map<string, { release: () => void; signature: string }>());
   // Bumped when a field is released: the render that follows lets its registration go.

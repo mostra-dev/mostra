@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * `pages/` routing on React Router (D57): the generated entry hands the routes, and the entry's
- * layout when it has one, to {@link mountRoutes}. The history follows the delivery target (D111):
+ * `pages/` routing on React Router: the generated entry hands the routes, and the entry's
+ * layout when it has one, to {@link mountRoutes}. The history follows the delivery target:
  * browser history behind Mostra's gateway (deep links work, D98), hash routing in a static export
  * (any static host serves it), memory routing inside an MCP App (its frame has no URL of its own).
- * Every navigation is reported to the shell, so comments record their page (WP-20).
+ * Every navigation is reported to the shell, so comments record their page.
  *
  * Artifact code navigates with React Router's own `<Link to>` and `useNavigate`.
  */
@@ -30,7 +30,7 @@ export interface PageRouteModule {
 /** How a router keeps its location: in the address bar, in its hash, or in memory. */
 export type HistoryMode = "browser" | "hash" | "memory";
 
-/** The history mode for a delivery target (D57, D111). */
+/** The history mode for a delivery target. */
 export function historyMode(target: DeliveryTarget): HistoryMode {
   if (target === "static") return "hash";
   if (target === "mcp-app") return "memory";
@@ -51,7 +51,7 @@ export function routeTree(
 }
 
 /**
- * Mounts a `pages/` artifact (D57). The generated entry calls it; artifact code doesn't need to.
+ * Mounts a `pages/` artifact. The generated entry calls it; artifact code doesn't need to.
  */
 export async function mountRoutes(options: {
   readonly routes: readonly PageRouteModule[];

@@ -4,14 +4,14 @@
  * mounted fields, and hooks read it through `useSyncExternalStore`.
  *
  * - **Edits** show at once, are journaled in IndexedDB at once, and are sent after a short
- *   debounce, or at once on blur, when the page is hidden or closed, and before a submit (IN-02).
+ *   debounce, or at once on blur, when the page is hidden or closed, and before a submit.
  * - **Bases.** Each edit remembers the revision the field had when the viewer made it, so the
  *   gateway turns an edit made over a change the viewer never saw into a conflict, never a silent
- *   overwrite (D22). The page's own answers move a field's revision; another writer's change moves
+ *   overwrite. The page's own answers move a field's revision; another writer's change moves
  *   it only when the event stream delivers it, in order.
  * - **Conflicts** keep both values: the viewer's (mine) stays shown until they keep it or take
  *   theirs (FAILURE_MODEL §5).
- * - **Offline**, mutations stay in the journal with their IDs and replay in order (IN-04); a tab
+ * - **Offline**, mutations stay in the journal with their IDs and replay in order; a tab
  *   that closed with unsent edits leaves them for the next page of the artifact to adopt.
  * - **Tabs** converge through the event stream; a BroadcastChannel only shortens the delay.
  */
@@ -85,15 +85,15 @@ export interface Registration {
   readonly label?: string;
   readonly required?: boolean;
   readonly sensitive?: boolean;
-  /** The options its value is chosen from (KT-05). */
+  /** The options its value is chosen from. */
   readonly options?: readonly FieldOption[];
   /** The validation message of its current value, if any. */
   readonly error?: string;
-  /** The hook that named it, for `verify`'s field-ID checks (D138): `useField` unless stated. */
+  /** The hook that named it, for `verify`'s field-ID checks: `useField` unless stated. */
   readonly hook?: string;
 }
 
-/** The page's save state (D47): what the shell's rail and `FieldMeta.save` show. */
+/** The page's save state: what the shell's rail and `FieldMeta.save` show. */
 export type PageSave = "saved" | "saving" | "offline" | "conflict";
 
 /** Where the runtime runs and what it may do. */
@@ -120,9 +120,9 @@ export interface StoreOptions {
   readonly transport?: Transport;
   /** The journal of unconfirmed edits. */
   readonly journal: Journal;
-  /** The view this page is, in live mode (D104). */
+  /** The view this page is, in live mode. */
   readonly view?: ViewContext;
-  /** The link's scopes (D97): without `draft` the page saves nothing. */
+  /** The link's scopes: without `draft` the page saves nothing. */
   readonly scopes?: readonly string[];
   /**
    * The viewer the page acts as, from its frame session, before the first snapshot: an edit made
@@ -139,14 +139,14 @@ export interface StoreOptions {
   readonly local?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   /**
    * What `local` mode's keys start with: `mostra.field.` by default, an export's own prefix so two
-   * exports opened from disk, which share an origin, never share answers (D185 item 7).
+   * exports opened from disk, which share an origin, never share answers.
    */
   readonly localPrefix?: string;
-  /** A snapshot's page: every field shows its value and takes no edit (D185 item 7). */
+  /** A snapshot's page: every field shows its value and takes no edit. */
   readonly readOnly?: boolean;
-  /** An export's live values, frozen (D185 item 8). */
+  /** An export's live values, frozen. */
   readonly frozenLive?: readonly LiveState[];
-  /** The same-browser latency path (D22); never a source of truth. */
+  /** The same-browser latency path; never a source of truth. */
   readonly channel?: (name: string) => BroadcastChannel | undefined;
   /** Timers, replaceable in tests. */
   readonly timers?: {
@@ -263,7 +263,7 @@ export class Store {
 
   // Mounted fields.
   /**
-   * The mounted fields, each with every mount that declared it (MT-09, #233): one ID used twice is
+   * The mounted fields, each with every mount that declared it: one ID used twice is
    * one shared value, whose registration is its first mount's, so two mounts that declare it
    * differently (another label, options of their own) never take turns overwriting it.
    */
@@ -274,9 +274,9 @@ export class Store {
   >();
   /** The latest mount registered without a handle of its own, per field (`@mostra/react/form`). */
   readonly #unnamedMounts = new Map<FieldKey, object>();
-  /** Fields whose two declarations disagree, already said on the console (MT-09, #233). */
+  /** Fields whose two declarations disagree, already said on the console. */
   readonly #misdeclared = new Set<FieldKey>();
-  /** Who hears each mount and unmount: `verify`'s field probe (D138). */
+  /** Who hears each mount and unmount: `verify`'s field probe. */
   readonly #mountObservers = new Set<(registration: Registration, mounted: boolean) => void>();
 
   #ready = false;
@@ -303,9 +303,9 @@ export class Store {
   #resyncing: Promise<void> | undefined;
   readonly #beforeSubmit = new Set<() => Promise<void>>();
   #stopStream: (() => void) | undefined;
-  /** Plain calls, action runs and live sources (WP-08), over the same transport and view. */
+  /** Plain calls, action runs and live sources, over the same transport and view. */
   readonly server: ServerClient;
-  /** The roster and presence (WP-31, D168), over the same transport and view. */
+  /** The roster and presence, over the same transport and view. */
   readonly team: TeamClient;
 
   constructor(options: StoreOptions) {
@@ -386,7 +386,7 @@ export class Store {
       this.#markReady();
       return;
     }
-    // Where edits are kept is part of what the page reports to its shell (#222).
+    // Where edits are kept is part of what the page reports to its shell.
     this.#stopJournalPlace = this.#options.journal.onPlace?.(() => this.#changed([]));
     const transport = this.#transport();
     this.#stopStream = transport.subscribe(undefined, {
@@ -418,7 +418,7 @@ export class Store {
   }
 
   /**
-   * Where the page keeps edits it hasn't sent (MT-09, #222): on the device (the browser's store),
+   * Where the page keeps edits it hasn't sent: on the device (the browser's store),
    * only in memory (it didn't open in time, or can't), or still opening.
    */
   journalPlace(): "opening" | "device" | "memory" {
@@ -454,7 +454,7 @@ export class Store {
     // A snapshot replaces a document the page knows no newer revision of. One that is older than
     // events already applied (a resync answered after the stream moved on) only adds what it
     // knows newer, field by field: the stream's cursor is past those events, so they would never
-    // come again (GPT review finding 11).
+    // come again.
     const load = (scope: FieldScope, document: StreamSnapshot["draft"]): boolean => {
       const revision = Number(document.revision);
       const replace = first || revision >= this.#seen[scope];
@@ -495,7 +495,7 @@ export class Store {
         // Edits made before the first snapshot waited for it (Claude review finding 4).
         if (this.#pending.size > 0) this.#schedule();
       });
-      // The browser's store opened after the page started (MT-09, #222): what closed tabs left
+      // The browser's store opened after the page started: what closed tabs left
       // in it is replayed then, as it would have been at the start.
       void this.#options.journal.durableLater?.then((durable) => {
         if (!durable) return;
@@ -534,7 +534,7 @@ export class Store {
           const current = this.#server.get(key);
           if (current && current.revision >= revision) continue;
           if (change.sensitive && !change.deleted) {
-            // A sensitive value isn't in events (D52): the page's own value is known, another
+            // A sensitive value isn't in events: the page's own value is known, another
             // writer's comes with a fresh snapshot.
             const mine = this.#sending.get(key);
             if (ownMutation && mine) {
@@ -547,7 +547,7 @@ export class Store {
               });
             } else {
               // The page still shows the old value: until the snapshot brings the new one, an
-              // edit conflicts and a submit waits (GPT review finding 4).
+              // edit conflicts and a submit waits.
               this.#unknown.add(key);
               resync = true;
             }
@@ -571,7 +571,7 @@ export class Store {
           // the snapshot carries it whole, with its deliveries.
           resync = true;
         } else if (!own && this.view?.policy.policy === "once") {
-          // Under `once` for the whole artifact anyone's submission closes the draft (D106).
+          // Under `once` for the whole artifact anyone's submission closes the draft.
           if (this.view.policy.scope !== "per-viewer") {
             this.#closed = true;
             this.#submitState = "closed";
@@ -656,7 +656,7 @@ export class Store {
     return scope === "artifact" || !this.#closed;
   }
 
-  /** Whether the link may submit (D97): its `submit` scope. */
+  /** Whether the link may submit: its `submit` scope. */
   canSubmit(): boolean {
     return this.#options.scopes === undefined || this.#options.scopes.includes("submit");
   }
@@ -720,7 +720,7 @@ export class Store {
   /**
    * Registers a mounted field; returns the function that unregisters it. `mount` names the mount
    * (a hook's own handle), so its later {@link updateRegistration} changes only its own declaration;
-   * a field mounted twice is one value, declared by its first mount (MT-09, #233).
+   * a field mounted twice is one value, declared by its first mount.
    */
   register(registration: Registration, named?: object): () => void {
     const mount = named ?? {};
@@ -754,7 +754,7 @@ export class Store {
   /**
    * Says on the console, once per field, that one field ID is declared two ways the page can't
    * share one value between: another initial type, or another hook. It names the ID and both
-   * declarations, so an agent finds it at once (MT-09, #233); verify reports it as well
+   * declarations, so an agent finds it at once; verify reports it as well
    * (`MOSTRA_FIELD_DUPLICATE_ID`, D138 item 3).
    */
   #checkSameDeclaration(key: FieldKey, first: Registration, second: Registration): void {
@@ -773,7 +773,7 @@ export class Store {
 
   /**
    * Hears every field mount and unmount, with the registration as the hook gave it; returns the
-   * function that stops. `verify`'s field probe uses it (D138). @internal
+   * function that stops. `verify`'s field probe uses it. @internal
    */
   observeMounts(observer: (registration: Registration, mounted: boolean) => void): () => void {
     this.#mountObservers.add(observer);
@@ -783,7 +783,7 @@ export class Store {
   /**
    * Tells the mount observers about a field a hook reads and writes without registering it
    * (`useChoice`'s choice field): `verify`'s field probe hears it, and nothing else changes, so
-   * no default is written for it (D110). Returns the function that announces its unmount.
+   * no default is written for it. Returns the function that announces its unmount.
    */
   announceMount(registration: Registration): () => void {
     if (this.#mountObservers.size === 0) return () => undefined;
@@ -800,7 +800,7 @@ export class Store {
    * Updates a mounted field's options or validation message: the declaration of `mount` (the one
    * registered without a handle when absent). The field's registration follows its first mount, so
    * a second mount's own label or options change nothing anyone reads, and two mounts never take
-   * turns changing it, which looped a page that used one ID twice (MT-09, #233).
+   * turns changing it, which looped a page that used one ID twice.
    */
   updateRegistration(registration: Registration, mount?: object): void {
     const key = fieldKey(registration.scope, registration.id);
@@ -958,7 +958,7 @@ export class Store {
 
   /**
    * Sends every edit now and waits for the answers. `keepalive` is for `pagehide`: the requests
-   * outlive the page, and the journal keeps whatever they don't deliver (IN-02).
+   * outlive the page, and the journal keeps whatever they don't deliver.
    */
   async flush(options: { readonly keepalive?: boolean } = {}): Promise<FlushOutcome> {
     // Nothing is sent before the first snapshot: an edit's base must be a revision the page saw.
@@ -1031,7 +1031,7 @@ export class Store {
   async #drain(keepalive: boolean): Promise<void> {
     if (keepalive) {
       // The page is closing: every request goes out now, outliving it.
-      // A hidden page may come back: each answered request leaves the queue (GPT review finding 9).
+      // A hidden page may come back: each answered request leaves the queue.
       for (const mutation of [...this.#queue]) {
         void this.#send(mutation, true)
           .then((outcome) => {
@@ -1267,7 +1267,7 @@ export class Store {
         }
         break;
       case "MOSTRA_SUBMIT_ALREADY":
-        // A `once` submission closed the draft; these edits can't land (D106).
+        // A `once` submission closed the draft; these edits can't land.
         this.#closed = true;
         forget();
         this.#changed(this.#allKeys());
@@ -1314,7 +1314,7 @@ export class Store {
 
   /**
    * Replays what earlier pages left: this tab's entries (none on a fresh load) and those of tabs
-   * that are gone, mutations first in their order, then pending edits (IN-02, IN-04).
+   * that are gone, mutations first in their order, then pending edits.
    */
   #recoverJournal(): Promise<void> {
     const exclusive = this.#options.exclusive ?? (<T>(fn: () => Promise<T>) => fn());
@@ -1337,7 +1337,7 @@ export class Store {
     const mutations = contents.mutations.filter((entry) => gone.has(entry.tab));
     // Edits of one field left by several closed tabs: the newest stays an edit, the older ones
     // become mutations of their own, sent first, so each is saved or meets the others as a
-    // conflict; adopting them under this tab would otherwise keep only one (GPT review finding 6).
+    // conflict; adopting them under this tab would otherwise keep only one.
     const pending: PendingEntry[] = [];
     const newest = new Map<FieldKey, PendingEntry>();
     for (const entry of contents.pending
@@ -1422,7 +1422,7 @@ export class Store {
       for (const change of data.changes ?? []) {
         const key = fieldKey(data.scope, change.id);
         const current = this.#server.get(key);
-        // Only ever newer: the event stream stays the source of truth (D22).
+        // Only ever newer: the event stream stays the source of truth.
         if (current && current.revision >= data.revision) continue;
         this.#server.set(key, {
           value: change.value,
@@ -1455,7 +1455,7 @@ export class Store {
   }
 
   /**
-   * Gets the draft ready for a submit (D110, IN-02): writes the initial values of mounted viewer
+   * Gets the draft ready for a submit: writes the initial values of mounted viewer
    * fields the gateway never stored, saves everything, waits until the event stream reached the
    * page's own last save, and reports what still blocks.
    */
@@ -1529,7 +1529,7 @@ export class Store {
   }
 
   /**
-   * Submits through the artifact channel (D40), where the view allows it: prepares the draft,
+   * Submits through the artifact channel, where the view allows it: prepares the draft,
    * refuses with `MOSTRA_SUBMIT_BLOCKED` while a field blocks, and submits the revision the
    * viewer saw.
    */
@@ -1579,7 +1579,7 @@ export class Store {
         channel: "artifact",
       });
       this.#adoptSubmission(submission, false);
-      // The page sees the submission, and a closed draft, at once (IN-13).
+      // The page sees the submission, and a closed draft, at once.
       this.#changed(this.#allKeys());
       return submission;
     } catch (error) {
@@ -1599,7 +1599,7 @@ export class Store {
     }
   }
 
-  /** Raises a signal for the host's attention (IN-09). */
+  /** Raises a signal for the host's attention. */
   async signal(name: string, payload?: unknown): Promise<void> {
     if (this.mode === "local") throw targetUnavailable("Sending a signal");
     if (!SIGNAL_NAME_PATTERN.test(name) || name === "submit") {
@@ -1755,7 +1755,7 @@ function worst(
   return result;
 }
 
-/** The submission's state as the viewer sees it (IN-13, D47). */
+/** The submission's state as the viewer sees it. */
 export function deliveryState(submission: SubmissionSummary): SubmitState {
   const deliveries = submission.deliveries ?? [];
   if (submission.delivery === "undeliverable" || submission.delivery === "rejected") {

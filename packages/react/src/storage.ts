@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * `window.storage`, compatible with Claude artifacts' persistent storage (D53, D112): agents that
+ * `window.storage`, compatible with Claude artifacts' persistent storage: agents that
  * learned `await window.storage.get(key)` keep working, and their values become Mostra fields.
  * Personal keys are the viewer's draft fields `storage.<key>`, carried over between versions and
- * delivered with the submission; `shared: true` keys are artifact state, every viewer's (D63).
+ * delivered with the submission; `shared: true` keys are artifact state, every viewer's.
  *
- * Differences from Claude's, by design (D112): a value is any JSON value up to 1 MiB (Mostra's
+ * Differences from Claude's, by design: a value is any JSON value up to 1 MiB (Mostra's
  * field limit; a larger one rejects with `MOSTRA_FIELD_TOO_LARGE`, never truncated), a missing key
  * resolves `null`, and two writers of one key end with the last write (a write that keeps meeting
  * another writer's change is refused with `MOSTRA_FIELD_CONFLICT`, never reported saved).
@@ -25,7 +25,7 @@ export interface StorageEntry {
   readonly shared: boolean;
 }
 
-/** The storage API of Claude artifacts, backed by Mostra fields (D53). */
+/** The storage API of Claude artifacts, backed by Mostra fields. */
 export interface ClaudeCompatibleStorage {
   /** The value of `key`, or `null` when it has none. */
   get(key: string, shared?: boolean): Promise<StorageEntry | null>;
@@ -79,7 +79,7 @@ export function createStorage(store: Store): ClaudeCompatibleStorage {
     });
     const k = fieldKey(scope, id);
     // Settled: saved, refused or in conflict. Offline, the write waits in the journal and the
-    // promise with it: it resolves when Mostra has the value, never before (GPT review finding 10).
+    // promise with it: it resolves when Mostra has the value, never before.
     const settled = (): Promise<void> =>
       new Promise((resolve) => {
         const done = (): boolean =>
@@ -148,7 +148,7 @@ export function createStorage(store: Store): ClaudeCompatibleStorage {
 
 declare global {
   interface Window {
-    /** Claude-compatible persistent storage, backed by Mostra fields (D53). */
+    /** Claude-compatible persistent storage, backed by Mostra fields. */
     storage: ClaudeCompatibleStorage;
   }
 }

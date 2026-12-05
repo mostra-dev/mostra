@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * `verify`'s field probe (D138 item 3): in the `verify` target only, the page keeps a record of
+ * `verify`'s field probe: in the `verify` target only, the page keeps a record of
  * every field it mounts (the hook, the scope and the type of the initial value) and how much
  * server work it waits on, and publishes both on `globalThis[VERIFY_PROBE]`, where the verify
  * runner reads them. Viewers' pages never install it.
@@ -59,8 +59,8 @@ export function installVerifyProbe(store: Store): void {
       conflicts: [...entry.conflicts],
     }));
   // `pending`: the server work the page waits on (calls, runs, first live values), which the
-  // runner's quiescence wait includes (Opus review finding 1).
-  // A demo frame still loading counts too (D185 item 6).
+  // runner's quiescence wait includes.
+  // A demo frame still loading counts too.
   const pending = (): number => store.server.pending() + pendingDemos();
   // `anchor`: a comment's place, scrolled into view, for its crop (WP-20, the capture port's
   // default): its box in the viewport and the layer that found it.

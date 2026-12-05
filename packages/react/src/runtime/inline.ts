@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * What a page shows of Mostra inside an MCP Apps host (D175 items 6, 7): there is no shell, so the
+ * What a page shows of Mostra inside an MCP Apps host: there is no shell, so the
  * runtime renders a small bar itself, below the page. It shows the save state and what blocks a
  * submit, offers Submit (and a review set's Choose) through the artifact channel where the view
  * allows it, and always "Open the full page". It is the artifact channel, recorded as such, and
  * never a trusted control (invariant 7): where the view takes only the shell's channel, it says to
  * submit from the full page. Every feature a chat host's frame can't give states its message in
- * the bar (MC-03).
+ * the bar.
  *
  * The bar lives in a shadow root, so the page's styles and its own never meet; its colors
  * are the host's MCP Apps variables where the host gives them.
@@ -18,7 +18,7 @@ import { setInlineSink, type Unavailable } from "./inline-sink.ts";
 import type { McpAppHandles, McpHostConnection } from "./mcp-host.ts";
 import type { Store } from "./store.ts";
 
-/** The bar's words: viewer-facing, plain (D149). */
+/** The bar's words: viewer-facing, plain. */
 export const INLINE_WORDS: {
   readonly saved: string;
   readonly saving: string;

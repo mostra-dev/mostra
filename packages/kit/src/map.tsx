@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * Maps with MapLibre and deck.gl in the page's theme (D26, D65): a map whose ground is a world
+ * Maps with MapLibre and deck.gl in the page's theme: a map whose ground is a world
  * outline the kit carries (Natural Earth's countries through `world-atlas`, public domain), in the
  * theme's surfaces and rules, so it draws offline, inline in a chat host and in `verify` with no
  * tile server; or any MapLibre style by its URL. On it, markers with their names, and any deck.gl
  * layers (scatter, arcs, hexagons, heat maps, paths) drawn in the map's own frame. Both libraries
  * install on demand the first time a page uses the module, at the versions the kit pins. Takes
- * `className`; `mostra add mostra-map` copies it (D68).
+ * `className`; `mostra add mostra-map` copies it.
  */
 
 import type { Layer } from "@deck.gl/core";

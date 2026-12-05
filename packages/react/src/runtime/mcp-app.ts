@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * A page's start inline in an MCP Apps host (D175 items 6, 7), loaded by boot only on an
+ * A page's start inline in an MCP Apps host, loaded by boot only on an
  * `mcp-app` page: the host's look, the view its link opens through the app-only tools
  * (`app_open`), the browser protocol over them, and the inline bar. Without its handles or the
  * host's tool calls, the page runs on its own, says so, and offers the full page.
@@ -79,10 +79,10 @@ export function watchHeight(report: (height: number) => void, sources?: HeightSo
 
 /**
  * Where a page inline keeps what it holds in this browser. An MCP Apps host gives every page one
- * sandbox origin, where Mostra's gateway gives each artifact its own (D38), so each place is named
+ * sandbox origin, where Mostra's gateway gives each artifact its own, so each place is named
  * for the page's artifact (its version, when the host named none): its journal of unsent answers,
  * the lock the journal's adoption takes, and the keys answers kept only here are stored under. No
- * page ever adopts, sends or shows another artifact's answers (D175 item 6).
+ * page ever adopts, sends or shows another artifact's answers.
  */
 export function inlinePlaces(owner: string): {
   readonly journal: string;
@@ -153,7 +153,7 @@ export async function startMcpApp(
   watchHeight((height) => host.reportHeight(height));
   const handles = host.handles;
   if (handles?.personal === true) {
-    // One person's own link: opened here it would act as them (R02 finding 2). The page shows,
+    // One person's own link: opened here it would act as them. The page shows,
     // keeps nothing anywhere but here, and offers no way into their view.
     const store = local(handles.artifactId);
     startInline({ store, host, handles: undefined });
@@ -166,7 +166,7 @@ export async function startMcpApp(
       const result = await host.callTool(APP_TOOLS.open, {
         artifactId: handles.artifactId,
         url: handles.url,
-        // The version this page is: a newer one published since has its own page (D115).
+        // The version this page is: a newer one published since has its own page.
         version: handles.version,
       });
       const answer = result.structuredContent as (ViewContextWire & AppOpenResultFacts) | undefined;
@@ -184,7 +184,7 @@ export async function startMcpApp(
   const view = readViewContext(opened);
   const places = inlinePlaces(handles.artifactId);
   // As a full page does: the page starts at once, and says so past the bound when the browser's
-  // store doesn't open (MT-09, #222).
+  // store doesn't open.
   const deferred = DeferredJournal.open(places.journal);
   const journal: Journal = deferred;
   deferred.onPlace(() => {

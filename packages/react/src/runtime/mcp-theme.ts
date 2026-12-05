@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * The host's look on a page (D175 item 6, D181 item 5): inline in an MCP Apps host, and in Mostra's
+ * The host's look on a page: inline in an MCP Apps host, and in Mostra's
  * shell, which passes a host's look the same way. The host's theme picks light or dark. Where the
  * page's theme stack names `"host"`, the host's variables are set on the document and Mostra's
  * tokens read them (`--background` from `--color-background-primary` and so on, the table the
  * build writes from `@mostra/themes`, `#mostra-host-tokens`), the page's theme keeping what the
- * host gives none of, and the host's fonts load. Nothing is enforced (D68).
+ * host gives none of, and the host's fonts load. Nothing is enforced.
  */
 import type { McpHostContext } from "./mcp-host.ts";
 

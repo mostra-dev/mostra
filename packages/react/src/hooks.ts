@@ -38,7 +38,7 @@ import { MemoryJournal } from "./runtime/journal.ts";
 import { type FieldKey, fieldKey, Store, type SubmitState } from "./runtime/store.ts";
 import { connectShell } from "./shell-bridge.ts";
 
-/** Where the artifact runs (D111): Mostra's gateway, a static export, an MCP App, or `verify`. */
+/** Where the artifact runs: Mostra's gateway, a static export, an MCP App, or `verify`. */
 export type ArtifactMode = "live" | "static" | "mcp-app" | "verify";
 
 interface RuntimeValue {
@@ -105,7 +105,7 @@ export interface StandardSchema<T> {
   };
 }
 
-/** Options of {@link useField} (D52). */
+/** Options of {@link useField}. */
 export interface FieldOptions<T> {
   /** The label people see in results and the shell's list of missing answers. */
   readonly label?: string;
@@ -115,11 +115,11 @@ export interface FieldOptions<T> {
   readonly sensitive?: boolean;
   /** A Zod (or any Standard Schema) schema, or a function returning a message for a bad value. */
   readonly validate?: StandardSchema<T> | ((value: T) => string | undefined);
-  /** `viewer` (default): the viewer's draft. `artifact`: shared state every viewer sees (D63). */
+  /** `viewer` (default): the viewer's draft. `artifact`: shared state every viewer sees. */
   readonly scope?: FieldScope;
   /**
    * The options the value is chosen from, as the person sees them, so results name each answer
-   * by its label and say whether it took the recommended one (KT-05).
+   * by its label and say whether it took the recommended one.
    */
   readonly options?: readonly FieldOption[];
 }
@@ -169,7 +169,7 @@ function validationOf<T>(validate: FieldOptions<T>["validate"], value: T): Valid
   const result = validate["~standard"].validate(value);
   if (result instanceof Promise) {
     // A Standard Schema may check asynchronously (Zod's async refinements): the answer counts
-    // only once the check settles (GPT review finding 14).
+    // only once the check settles.
     return {
       kind: "later",
       settled: result.then(messageOf, () => "This answer couldn't be checked."),
@@ -220,7 +220,7 @@ function optionsTooMuch(key: string | undefined): string | undefined {
 }
 
 /**
- * A persisted value with a stable field ID (D52). It behaves like `useState`: the value the viewer
+ * A persisted value with a stable field ID. It behaves like `useState`: the value the viewer
  * sees, a setter, and what the field is doing. Edits save to Mostra as the viewer works, survive
  * reloads, closed tabs and other devices, reach other tabs, and carry over to newer versions by
  * ID. Dotted IDs (`reply.m1`) nest in results.
@@ -284,7 +284,7 @@ export function useField<T>(
   }, [id, optionsProblem]);
 
   // This mount's own handle: its declaration of the field is its own, so two mounts of one ID
-  // share one value without overwriting each other's declaration (MT-09, #233).
+  // share one value without overwriting each other's declaration.
   const [mount] = useState(() => ({}));
   // Registered once per mount and ID; the next effect keeps its options current.
   // biome-ignore lint/correctness/useExhaustiveDependencies: options change through updateRegistration.
@@ -400,7 +400,7 @@ export function useField<T>(
 /** What `useSubmit` returns (INTERFACES §2.3). */
 export interface SubmitHandle {
   /**
-   * Submits the viewer's draft through the artifact's own code (D40). Rejects with
+   * Submits the viewer's draft through the artifact's own code. Rejects with
    * `MOSTRA_SUBMIT_CHANNEL_DENIED` where the host takes the shell's trusted Submit only,
    * `MOSTRA_SUBMIT_BLOCKED` while a field blocks, `MOSTRA_SUBMIT_ALREADY` under a closed `once`.
    */
@@ -409,13 +409,13 @@ export interface SubmitHandle {
   readonly allowed: boolean;
   /** What blocks a submit now. */
   readonly blockers: readonly SubmitBlocker[];
-  /** Where the submission stands (IN-13). */
+  /** Where the submission stands. */
   readonly state: SubmitState;
   /** The viewer's submission, once made. */
   readonly submission?: { readonly id: string; readonly at: string };
 }
 
-/** The artifact channel's submit, the blockers and the submission's state (D40, IN-13). */
+/** The artifact channel's submit, the blockers and the submission's state. */
 export function useSubmit(): SubmitHandle {
   const { store } = useRuntime();
   const version = useStoreVersion(store);
@@ -452,7 +452,7 @@ function useControl(request: ControlRequest | undefined, release: ControlRequest
   useEffect(() => {
     if (text === undefined) return;
     // Inline in an MCP Apps host there is no shell: the bar offers the artifact channel's
-    // control in its place (D175 item 6).
+    // control in its place.
     const inline = inlineControls();
     if (inline !== undefined) {
       inline(JSON.parse(text) as ControlRequest);
@@ -478,7 +478,7 @@ function useControl(request: ControlRequest | undefined, release: ControlRequest
 
 /**
  * Relabels the shell's trusted Submit while mounted, and asks the shell to confirm with `confirm`
- * first (D06, SH-02). The artifact asks; the shell renders the control in its own origin, where
+ * first. The artifact asks; the shell renders the control in its own origin, where
  * the artifact can't reach it.
  */
 export function useSubmitControl(options: {
@@ -497,7 +497,7 @@ export function useSubmitControl(options: {
 
 // ── useSignal ───────────────────────────────────────────────────────────────────────────
 
-/** A named signal for the host's attention (IN-09), such as "Ping the agent". */
+/** A named signal for the host's attention, such as "Ping the agent". */
 export function useSignal(name: string): { send(payload?: unknown): Promise<void> } {
   const { store } = useRuntime();
   return useMemo(
@@ -517,9 +517,9 @@ export interface ChoiceCandidate {
 }
 
 /**
- * A review set's choice (D65, D113): the field `review.<reviewSetId>.choice`. With `candidates`,
+ * A review set's choice: the field `review.<reviewSetId>.choice`. With `candidates`,
  * the shell renders a trusted Choose for the candidate the page shows (`current`); `choose()`
- * chooses from inside the page where the host allows the artifact channel (D40), else rejects
+ * chooses from inside the page where the host allows the artifact channel, else rejects
  * with `MOSTRA_SUBMIT_CHANNEL_DENIED`.
  */
 export function useChoice(
@@ -535,7 +535,7 @@ export function useChoice(
     () => store.keyVersion(key),
   );
   const choice = store.value(key, undefined);
-  // verify's field probe hears the choice field too (GPT review finding 6); a viewer's page has
+  // verify's field probe hears the choice field too; a viewer's page has
   // no probe, and this does nothing there.
   useEffect(
     () => store.announceMount({ id, scope: "viewer", initial: undefined, hook: "useChoice" }),
@@ -587,8 +587,8 @@ export function useChoice(
 // ── useViewer and useArtifact ───────────────────────────────────────────────────────────
 
 /**
- * Who the page acts as (D104): the home's local user, a tailnet user, or a link's person; on a
- * hosted link, a signed-in account or an anonymous visitor (D165 item 8).
+ * Who the page acts as: the home's local user, a tailnet user, or a link's person; on a
+ * hosted link, a signed-in account or an anonymous visitor.
  */
 export function useViewer(): {
   readonly id: string;
@@ -610,7 +610,7 @@ export function useViewer(): {
     : { id: "", source: "local" };
 }
 
-/** The artifact, the version and the view the page shows, and where it runs (D104, D111). */
+/** The artifact, the version and the view the page shows, and where it runs. */
 export function useArtifact(): {
   readonly id: string;
   readonly versionId: string;
@@ -644,7 +644,7 @@ export interface ReviewSurfaceSpec {
 }
 
 /**
- * Tells the shell's review overlay about a review set the page shows (D23, RV-03), so comments
+ * Tells the shell's review overlay about a review set the page shows, so comments
  * made on it record its candidate and the overlay can follow the candidate in view. The kit's
  * `ReviewSet` calls it; a page with its own review set may too. Outside Mostra's shell it does
  * nothing.

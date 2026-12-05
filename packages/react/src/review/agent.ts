@@ -3,7 +3,7 @@
  * The page's review agent (WP-20, ROUND-3 §8): what the shell's review overlay asks the page over
  * the bridge, answered from the page's own DOM. `hitTest` describes what is under a point, in
  * every anchor layer; `locate` finds an anchor again; `track` keeps reporting where anchors are as
- * the page scrolls, resizes and changes. The overlay itself is the shell's (RV-04): what the page
+ * the page scrolls, resizes and changes. The overlay itself is the shell's: what the page
  * answers places pins and fills anchors, never shows, hides or makes a thread.
  *
  * Frames inside the page: a frame Mostra serves carries the injected agent (`answerParent`), which
@@ -63,7 +63,7 @@ let asked = 0;
 /**
  * Asks a frame Mostra serves over the nested protocol; `undefined` when it isn't one, or doesn't
  * answer in time. An answer counts only from the frame's own window at the page's origin, or at the
- * opaque origin its sandbox gives it (`"null"`), never from a frame of another site (finding 7).
+ * opaque origin its sandbox gives it (`"null"`), never from a frame of another site.
  */
 function askFrame<T>(
   frame: HTMLIFrameElement,
@@ -415,7 +415,7 @@ export function watchSelections(
   let shown = false;
   // While a pointer is down the viewer is still choosing the words: the shell hears of them once
   // the pointer comes up, so its button stands where the selection ended and stays there while the
-  // pointer travels to it (MT-09, #257).
+  // pointer travels to it.
   let pressed = pressedAtStart;
   const check = (): void => {
     timer = undefined;

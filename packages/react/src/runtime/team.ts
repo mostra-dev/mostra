@@ -1,5 +1,5 @@
 /**
- * The client side of team features (D168; CO-03, CO-04): the roster as this page may see it, and
+ * The client side of team features: the roster as this page may see it, and
  * who is present with the cursors and selections they share. Both are ephemeral: read on demand,
  * followed through the page's stream, and never journaled or kept. A page that never calls the
  * hooks never asks for either, so it is never sent one.
@@ -96,7 +96,7 @@ export class TeamClient {
 
   /**
    * Whether presence works here: a transport that carries it, for a view. An MCP Apps host relays
-   * requests, not ten updates a second, so a page inline has none (D175 item 7).
+   * requests, not ten updates a second, so a page inline has none.
    */
   get presenceAvailable(): boolean {
     return this.#transport?.presence !== undefined && this.#viewId !== undefined;
@@ -328,7 +328,7 @@ export class TeamClient {
     // What the gateway holds is unknown once the page leaves: the leave and a join that follows
     // at once travel as two requests, and a join that arrives first makes the gateway drop the
     // older leave, keeping the view's cursor. So the next post states everything, `null`
-    // included (#162).
+    // included.
     this.#sent = { cursor: "", selection: "" };
     this.#again = false;
     const transport = this.#transport;

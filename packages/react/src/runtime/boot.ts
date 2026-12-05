@@ -1,5 +1,5 @@
 /**
- * Starts the client runtime for the page (D111): reads the delivery target, connects to the shell
+ * Starts the client runtime for the page: reads the delivery target, connects to the shell
  * and the gateway in live mode, opens the journal, and wires the page's lifecycle (blur,
  * `visibilitychange`, `pagehide`) and the bridge (`mostra/fields`, `mostra/flush`,
  * `mostra/field.focus`, `mostra/version.available`) to the store.
@@ -32,13 +32,13 @@ import { Store } from "./store.ts";
 import { HttpTransport } from "./transport.ts";
 import { installVerifyProbe } from "./verify-probe.ts";
 
-// Before any artifact code runs: the generated entry imports the runtime first (D70).
+// Before any artifact code runs: the generated entry imports the runtime first.
 guardFrameServiceWorker();
 
 /** The page's runtime: its store, where it runs, and its shell connection. */
 export interface Runtime {
   readonly store: Store;
-  /** The delivery target the page was built or exported for (D111): it chooses the history. */
+  /** The delivery target the page was built or exported for: it chooses the history. */
   readonly target: DeliveryTarget;
   /**
    * Where the page runs, as `useArtifact` reports it: the target, except that a live page opened
@@ -49,7 +49,7 @@ export interface Runtime {
   readonly shell: ShellConnection | undefined;
 }
 
-/** The delivery target the page was built or exported for: its `mostra-target` meta tag (D111). */
+/** The delivery target the page was built or exported for: its `mostra-target` meta tag. */
 export function deliveryTarget(): DeliveryTarget {
   if (typeof document === "undefined") return "live";
   const content = document
@@ -174,7 +174,7 @@ export async function startRuntime(): Promise<Runtime> {
   const target = deliveryTarget();
   const tab = tabId();
   if (target === "mcp-app") {
-    // Inline in an MCP Apps host: its own start, loaded only there (D175 item 6).
+    // Inline in an MCP Apps host: its own start, loaded only there.
     const { startMcpApp } = await import("./mcp-app.ts");
     return {
       ...(await startMcpApp(tab, { wireLifecycle, tabPresence, exclusive })),
@@ -190,7 +190,7 @@ export async function startRuntime(): Promise<Runtime> {
   const built = builtVersion();
   if (shell && view && built !== undefined && built !== view.version.id) {
     // This page is another version than the view the shell opened: another tab moved the frame
-    // session on (D98 item 5). Nothing it shows may be saved as this view, nor kept: the shell,
+    // session on. Nothing it shows may be saved as this view, nor kept: the shell,
     // told the page's version in `ui/initialize`, loads the frame again at its own version.
     const scratch = new Map<string, string>();
     const store = new Store({
@@ -207,7 +207,7 @@ export async function startRuntime(): Promise<Runtime> {
     return { store, target, mode: view.target, shell };
   }
   if (!shell || !view) {
-    // An export (D185 items 7, 8): answers kept under the artifact's own keys, live values frozen
+    // An export: answers kept under the artifact's own keys, live values frozen
     // as they were, a snapshot's values read-only; and its notice naming what doesn't work here.
     const exported = target === "static" ? readExport() : undefined;
     const snapshot = exported ? readSnapshot() : undefined;
@@ -227,13 +227,13 @@ export async function startRuntime(): Promise<Runtime> {
     return { store, target, mode: target === "live" ? "static" : target, shell: undefined };
   }
   // The page starts at once; its edits are kept in memory until the browser's store opens, and
-  // past the bound it says it isn't keeping them on the device (MT-09, #222).
+  // past the bound it says it isn't keeping them on the device.
   const journal: Journal = DeferredJournal.open();
   const store = new Store({
     mode: "live",
     transport: new HttpTransport(view.viewId, {
       ...(shell.session.csrf !== "" ? { csrf: shell.session.csrf } : {}),
-      // Worker mode opens streams and polls with tickets, past the service worker (D70).
+      // Worker mode opens streams and polls with tickets, past the service worker.
       ...(shell.session.mode === "worker" ? { tickets: true } : {}),
       ...(shell.session.streams ? {} : { streams: false }),
     }),
@@ -247,7 +247,7 @@ export async function startRuntime(): Promise<Runtime> {
     channel: (name) =>
       typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel(name),
   });
-  // A verify run reads which fields the page mounts (D138); a viewer's page never records them.
+  // A verify run reads which fields the page mounts; a viewer's page never records them.
   if (target === "verify") installVerifyProbe(store);
   store.start();
   bootMark("started");
@@ -256,7 +256,7 @@ export async function startRuntime(): Promise<Runtime> {
   return { store, target, mode: view.target, shell };
 }
 
-/** Saves on blur, and when the page is hidden or closed (IN-02). */
+/** Saves on blur, and when the page is hidden or closed. */
 function wireLifecycle(store: Store): void {
   if (typeof document === "undefined") return;
   document.addEventListener("focusout", () => void store.flush(), true);
@@ -315,7 +315,7 @@ function wireShell(store: Store, shell: ShellConnection): void {
     queueMicrotask(report);
   });
   report();
-  // The shell's review overlay asks the page where things are (WP-20).
+  // The shell's review overlay asks the page where things are.
   wireReview(shell.bridge);
   listenShell({
     request: async (message, params) => {

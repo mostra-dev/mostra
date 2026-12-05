@@ -46,7 +46,7 @@ export interface StreamHandlers {
   onEvents(events: readonly EventRecord[]): void;
   /** The stream's health: `live` while connected, `offline` while it retries, `revoked` at the end. */
   onStatus(status: "live" | "offline" | "revoked"): void;
-  /** Run and live updates (WP-08): lossy, never events, so a page reads again what it missed. */
+  /** Run and live updates: lossy, never events, so a page reads again what it missed. */
   onEphemeral?(message: EphemeralMessage): void;
 }
 
@@ -65,20 +65,20 @@ export interface Transport {
   signal(request: SignalRequest): Promise<{ readonly cursor: string }>;
   /** Hears the page's events after `cursor`; returns the function that stops. */
   subscribe(cursor: string | undefined, handlers: StreamHandlers): () => void;
-  /** A plain server-function call (D54): its result's lines as they come. */
+  /** A plain server-function call: its result's lines as they come. */
   call?(fnId: string, request: CallRequest, signal?: AbortSignal): AsyncIterable<CallLine>;
-  /** Starts or joins an action run (AC-02, AC-03). */
+  /** Starts or joins an action run. */
   startRun?(request: RunRequest): Promise<RunState>;
   /** Reads runs and follows them for a minute. */
   attachRuns?(request: RunAttachRequest): Promise<{ readonly runs: readonly RunState[] }>;
-  /** Cancels a run (AC-04). */
+  /** Cancels a run. */
   cancelRun?(runId: string, viewId: string): Promise<RunState>;
-  /** Reads live sources and keeps them produced for a minute (D56). */
+  /** Reads live sources and keeps them produced for a minute. */
   live?(request: LiveRequest): Promise<{ readonly sources: readonly LiveState[] }>;
-  /** Reads the roster as the page may see it, and follows it for a minute (D168). */
+  /** Reads the roster as the page may see it, and follows it for a minute. */
   respondents?(request: { readonly viewId: string }): Promise<RosterForPage>;
   /**
-   * Joins presence, shares a cursor and a selection, or leaves (D168); `keepalive` lets a leave
+   * Joins presence, shares a cursor and a selection, or leaves; `keepalive` lets a leave
    * outlive the page.
    */
   presence?(
@@ -114,7 +114,7 @@ export class HttpTransport implements Transport {
 
   /**
    * `csrf` is the session's token when the caller already read it (the bridge does): a save made
-   * as the page closes must not wait for a request the closing page would cancel (IN-02).
+   * as the page closes must not wait for a request the closing page would cancel.
    */
   constructor(
     viewId: string,
@@ -122,11 +122,11 @@ export class HttpTransport implements Transport {
       readonly csrf?: string;
       readonly base?: string;
       /**
-       * Worker mode (D70): every stream and poll opens with a single-use ticket, so it bypasses
+       * Worker mode: every stream and poll opens with a single-use ticket, so it bypasses
        * the service worker, which can't carry an endless response in Firefox.
        */
       readonly tickets?: boolean;
-      /** `false` where event streams don't pass: the page long-polls from the start (D47). */
+      /** `false` where event streams don't pass: the page long-polls from the start. */
       readonly streams?: boolean;
     } = {},
   ) {
@@ -402,7 +402,7 @@ export class HttpTransport implements Transport {
         const live = JSON.parse((event as MessageEvent<string>).data) as LiveUpdate;
         handlers.onEphemeral?.({ kind: "live", live });
       });
-      // The roster and presence (D168) reach only a page that asked for them.
+      // The roster and presence reach only a page that asked for them.
       source.addEventListener("respondents", (event) => {
         const respondents = JSON.parse((event as MessageEvent<string>).data) as RosterForPage;
         handlers.onEphemeral?.({ kind: "respondents", respondents });

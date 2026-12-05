@@ -1,5 +1,5 @@
 /**
- * The page's server side (D54, D56; WP-08): plain calls to `"use server"` functions, durable action
+ * The page's server side: plain calls to `"use server"` functions, durable action
  * runs, and live sources, over the store's transport. Runs and sources are tracked per page: one
  * record per run and per source however many hooks show it, fed by the stream's ephemeral
  * messages and read again whenever a message may have been missed (a gap, a reconnect, a renewal),
@@ -101,14 +101,14 @@ export interface LiveView {
   readonly error?: WireError;
   /** A hosted page's source whose producer can't refresh it while its owner is offline. */
   readonly ownerOffline?: boolean;
-  /** An export's value, as it was when the page was exported (D185 item 8): it never changes. */
+  /** An export's value, as it was when the page was exported: it never changes. */
   readonly frozen?: boolean;
   /** Append mode: the values kept, oldest first, at most the largest window asked for. */
   readonly ring: readonly unknown[];
 }
 
 /**
- * Append mode's values and their revisions, oldest first (AC-08): a value is appended in constant
+ * Append mode's values and their revisions, oldest first: a value is appended in constant
  * time, however many are kept, and the array a page reads is made at most once per change it sees
  * (`snapshot()`), so a source sending a burst of values, or hundreds a second, costs the page one
  * copy a frame rather than one per value.
@@ -186,7 +186,7 @@ interface TrackedLive {
    * Append mode: the window the page last read the source's ring at, while it has held every
    * value since (no gap, no reconnect). A renewal then reads only the latest value, not the ring
    * again: a 10,000-point ring read every 20 s is 10,000 values to decode each time, which a slow
-   * device can't keep up with (AC-08). `undefined` until the ring is read, and after a gap.
+   * device can't keep up with. `undefined` until the ring is read, and after a gap.
    */
   held?: number;
   /** The window the page's latest read of the ring asked for. */
@@ -204,11 +204,11 @@ interface TrackedLive {
 export interface ServerClientOptions {
   readonly transport?: Transport;
   /**
-   * An export's live values (D185 item 8), as the gateway's `live` route answered them when the
+   * An export's live values, as the gateway's `live` route answered them when the
    * page was exported: shown, marked frozen, never read again.
    */
   readonly frozenLive?: readonly LiveState[];
-  /** The page's view (D104), in live mode. */
+  /** The page's view, in live mode. */
   readonly viewId?: string;
   readonly timers?: {
     setTimeout(fn: () => void, ms: number): unknown;
@@ -301,7 +301,7 @@ export class ServerClient {
     return this.#options.viewId ?? "";
   }
 
-  // ── Plain calls (D54) ──────────────────────────────────────────────────────────────────
+  // ── Plain calls ──────────────────────────────────────────────────────────────────
 
   /**
    * Calls a server function: no record, the result as soon as its first batch arrives (an async
@@ -348,7 +348,7 @@ export class ServerClient {
     return fn;
   }
 
-  // ── Action runs (D24, D54) ─────────────────────────────────────────────────────────────
+  // ── Action runs ─────────────────────────────────────────────────────────────
 
   /** What the page knows of a run. */
   run(runId: string): RunView | undefined {
@@ -356,7 +356,7 @@ export class ServerClient {
   }
 
   /**
-   * Starts a run, or joins the one its key names (AC-03). The request carries a client key, so a
+   * Starts a run, or joins the one its key names. The request carries a client key, so a
    * retry after a dropped answer joins the run it started instead of starting another.
    */
   async startRun(fnId: string, args: readonly unknown[], key?: string): Promise<RunView> {
@@ -407,7 +407,7 @@ export class ServerClient {
     return runs.map((state) => this.#track(state));
   }
 
-  /** Cancels a run (AC-04): its `abortSignal` fires on the server. */
+  /** Cancels a run: its `abortSignal` fires on the server. */
   async cancel(runId: string): Promise<void> {
     const transport = this.#transport("Cancelling actions");
     const state = await (transport.cancelRun as NonNullable<Transport["cancelRun"]>)(
@@ -508,7 +508,7 @@ export class ServerClient {
     };
     if (fresh.length > 0 && !tracked.rootDecoded) this.#decodeRoot(tracked);
     if (isFinalRunStatus(delta.status)) this.#settle(tracked);
-    // A relayed run whose owner never said how it ended (D165 item 4): `run()` rejects, and the
+    // A relayed run whose owner never said how it ended: `run()` rejects, and the
     // run stays followed, since the owner's later report replaces `unknown` once.
     else if (delta.status === "unknown") {
       tracked.reject(failure(tracked.view.error, "MOSTRA_REMOTE_OWNER_OFFLINE"));
@@ -569,7 +569,7 @@ export class ServerClient {
     );
   }
 
-  // ── Live sources (D56) ─────────────────────────────────────────────────────────────────
+  // ── Live sources ─────────────────────────────────────────────────────────────────
 
   /** What the page knows of a live source. */
   liveView(key: string): LiveView | undefined {
@@ -718,7 +718,7 @@ export class ServerClient {
   }
 
   /**
-   * Gives the page's event loop a turn when applying has held it for a while (AC-08). A burst of
+   * Gives the page's event loop a turn when applying has held it for a while. A burst of
    * values can reach the page in one chunk of its stream, each value a step of the chain above, all
    * microtasks: without a turn, nothing else runs until the last is applied, neither the page's
    * frames nor its timers, nor the renewal of the sources' lease, which a slow device let lapse
@@ -821,7 +821,7 @@ export class ServerClient {
       ...held,
       loading: !settled,
       ...(state.error ? { error: state.error } : {}),
-      // Read again at every renewal, so the flag follows the owner (D165 item 4).
+      // Read again at every renewal, so the flag follows the owner.
       ...(state.ownerOffline ? { ownerOffline: true } : {}),
     };
     if (!state.error && tracked.view.error) {
