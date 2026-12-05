@@ -16,8 +16,16 @@ import {
   type VersionAvailableParams,
   type ViewContext,
 } from "@mostra/protocol";
-import { builtVersion, connectShell, listenShell, type ShellConnection } from "../shell-bridge.ts";
+import { wireReview } from "../review/shell.ts";
+import {
+  bootMark,
+  builtVersion,
+  connectShell,
+  listenShell,
+  type ShellConnection,
+} from "../shell-bridge.ts";
 import { blockersForShell, clip, firstThatMatter } from "./bridge-limits.ts";
+import { mountExportNotice, readExport, readSnapshot, snapshotStorage } from "./exported.ts";
 import { IndexedDbJournal, type Journal, MemoryJournal } from "./journal.ts";
 import { guardFrameServiceWorker } from "./service-worker.ts";
 import { Store } from "./store.ts";
@@ -125,11 +133,14 @@ function tabPresence(tab: string): (tabs: readonly string[]) => Promise<Readonly
   };
 }
 
-/** Runs `fn` while no other page of the artifact adopts journal entries. */
-function exclusive<T>(fn: () => Promise<T>): Promise<T> {
+/**
+ * Runs `fn` while no other page of the artifact adopts journal entries: the origin's lock, or the
+ * one `name` names (an inline page's, of its artifact's own journal, D175 item 6).
+ */
+function exclusive<T>(fn: () => Promise<T>, name = "mostra-journal"): Promise<T> {
   const api = locks();
   if (!api) return fn();
-  return api.request("mostra-journal", fn) as Promise<T>;
+  return api.request(name, fn) as Promise<T>;
 }
 
 /** The longest pause between two attempts at the shell's handshake. */
@@ -156,12 +167,20 @@ async function framedShell(): Promise<ShellConnection | undefined> {
 }
 
 /**
- * Starts the runtime: live behind the gateway inside Mostra's shell, local otherwise (a static
- * export, an MCP App until its transport arrives, a page opened on its own).
+ * Starts the runtime: live behind the gateway inside Mostra's shell, live through the app-only
+ * tools inline in an MCP Apps host, local otherwise (a static export, a page opened on its own).
  */
 export async function startRuntime(): Promise<Runtime> {
   const target = deliveryTarget();
   const tab = tabId();
+  if (target === "mcp-app") {
+    // Inline in an MCP Apps host: its own start, loaded only there (D175 item 6).
+    const { startMcpApp } = await import("./mcp-app.ts");
+    return {
+      ...(await startMcpApp(tab, { wireLifecycle, tabPresence, exclusive })),
+      shell: undefined,
+    };
+  }
   const shell = target === "live" || target === "verify" ? await framedShell() : undefined;
   // Read the tolerant way: a later shell may send values this page doesn't know (Claude review
   // finding 5), which never cost it its view.
@@ -188,11 +207,28 @@ export async function startRuntime(): Promise<Runtime> {
     return { store, target, mode: view.target, shell };
   }
   if (!shell || !view) {
-    const store = new Store({ mode: "local", journal: new MemoryJournal(), tab });
+    // An export (D185 items 7, 8): answers kept under the artifact's own keys, live values frozen
+    // as they were, a snapshot's values read-only; and its notice naming what doesn't work here.
+    const exported = target === "static" ? readExport() : undefined;
+    const snapshot = exported ? readSnapshot() : undefined;
+    const prefix = exported ? `mostra.field.${exported.artifactId}.` : undefined;
+    const store = new Store({
+      mode: "local",
+      journal: new MemoryJournal(),
+      tab,
+      ...(prefix !== undefined ? { localPrefix: prefix } : {}),
+      ...(exported ? { frozenLive: exported.live ?? [] } : {}),
+      ...(snapshot && prefix !== undefined
+        ? { readOnly: true, local: snapshotStorage(snapshot, prefix) }
+        : {}),
+    });
     store.start();
+    if (exported) mountExportNotice(exported);
     return { store, target, mode: target === "live" ? "static" : target, shell: undefined };
   }
+  bootMark("journal-opening");
   const journal: Journal = (await IndexedDbJournal.open()) ?? new MemoryJournal();
+  bootMark("journal-open");
   const store = new Store({
     mode: "live",
     transport: new HttpTransport(view.viewId, {
@@ -214,6 +250,7 @@ export async function startRuntime(): Promise<Runtime> {
   // A verify run reads which fields the page mounts (D138); a viewer's page never records them.
   if (target === "verify") installVerifyProbe(store);
   store.start();
+  bootMark("started");
   wireLifecycle(store);
   wireShell(store, shell);
   return { store, target, mode: view.target, shell };
@@ -277,6 +314,8 @@ function wireShell(store: Store, shell: ShellConnection): void {
     queueMicrotask(report);
   });
   report();
+  // The shell's review overlay asks the page where things are (WP-20).
+  wireReview(shell.bridge);
   listenShell({
     request: async (message, params) => {
       if (message !== mostraFlush) return undefined;

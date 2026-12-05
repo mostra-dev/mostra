@@ -13,7 +13,9 @@
  * it is cached as its `Cache-Control` allows (at least a minute, at most a day).
  *
  * A redirect URI matches exactly, except that the port is ignored for `http://127.0.0.1`,
- * `http://[::1]` and `http://localhost` (RFC 8252 §7.3; Claude Code's loopback callback).
+ * `http://[::1]` and `http://localhost` (RFC 8252 §7.3; Claude Code's loopback callback). A client
+ * may also name where a sign-out sends the person back (`post_logout_redirect_uris`, MT-06), each
+ * registrable as a redirect URI is and matched exactly.
  */
 import { randomBytes } from "node:crypto";
 import { lookup } from "node:dns/promises";
@@ -37,9 +39,23 @@ export interface OAuthClient {
   readonly kind: "metadata" | "registered" | "shell" | "cli";
   readonly name: string;
   readonly redirectUris: readonly string[];
-  /** Whether the name was stated by the client itself, never checked (all but first-party). */
-  readonly unverified: boolean;
+  /**
+   * Where a sign-out it asks for may send the person back to (`post_logout_redirect_uris`, OpenID
+   * Connect RP-Initiated Logout 1.0 §3.1, MT-06): matched exactly, as RP-Initiated Logout requires;
+   * none for a client that registered none.
+   */
+  readonly postLogoutRedirectUris: readonly string[];
+  /**
+   * Who stands behind its name: the server itself (`first-party`: the CLI and the hosted shells),
+   * the server's operator (`operator`: a metadata-document client `operatorClients` names, called
+   * by the name the operator gives it, MT-05), or nobody (`self-named`: a name the client states
+   * about itself, never checked).
+   */
+  readonly trust: ClientTrust;
 }
+
+/** Who stands behind a client's name (see {@link OAuthClient.trust}). */
+export type ClientTrust = "first-party" | "operator" | "self-named";
 
 /** A refusal of a client, as an OAuth error. */
 export interface ClientRefusal {
@@ -177,6 +193,15 @@ function redirectRegistrable(uri: string): boolean {
   }
 }
 
+/** The addresses in a client's list that may be registered (as {@link redirectRegistrable}). */
+function registrable(list: unknown): string[] {
+  return Array.isArray(list)
+    ? list
+        .filter((uri): uri is string => typeof uri === "string" && redirectRegistrable(uri))
+        .slice(0, 10)
+    : [];
+}
+
 /** Options for {@link createClients}. */
 export interface ClientsOptions {
   readonly directory: Ledger;
@@ -188,6 +213,11 @@ export interface ClientsOptions {
    * is a first-party public client, `<origin>/_mostra/signin`.
    */
   readonly isShellOrigin: (origin: string) => boolean;
+  /**
+   * The metadata-document clients the operator vouches for (`operatorClients`, MT-05): each is
+   * still fetched and checked as any other, then named as the operator names it.
+   */
+  readonly operatorClients?: readonly { readonly clientId: string; readonly name: string }[];
 }
 
 /** The authorization server's clients. */
@@ -200,6 +230,18 @@ export interface Clients {
   used(clientId: string): void;
   /** The client ID of a domain's hosted shell. */
   shellClientId(shellOrigin: string): string;
+  /**
+   * The origin of a client's own pages, as a browser's `Origin` names it: its metadata document's
+   * origin (MT-06; the operator's own clients sign people out from there). A test's loopback
+   * metadata origin (`MOSTRA_TEST_CIMD_ORIGIN`) is its `http:` origin.
+   */
+  pagesOrigin(client: OAuthClient): string | undefined;
+  /**
+   * Whether the operator vouches for a client ID (`operatorClients`, MT-05), once normalized: read
+   * from the configuration, fetching nothing, so a sign-out from anywhere else is refused before
+   * any document is fetched for it (MT-06).
+   */
+  vouches(clientId: string): boolean;
 }
 
 /** Whether a client ID names a metadata document: an https URL with a path. */
@@ -222,6 +264,9 @@ export function createClients(options: ClientsOptions): Clients {
   const { directory, log } = options;
   const now = options.now ?? (() => Date.now());
   const fetched = new Map<string, { client: OAuthClient; until: number }>();
+  const vouched = new Map(
+    (options.operatorClients ?? []).map((client) => [client.clientId, client.name] as const),
+  );
   // Tests serve a metadata document from loopback over http; only that exact origin, by name.
   const testOrigin = options.env["MOSTRA_TEST_CIMD_ORIGIN"];
 
@@ -337,6 +382,7 @@ export function createClients(options: ClientsOptions): Clients {
       client_id?: unknown;
       client_name?: unknown;
       redirect_uris?: unknown;
+      post_logout_redirect_uris?: unknown;
     };
     try {
       document = JSON.parse(answer.body) as typeof document;
@@ -368,7 +414,8 @@ export function createClients(options: ClientsOptions): Clients {
           ? document.client_name.trim().slice(0, 128)
           : url.hostname,
       redirectUris: redirects,
-      unverified: true,
+      postLogoutRedirectUris: registrable(document.post_logout_redirect_uris),
+      trust: "self-named",
     };
     fetched.set(url.href, { client, until: now() + answer.maxAge * 1000 });
     if (fetched.size > 1_000) fetched.delete(fetched.keys().next().value as string);
@@ -377,7 +424,11 @@ export function createClients(options: ClientsOptions): Clients {
         `INSERT INTO oauth_client (id, kind, metadata_json, created_at) VALUES (?, 'metadata', ?, ?)
            ON CONFLICT (id) DO UPDATE SET metadata_json = excluded.metadata_json`,
         client.id,
-        JSON.stringify({ client_name: client.name, redirect_uris: client.redirectUris }),
+        JSON.stringify({
+          client_name: client.name,
+          redirect_uris: client.redirectUris,
+          post_logout_redirect_uris: client.postLogoutRedirectUris,
+        }),
         new Date(now()).toISOString(),
       ),
     );
@@ -389,6 +440,21 @@ export function createClients(options: ClientsOptions): Clients {
   return {
     shellClientId,
 
+    vouches(clientId) {
+      const url = metadataClientId(clientId);
+      return url !== undefined && vouched.has(url.href);
+    },
+
+    pagesOrigin(client) {
+      const url = client.kind === "metadata" ? metadataClientId(client.id) : undefined;
+      if (!url) return undefined;
+      // A test's documents come from a loopback origin over http, which the server reads as https.
+      if (testOrigin !== undefined && url.origin === testOrigin.replace(/^http:/, "https:")) {
+        return testOrigin;
+      }
+      return url.origin;
+    },
+
     async find(clientId) {
       if (clientId === "mostra-cli") {
         return {
@@ -396,7 +462,8 @@ export function createClients(options: ClientsOptions): Clients {
           kind: "cli",
           name: "Mostra CLI",
           redirectUris: [],
-          unverified: false,
+          postLogoutRedirectUris: [],
+          trust: "first-party",
         };
       }
       const suffix = "/_mostra/signin";
@@ -415,11 +482,18 @@ export function createClients(options: ClientsOptions): Clients {
           kind: "shell",
           name: "Mostra",
           redirectUris: [`${origin}/_mostra/signin`],
-          unverified: false,
+          // Where a page's sign-out comes back to, after the API origin's own (MT-06).
+          postLogoutRedirectUris: [`${origin}/_mostra/signed-out`],
+          trust: "first-party",
         };
       }
       const url = metadataClientId(clientId);
-      if (url) return fromDocument(url);
+      if (url) {
+        const found = await fromDocument(url);
+        // The operator's word on whose client this is, over the name the document gives itself.
+        const name = "error" in found ? undefined : vouched.get(found.id);
+        return name === undefined ? found : { ...(found as OAuthClient), name, trust: "operator" };
+      }
       const row = directory.read((db) =>
         db.get<{ metadata_json: string }>(
           "SELECT metadata_json FROM oauth_client WHERE id = ? AND kind = 'registered'",
@@ -430,13 +504,15 @@ export function createClients(options: ClientsOptions): Clients {
       const metadata = JSON.parse(row.metadata_json) as {
         client_name?: string;
         redirect_uris: string[];
+        post_logout_redirect_uris?: string[];
       };
       return {
         id: clientId,
         kind: "registered",
         name: metadata.client_name ?? "An unnamed client",
         redirectUris: metadata.redirect_uris,
-        unverified: true,
+        postLogoutRedirectUris: metadata.post_logout_redirect_uris ?? [],
+        trust: "self-named",
       };
     },
 
@@ -444,6 +520,7 @@ export function createClients(options: ClientsOptions): Clients {
       sweep();
       const body = (typeof metadata === "object" && metadata !== null ? metadata : {}) as {
         redirect_uris?: unknown;
+        post_logout_redirect_uris?: unknown;
         client_name?: unknown;
         token_endpoint_auth_method?: unknown;
         grant_types?: unknown;
@@ -460,6 +537,25 @@ export function createClients(options: ClientsOptions): Clients {
           error: "invalid_redirect_uri",
           description:
             "redirect_uris must list https: addresses, or http: on 127.0.0.1, [::1] or localhost.",
+        };
+      }
+      const signedOut =
+        body.post_logout_redirect_uris === undefined
+          ? []
+          : Array.isArray(body.post_logout_redirect_uris)
+            ? body.post_logout_redirect_uris.filter((uri): uri is string => typeof uri === "string")
+            : undefined;
+      if (
+        signedOut === undefined ||
+        signedOut.length > 10 ||
+        !signedOut.every(redirectRegistrable) ||
+        (Array.isArray(body.post_logout_redirect_uris) &&
+          signedOut.length !== body.post_logout_redirect_uris.length)
+      ) {
+        return {
+          error: "invalid_client_metadata",
+          description:
+            "post_logout_redirect_uris must list at most ten https: addresses, or http: on 127.0.0.1, [::1] or localhost.",
         };
       }
       if (
@@ -480,7 +576,11 @@ export function createClients(options: ClientsOptions): Clients {
         db.run(
           "INSERT INTO oauth_client (id, kind, metadata_json, created_at, last_used_at) VALUES (?, 'registered', ?, ?, ?)",
           id,
-          JSON.stringify({ client_name: name, redirect_uris: redirects }),
+          JSON.stringify({
+            client_name: name,
+            redirect_uris: redirects,
+            ...(signedOut.length > 0 ? { post_logout_redirect_uris: signedOut } : {}),
+          }),
           at.toISOString(),
           at.toISOString(),
         ),
@@ -491,6 +591,7 @@ export function createClients(options: ClientsOptions): Clients {
         client_id_issued_at: Math.floor(at.getTime() / 1000),
         ...(name !== undefined ? { client_name: name } : {}),
         redirect_uris: redirects,
+        ...(signedOut.length > 0 ? { post_logout_redirect_uris: signedOut } : {}),
         token_endpoint_auth_method: "none",
         grant_types: ["authorization_code", "refresh_token"],
         response_types: ["code"],

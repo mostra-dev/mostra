@@ -1,5 +1,75 @@
 # @mostra/verify
 
+## 0.23.0
+
+### Patch Changes
+
+- Updated dependencies [[`923577c`](https://github.com/mostra-dev/mostra/commit/923577c4a66de6992f6950e0b440b2eab5b67d8c)]:
+  - @mostra/protocol@0.23.0
+
+## 0.22.0
+
+### Patch Changes
+
+- [#255](https://github.com/mostra-dev/mostra/pull/255) [`0ec0391`](https://github.com/mostra-dev/mostra/commit/0ec0391726c91a17a4b78be8ad2b3a2519dacf93) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The kit wraps every library of its default set, each a module that reads the page's theme and takes `className`: `@mostra/kit/charts` (bar, line, area and donut charts on Recharts), `/echarts`, `/data-table` (TanStack Table 9), `/mermaid`, `/flow` (React Flow 13), `/code` (Shiki, and a CodeMirror editor that saves as a field), `/math` (KaTeX), and, installed on demand at the kit's pins, `/map` (MapLibre and deck.gl on a world outline that needs no tile server), `/scene` (react-three-fiber) and `/whiteboard` (Excalidraw, saved as a field). `@mostra/kit/team` shows who is here, their cursors, who has answered and who changed a shared field, from the team hooks. A questionnaire inside a `Page` titles itself as a section, and a lone button in a `Page` keeps its own width ([#242](https://github.com/mostra-dev/mostra/issues/242)). Verify reads the editor's and the whiteboard's fields, type-checks a kit module's on-demand libraries against the installed ones, and leaves an input inside `data-mostra-transient` (a table's search) unjudged.
+- Updated dependencies []:
+  - @mostra/protocol@0.22.0
+
+## 0.21.0
+
+### Patch Changes
+
+- Updated dependencies [[`b6384f2`](https://github.com/mostra-dev/mostra/commit/b6384f2a200c1c552a2f94e79466a0899580db50)]:
+  - @mostra/protocol@0.21.0
+
+## 0.20.0
+
+### Minor Changes
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`12b5b07`](https://github.com/mostra-dev/mostra/commit/12b5b0796ee09e6aa50e0410679c049f9df71795) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The review layer (WP-20): comments pinned on any content in the shell's overlay, with replies, resolve and reopen, mentions, every anchor layer and a crop of each place; review sets in `@mostra/kit/review` (gallery, focus, synchronized compare with a difference view, and the trusted Choose); `registerAnchorProvider` and `useReviewSurface` in `@mostra/react`; `mostra review export`; and the `reviews` and `capture` host ports.
+
+### Patch Changes
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`b4d39b0`](https://github.com/mostra-dev/mostra/commit/b4d39b033760a8b80ee615f0d46b04ad09d61ee9) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Comment mode on a phone: the comments panel peeks (expandable) instead of covering the page, a picked place always shows its composer, a drag or a wheel scrolls the page (`mostra/review.scroll`), pins scrolled out of view aren't drawn, and a crop of selected words highlights exactly those words.
+- Updated dependencies [[`4540c0c`](https://github.com/mostra-dev/mostra/commit/4540c0c335822da6e1cb757db1e1e7bdc9a29b23), [`c06fa31`](https://github.com/mostra-dev/mostra/commit/c06fa31bed473eddc348b3cc0bc638c0f7a1ff47), [`b4d39b0`](https://github.com/mostra-dev/mostra/commit/b4d39b033760a8b80ee615f0d46b04ad09d61ee9), [`3c8737c`](https://github.com/mostra-dev/mostra/commit/3c8737c3ff4ac1ed846ce2ca146b91afc5ea7ce0), [`8720320`](https://github.com/mostra-dev/mostra/commit/87203205993c53e10f5d61167751d6725b2bc849)]:
+  - @mostra/protocol@0.20.0
+
+## 0.19.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/protocol@0.19.1
+
+## 0.19.0
+
+### Patch Changes
+
+- [#215](https://github.com/mostra-dev/mostra/pull/215) [`837f993`](https://github.com/mostra-dev/mostra/commit/837f99365ce1c2de2c05095841a68d4942116982) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Writing with the kit (WP-18, D181). `mostra theme list` and `mostra theme show` (host methods `theme/list` and `theme/show`) show the themes a page can wear and what each sets; `mostra verify --theme <stack>` tries another look for one run, and the verdict names the theme a page was built in. Verify's lint names churned APIs with their fix (`MOSTRA_LINT_API_CHANGED`: `framer-motion`, `react-router-dom`, `reactflow`, TanStack Table 8, Zod 3's string formats, Mermaid's deprecated calls, Tailwind 3's classes and directives, shadcn's old `cn` helper), the other base's idiom (`MOSTRA_KIT_WRONG_BASE`, from the type check's TS2322) and Tailwind CSS that Tailwind never reads (`MOSTRA_KIT_CSS_UNPROCESSED`); `mostra verify --fix` writes those fixes and verifies again. `mostra new` writes the theme into the manifest. Verify no longer calls a radio already holding its value unbound ([#158](https://github.com/mostra-dev/mostra/issues/158)). `mostra add <name>` asks the instance which bare names are the kit's items (`pack/kit`), so a command naming only npm packages reaches `deps/add` with its result as before; a home's default stack (`HomeConfig.look.theme`) names built-in themes and `"host"` only, and `mostra dev` and `theme/show` build the stack publish builds. Verify names an unbound editable element again.
+- Updated dependencies [[`837f993`](https://github.com/mostra-dev/mostra/commit/837f99365ce1c2de2c05095841a68d4942116982), [`837f993`](https://github.com/mostra-dev/mostra/commit/837f99365ce1c2de2c05095841a68d4942116982)]:
+  - @mostra/protocol@0.19.0
+
+## 0.18.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/protocol@0.18.0
+
+## 0.17.0
+
+### Patch Changes
+
+- Updated dependencies [[`71369f3`](https://github.com/mostra-dev/mostra/commit/71369f338e2c395c0c58515cc60dc81f4e371a4c)]:
+  - @mostra/protocol@0.17.0
+
+## 0.16.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/protocol@0.16.0
+
 ## 0.15.2
 
 ### Patch Changes

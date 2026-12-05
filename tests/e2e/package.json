@@ -11,6 +11,9 @@
     "typecheck": "tsc -b"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "catalog:",
+    "@modelcontextprotocol/core": "catalog:",
+    "@modelcontextprotocol/ext-apps": "catalog:",
     "@mostra/cli": "workspace:*",
     "@mostra/runtime": "workspace:*",
     "@mostra/sdk": "workspace:*",
@@ -18,7 +21,15 @@
     "@mostra/shell": "workspace:*",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
+    "@types/pngjs": "catalog:",
     "axe-core": "catalog:",
-    "typescript": "catalog:"
+    "next": "catalog:",
+    "pngjs": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "rolldown": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "zod": "catalog:"
   }
 }

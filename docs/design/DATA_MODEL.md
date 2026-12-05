@@ -19,7 +19,8 @@
                                and, since WP-09, `verify: { status, verifyRevision }`, D138), client/, server/
                                (optional, entry.mjs), registry.json, lock.yaml
   sources/<artifactId>/<sourceDigest>.tar.zst   source snapshots for every published version (H-11)
-  blobs/<sha256>               crops, screenshots, recordings, attachments (content-addressed)
+  blobs/<sha256>.png           review comments' crops, PNGs named by their SHA-256, written once (WP-20, D183 item 4);
+                               a hosted home's too, removed with the last thread that names one (§7.5)
   deps/store/                  shared content-addressed package store (pnpm 10's, D20, D94)
   deps/locks/pinned-<digest>/  a version's layout once the warm set moved on: its locked warm versions installed (D135)
   deps/locks/<layout key>/     per-lockfile node_modules layouts (the key: the digest of its `warm`, `packages` and `pnpm`, so
@@ -45,6 +46,8 @@
   logs/                        rotated supervisor and child logs, capability URLs redacted
   cache/dev/<session>/         a `mostra dev` session's scratch state; deleted when the session ends, and at every start
                                (D140 item 12)
+  cache/demos/<digest>/        a web demo's build (D185 item 4): `out/` and `demo.json`, by the digest of its source,
+                               command, settings and base; a demo's three newest kept, unfinished `.tmp-*` removed at every start
 <runtime dir>/<home-hash>.sock control socket (ARCHITECTURE §4, D82): runtime dir is MOSTRA_RUNTIME_DIR, else ~/.mostra/run (macOS),
                                $XDG_RUNTIME_DIR/mostra when owned and 0700, else ${XDG_STATE_HOME:-~/.local/state}/mostra/run (Linux);
                                home-hash is 16 Crockford base32 characters of SHA-256(realpath(home)).
@@ -61,7 +64,7 @@
 ## 2. Identity and digests
 
 - **`sourceDigest`** is the SHA-256 of a canonical listing of the source tree: for every file, its path (relative, `/`-separated, NFC), its executable bit and the SHA-256 of its bytes, sorted by path. The listing is the JSON array `[[path, executable, sha256hex], …]` sorted by the paths' UTF-8 bytes. It excludes `node_modules/`, `.git/` and `.mostra/` at any depth, editor swap and backup files (`*.swp` and kin, `*~`, `.#*`, `#*#`), Finder's `.DS_Store`, and anything matched by `.mostraignore` (gitignore rules, in the source root). Symbolic links are followed; a link back into its own ancestry is skipped. A single-file artifact's tree is that one file. Content is hashed as bytes, never normalized. Publish hashes its staging copy of the files, so the digest describes exactly what is built and archived. Every digest is written as lowercase hex.
-- **`envDigest`** is the SHA-256 of canonical JSON (RFC 8785): `{ mostraVersion, kitVersion, kitBase, mode, lockDigest, buildConfigDigest, browserProtocolRevision }`. `lockDigest` is the SHA-256 of the frozen lockfile's text (`lock.yaml`, D95): the warm set's packages and versions, and, for an artifact with on-demand packages, each direct one at its exact version (`packages`) and the installer's lockfile, which pins the whole graph (`pnpm`); and, for an artifact with plugins, their load order (`plugins`) and the licenses acknowledged for them and its packs (`licenses`: each ID with its `class` and `by`, `flag` or `host`, no time and no person, D172 items 5 and 6), keys absent when empty so earlier lockfiles keep their text. `buildConfigDigest` covers Mostra's build settings for this mode: the render mode, a settings revision, the base path, source maps, the versions of the bundler and its plugins, and the `tsconfig.json` and `package.json` Mostra writes at the build's root. A build reads nothing else: packages come only from the warm set and the artifact's lockfile (a package's own imports too), and no configuration is read from outside the artifact (INTERFACES §2.1), so these digests cover every input. `kitVersion` and `browserProtocolRevision` are `null` until the kit (WP-18) and the browser protocol (WP-07) exist; their arrival changes `envDigest`, as it should.
+- **`envDigest`** is the SHA-256 of canonical JSON (RFC 8785): `{ mostraVersion, kitVersion, kitBase, mode, lockDigest, buildConfigDigest, browserProtocolRevision, themeDigest, demoDigest }`. `lockDigest` is the SHA-256 of the frozen lockfile's text (`lock.yaml`, D95): the warm set's packages and versions, and, for an artifact with on-demand packages, each direct one at its exact version (`packages`) and the installer's lockfile, which pins the whole graph (`pnpm`); and, for an artifact with plugins, their load order (`plugins`) and the licenses acknowledged for them and its packs (`licenses`: each ID with its `class` and `by`, `flag` or `host`, no time and no person, D172 items 5 and 6), keys absent when empty so earlier lockfiles keep their text. `buildConfigDigest` covers Mostra's build settings for this mode: the render mode, a settings revision, the base path, source maps, the versions of the bundler and its plugins, and the `tsconfig.json` and `package.json` Mostra writes at the build's root. A build reads nothing else: packages come only from the warm set and the artifact's lockfile (a package's own imports too), and no configuration is read from outside the artifact (INTERFACES §2.1), so these digests cover every input. `kitVersion` is the kit package's version and a digest of its registry and CSS (`<version>+<16 hex>`, WP-18), so a changed part changes the version of every artifact built after it; `themeDigest` is the SHA-256 of the theme stack as resolved (its compiled CSS, its local files, where `"host"` stands, and whether the stack was a verify run's `theme` rather than the manifest's, D181 item 2), absent before WP-18; `demoDigest` is the SHA-256 of each demo's source content, command, settings and base (D185 item 4), absent for an artifact without demos. `kitVersion` and `browserProtocolRevision` were `null` before the kit (WP-18) and the browser protocol (WP-07) existed; their arrival changed `envDigest`, as it should.
 - **`versionId`** is `ver_` plus the first 26 characters, in Crockford base32 (`0-9A-HJKMNP-TV-Z`, uppercase, the ULID alphabet; D77), of the SHA-256 of the artifact ID's UTF-8 bytes, one `0x00` byte, and the 32-byte `sourceDigest` and `envDigest` (D89), computed by `VersionId.fromSha256`. Publishing the same source and environment for the same artifact again returns the existing version (`reused: true`). The version number is a per-artifact sequence, for people.
 - **`outputDigest`** is the SHA-256 of the canonical listing of the build output (every file under the version's `client/` and `server/`, and `registry.json`, paths relative to the version directory, none executable since the version is sealed read-only), recorded and never used as identity (VR-01).
 - **Artifact identity.** An artifact's `id` comes from its manifest (D51) or from a binding of its canonical source path (its real path), created at first publish. `source_bindings` makes path → artifact unique. A manifest `id` must be an artifact ID (`art_` and a ULID), and it wins over a path binding. When a manifest `id` is bound to another path: if that path's entry still claims the `id` (a copy), the publish is `MOSTRA_PUBLISH_ID_CONFLICT`; if it doesn't (the source moved or changed its `id`), the binding moves to the new path. Publishing an earlier version's exact source again reuses that version and makes it the latest again, with a new `version.published` event (`republished: true`).
@@ -98,7 +101,8 @@ document(id PK, artifact_id, scope CHECK(scope IN ('viewer','artifact')), viewer
                                                     -- makes the artifact-state document (viewer_id NULL) unique too;
                                                     -- a trigger refuses revision or epoch going back
 field(document_id FK, field_id, value_json, deleted BOOLEAN, field_rev INTEGER, updated_by_json, updated_at,
-      sensitive BOOLEAN, label NULL, required NULL, version_number INTEGER NULL, PRIMARY KEY(document_id, field_id))
+      sensitive BOOLEAN, label NULL, required NULL, version_number INTEGER NULL,
+      options_json NULL, PRIMARY KEY(document_id, field_id))      -- options_json: migration 19 (WP-18, D181)
                                                     -- a deleted field keeps its row and revision, so a stale write conflicts;
                                                     -- version_number: the version whose view last wrote it, an orphan's
                                                     -- fromVersion (D109; migration 6 renamed orphaned_from_version)
@@ -119,9 +123,17 @@ event(cursor INTEGER PK AUTOINCREMENT, artifact_id, seq INTEGER, type, actor_jso
       UNIQUE(artifact_id, seq))
 subscriber(name PK, filter_json, acked_cursor, updated_at)               -- durable host subscriptions
 
--- Review
-thread(id PK, artifact_id, version_id, view_id, anchor_json, crop_blob, status, created_by, created_at)
-comment(id PK, thread_id FK, author_viewer_id, text, at, edited_at NULL)
+-- Review (migration 20, WP-20, D183)
+thread(id PK, artifact_id FK, version_id FK, view_id, viewer_id FK, anchor_json, review_set_id NULL, candidate_id NULL,
+       page NULL, status CHECK(status IN ('open','resolved')), status_at NULL, status_by NULL FK, created_at,
+       crop_state CHECK(crop_state IN ('pending','captured','failed')), crop_blob NULL, crop_width NULL, crop_height NULL,
+       crop_source NULL, crop_error NULL, crop_at NULL, CHECK((crop_state = 'captured') = (crop_blob IS NOT NULL)))
+                                                    -- triggers: the crop is set once (pending to captured or
+                                                    -- failed, never back); the anchor, view, viewer, version and
+                                                    -- creation never change; a thread is never deleted
+comment(id PK, thread_id FK, author_viewer_id FK, text, mentions_json NULL, at, edited_at NULL)
+                                                    -- written once, never deleted (triggers); mentions_json the
+                                                    -- viewers a comment mentions (CO-06)
 -- choices are fields: review.<setId>.choice (D65)
 
 -- Actions and live data
@@ -148,7 +160,7 @@ port_lease(port PK, purpose CHECK(purpose IN ('shell','artifact','demo','face'))
 token(id PK, secret_hash UNIQUE, artifact_id FK, scopes_json, viewer_id NULL, expires_at NULL, revoked_at NULL, created_at,
       is_default, pinned_version NULL, shell_origin, replaced_by NULL)  -- one default per artifact; a revoked row never changes;
                                                                        -- a link works only at shell_origin (D97 items 9, 10)
-session(id PK, token_id FK, origin, mode CHECK(mode IN ('cookie','worker','header')), csrf, version_id NULL, created_at, last_seen_at,
+session(id PK, token_id FK, origin, mode CHECK(mode IN ('cookie','worker','header','app')), csrf, version_id NULL, created_at, last_seen_at,
         viewer_id NULL FK)                                       -- id: SHA-256 of the cookie, or of a hosted shell's header secret (§7.2); csrf: SHA-256 of the CSRF token (D98);
                                                                  -- viewer_id: the person a host's identity port named for a link
                                                                  -- without a viewer (migration 10, D143 item 2)
@@ -195,7 +207,7 @@ Invariants carried by constraints:
 - **Leases:** each port has exactly one lease holder.
 - **Capabilities:** the ledger holds no secret. A token's secret, a session's cookie and its CSRF token are stored only as SHA-256 hashes. A trigger refuses any change to a revoked token and any change to a token's secret, artifact, grant, expiry, version or shell origin, and a default token can't expire (D97, D98).
 
-`snapshot_json` is the canonical answer document, stored in its RFC 8785 (JCS) form: the submission's ID and time, artifact, version and number, view, viewer, channel, policy, epoch and previous submission, stale-view flag, the draft's revision and fields (value, label, required, sensitive), the artifact state's revision and fields, orphans, the action runs started in the view with their state at submit time (at most 100, D130) and the signals raised in the view (the newest 100 within 1 MiB of payloads, with `signalsOmitted` counting the rest and `signalsCompacted` set when compaction may have removed some). A snapshot holds at most 40 Mi characters (`MOSTRA_FIELD_TOO_LARGE` otherwise), so its results always fit one protocol message. Its digest is the SHA-256 of that text. Submissions are write-once: triggers refuse any `UPDATE` or `DELETE` of `submission` (invariant 4), and an insert over an existing submission, which `INSERT OR REPLACE` would otherwise turn into a silent delete. Versions are write-once the same way: triggers refuse any `UPDATE` of `version` and an insert over one (invariant 3); deliveries and tokens refuse an insert over an existing row too, deliveries are never deleted, and `event` is append-only.
+`snapshot_json` is the canonical answer document, stored in its RFC 8785 (JCS) form: the submission's ID and time, artifact, version and number, view, viewer, channel, policy, epoch and previous submission, stale-view flag, the draft's revision and fields (value, label, required, sensitive, and the options the value was chosen from, WP-18), the artifact state's revision and fields, orphans, the action runs started in the view with their state at submit time (at most 100, D130) and the signals raised in the view (the newest 100 within 1 MiB of payloads, with `signalsOmitted` counting the rest and `signalsCompacted` set when compaction may have removed some). A snapshot holds at most 40 Mi characters (`MOSTRA_FIELD_TOO_LARGE` otherwise), so its results always fit one protocol message. Its digest is the SHA-256 of that text. Submissions are write-once: triggers refuse any `UPDATE` or `DELETE` of `submission` (invariant 4), and an insert over an existing submission, which `INSERT OR REPLACE` would otherwise turn into a silent delete. Versions are write-once the same way: triggers refuse any `UPDATE` of `version` and an insert over one (invariant 3); deliveries and tokens refuse an insert over an existing row too, deliveries are never deleted, and `event` is append-only.
 
 ## 4. Event catalog
 
@@ -214,7 +226,9 @@ Every durable event has `{ cursor, artifactId, seq, type, at, actor: { kind: "vi
 | `submission.retrying` | submissionId, deliveryId, owner, attempts, reason: once per delivery, when its host is away or its first attempt failed, so the viewer sees "Pending delivery" (IN-13) |
 | `submission.delivered` / `submission.rejected` / `submission.undeliverable` | submissionId, deliveryId, owner, attempts, reason |
 | `signal.raised` | name, payload, source (`shell`, `artifact`, `action`), viewId; every submission raises `submit` (D106); from server code, the `viewerId` whose call raised it instead of a view, and a page sees it only when that is its own viewer (D136) |
-| `review.thread.created` / `review.comment.added` / `review.thread.resolved` / `review.thread.reopened` | thread and comment IDs, anchor summary |
+| `review.thread.created` / `review.comment.added` / `review.thread.resolved` / `review.thread.reopened` | thread and comment IDs, anchor summary (review ID, page, review set and candidate, provider kind); a page sees those of the threads it may see (D183 item 1) |
+| `review.crop.captured` | threadId, state (`captured` or `failed`), width and height or reason: a thread's crop, set once (RV-02) |
+| `review.mentioned` | threadId, commentId, `mentioned` (`{ viewerId, key, kind, name?, ref? }`), `by`: one per mentioned person per comment, for hosts only, never shown to pages (CO-06, D183 item 3) |
 | `action.started` / `action.succeeded` / `action.failed` / `action.cancelled` | runId, action, reason |
 | `action.waiting` / `action.unknown` | runId, action: a relayed run waiting for its owner, and one whose owner never reported its end within the offline limit (D165 item 4); a later end appends its own event |
 | `artifact.paused` / `artifact.resumed` | by (`owner` or `operator`), reason (D165 item 14) |
@@ -247,7 +261,8 @@ The ledger carries `schema_migration`. A new ledger is built in a temporary file
 The plan update of 2026-10-16 added stored data for the remote server and teams. WP-28's is designed below (D165); the others are a *Deferred decision* for the package named, which adds its tables, columns and events here additively, without weakening a constraint above.
 - **WP-28** (D116, D117) designed the remote server's data below (D165); WP-29 and WP-30 add its tables and migrations.
 - **WP-31** (D121, as built, D168): migration 16 adds `roster_entry(artifact_id, ref, name NULL, email NULL, viewer_id FK, token_id NULL, position, added_at, PRIMARY KEY(artifact_id, ref), UNIQUE(artifact_id, viewer_id), UNIQUE(artifact_id, position))`, one row per expected respondent, whose viewer is its personal link's (kind `token` by `ref`); and `roster_state(artifact_id PK, round, round_cursor, round_started_at, complete)`, a trigger refusing a round or its cursor that goes back. Attribution is `field.updated_by_json` and `updated_at` (§3). Presence, cursors and selections stay in the supervisor's memory and are never stored (§4, D47). The server's directory migration 4 lets `outbound` hold `invitations`, each by its link's token ID, never its URL.
-- **WP-20** (D121): the mention event raised by an `@mention` in a review comment (CO-06).
+- **WP-17** (D175, as built): migration 18 widens `session.mode` with `app`, the app channel's sessions (item 4), and adds `remote_missing.hosted_cursor` and `remote_missing.envelope_json` (#139, item 9). A home keeps the MCP App pages it made under `cache/mcp-app/<versionId>/<exporter key>/` (`index.html`, `mcp-app.json`), a cache it can make again; a hosted home keeps the page it makes of each version beside its ledger as `pages/<versionId>.json` (`{ html, meta }`), written once and removed with the artifact (item 8).
+- **WP-20** (D121, as built, D183): migration 20 adds `thread` and `comment` (§3) and the review events (§4), the mention event `review.mentioned` among them (CO-06); a hosted home keeps its comments' crops in its own `blobs/`, rendered by the owner instance, which keeps a copy in its own.
 - **WP-33 to WP-35** (D170): homes an organization owns, in §7.6.
 
 ### 7.1 A remote server's data directory
@@ -278,8 +293,10 @@ instance_link(id PK (lnk_), account_id FK, home_id FK, name, is_default, relay_h
                                                                -- relay_high: the highest relay sequence it accepted
 home_cursor(home_id PK FK, incarnation, high_cursor, relay_high, updated_at)
                                                                -- the highest cursor and relay sequence the server saw each
-                                                               -- home reach, written when the home closes and at least every
-                                                               -- 10 s while it is open; a home opened below it was restored.
+                                                               -- home reach, written when the home opens and closes, and
+                                                               -- within 10 s of a mark moving while it is open (a tick that
+                                                               -- finds the row holding them writes nothing, D176, so an idle
+                                                               -- home writes nothing); a home opened below it was restored.
                                                                -- It shares the data directory, so a whole-directory restore
                                                                -- rolls it back too: the owner instance is the witness that
                                                                -- catches that case (§7.2, INTERFACES §18.2)
@@ -313,7 +330,11 @@ outbound(id PK, port CHECK(port IN ('metering','events')), payload_json, attempt
 
 As built (WP-30, D167): the directory's migration 2 adds `home.drained_at` and `home.suspend_reason`; `hosted_token(token_id PK, home_id, route_id)`, every hosted link by its home, for `ServerHandle.revokeLink`; `credential_link(account_id, subject, link_id, PK(account_id, subject))`, the instance link an operator-issued credential's subject binds; `signin(hash PK, kind CHECK(kind IN ('provider','step','authorize')), data_json, expires_at)`, sign-ins in progress by the SHA-256 of their handle; `browser_session(hash PK, account_id, created_at, expires_at)`, the API origin's browser sessions; and `operator_host(host PK, home_id, route_id NULL, frame_domain, recorded_at)`, hosts an operator supplied, never deleted nor moved (triggers). `outbound` is `id` `<port>:<eventId | batchId>`, so a repeat enqueues nothing. Migration 3 adds `artifact_route.removing_json`: the plan of a `ServerHandle.remove` in progress (the versions and client files it removes), written before the home is touched, so a removal cut off between the two databases is finished by the next call; a route with a plan serves nothing and takes no push (D167 item 23).
 
-As built (MT-03, D169): directory migration 5 adds `identity.verified_by` (the label of the provider's verifier when it last linked or signed in the person, `IdentityProvider.verifies`; NULL when none verified the name) and `identity.verified_recorded_at`; the sender line reads the account's first identity's `verified_by`, never the configuration now. A row from before the migration has no `verified_recorded_at`, and the server's next start gives it, once, the verifier its configuration then names for the row's provider (none for one it no longer configures). Migration 6 adds `home_file.size` (`CHECK (size IS NULL OR size >= 0)`): the file's bytes as its push gave them, held to the bytes uploaded; and `home.held_bytes` (`CHECK (held_bytes >= 0)`), each home's running total, which triggers on `home_file`'s inserts, deletions and size changes keep in their own transaction, with `held_dirty` set by them and `held_reported`, the level last queued for the operator, so metering's `bytes.held` reads one row a home and a change made before a stop is reported after it. A row from before it takes its stored file's size at the next start (0 for a file that is gone, so it is read once). The home ledger's migration 17 (local and hosted homes alike) indexes `view (token_id, opened_at)`, since a hosted link's idle expiry is read from its last view at every frame ticket (INTERFACES §18.6).
+As built (MT-03, D169): directory migration 5 adds `identity.verified_by` (the label of the provider's verifier when it last linked or signed in the person, `IdentityProvider.verifies`; NULL when none verified the name) and `identity.verified_recorded_at`; the sender line reads the account's first identity's `verified_by`, never the configuration now. A row from before the migration has no `verified_recorded_at`, and the server's next start gives it, once, the verifier its configuration then names for the row's provider (none for one it no longer configures). Migration 6 adds `home_file.size` (`CHECK (size IS NULL OR size >= 0)`): the file's bytes as its push gave them, held to the bytes uploaded; and `home.held_bytes` (`CHECK (held_bytes >= 0)`), each home's running total, which triggers on `home_file`'s inserts, deletions and size changes keep in their own transaction, with `held_dirty` set by them and `held_reported`, the level last queued for the operator, so metering's `bytes.held` reads one row a home and a change made before a stop is reported after it. A row from before it takes its stored file's size at the next start (0 for a file that is gone, so it is read once). The home ledger's migration 17 (local and hosted homes alike) indexes `view (token_id, opened_at)`, since a hosted link's idle expiry is read from its last view at every frame ticket (INTERFACES §18.6). Migration 18 (WP-17, D175) admits `session.mode` `app`, the session an inline page in an MCP Apps host opens with `app/open` and sends only in `app/request` (INTERFACES §6), whose `origin` is `mostra-app:`; and adds `remote_missing.hosted_cursor`, the hosted cursor of the followed `submission.created`, NULL on a row kept before it (read first). A hosted home keeps each version's MCP App beside its ledger, `pages/<versionId>.html` and `pages/<versionId>.json` (`_meta.ui`), written by rename and removed with its artifact (INTERFACES §18.8); a local home keeps the pages it made in `cache/mcp-app/<versionId>/` (§1's caches).
+
+As built (MT-05, D176): directory migration 7 clears `identity.email`, and the server never writes it again. The address a sign-in carries goes to the operator module through `accounts.resolve`, which keeps what it needs; nothing of the server reads it, so the directory and its backups hold no one's address. The column stays (a migration adds, never drops) and stays NULL.
+
+As built (MT-06, D177): rows of `browser_session`, `signin` and `token` are removed by a periodic sweep of the server's own (at its start and hourly), never inside a request that reads them (each read checks a row's expiry itself): expired browser sessions, sign-ins in progress past their 15 minutes, device codes past their 10, authorization codes an hour after their expiry (a code shown twice revokes its grant, so a spent code is kept that long), and access and refresh tokens past their expiry. A sweep that finds nothing changes no page, so it commits nothing a WAL replicator ships. `POST /signout` removes the browser's `browser_session` row, and a new sign-in removes the one it replaces in the transaction that inserts its own, so a browser holds one row at a time. `oauth_client.metadata_json` keeps a client's `post_logout_redirect_uris` beside its redirect URIs (INTERFACES §18.5). No migration: no column or table changes.
 
 ### 7.2 A hosted home
 
@@ -345,6 +366,8 @@ link_domain(token_id PK FK, domain)                -- the user-content domain a 
                                                     -- shell_origin records it, so no table is added
 ```
 
+As built (MT-09, D190 item 4; the home ledger's migration 21, written only in hosted homes): `state_handback(artifact_id PK FK, revision, at)`, an artifact whose shared state its hosted copy handed back to the owner when its share stopped (`hosted/release`). While the row exists the hosted copy takes no shared-state write; a share's seed (`hosted/push`'s `state`) removes it. In an owner's home, a `hosted_artifact` row with `stopped_at` unset makes the home take no shared-state write of its own, and `share stop`'s hand-back sets `stopped_at` in the transaction that takes the state home.
+
 As built (WP-30, D167 item 9; the home ledger's migration 14): `quarantine` is keyed by `(artifact_id, version_id)`, `version_id` empty for the whole route, since a hosted home's route is its artifact (the route ID lives in the directory); `artifact_pause` references `artifact`; `operator_cursor(id PK CHECK(id = 1), cursor)` is how far the home's events were turned into operator events. Migration 15 keys `artifact_pause` by `(artifact_id, by)`: an owner's pause and an operator's are rows of their own, so neither one's resume lifts the other's, and the artifact takes answers again once no row is left (D167 item 23).
 
 ### 7.3 The owner's instance
@@ -370,9 +393,13 @@ version_push(artifact_id, version_id, server, state CHECK(state IN ('pending','c
                                                     -- publishes waiting to reach the server (D165 item 3); one the
                                                     -- server refused for good is `refused` with why, and nothing
                                                     -- waits behind it (WP-29, D166 item 22)
-remote_missing(server FK, submission_id, noted_at, PRIMARY KEY(server, submission_id))
+remote_missing(server FK, submission_id, noted_at, hosted_cursor NULL, envelope_json NULL, PRIMARY KEY(server, submission_id))
                                                     -- followed submissions this home doesn't hold, written with the
-                                                    -- cursor that passed them, read again until imported (D166 item 22)
+                                                    -- cursor that passed them, read again until imported (D166 item 22),
+                                                    -- one at a time in hosted_cursor's order (#139, D175 item 9);
+                                                    -- envelope_json holds a delivery that came while an earlier
+                                                    -- submission waited, imported in its turn; a read refused
+                                                    -- for good ends its row; a new incarnation clears the cursors
 relayed_run(run_id PK, server, relay_seq, artifact_id, version_id, fn_id, status, seq_sent, started_at, finished_at NULL)
                                                     -- the hosted run's ID recorded before its worker starts, so a
                                                     -- repeated relay.run joins it; a crash mid-run ends it failed,
@@ -461,7 +488,7 @@ A route with `adopting_json` takes no push and sends no delivery or run until th
 
 **A hosted home's ledger.** No migration. `delivery_terminal` refuses a change of a delivery's `port_owner` (`ledger/migrations.ts:338-343`), and it stays: adoption rewrites no delivery, because a hosted home's outbox sends each pending delivery to its artifact's owner link as the route names it then (4.5). A delivery's `port_owner` on a hosted home is therefore the link that owned the route when the submission was committed. The adoption commit updates `relay_run.owner_link_id` and `relay_seq` of never-sent runs, which no trigger guards. The new events are rows of the existing `event` table.
 
-**The owner's ledger, migration 18 (WP-34).** `remote_link` is rebuilt with a local key, and its children reference the key.
+**The owner's ledger, migration 21 (WP-34; 18 is WP-17's, D175, 19 WP-18's, D181, and 20 WP-20's, D183).** `remote_link` is rebuilt with a local key, and its children reference the key.
 
 ```sql
 remote_link(id PK,                       -- local: rl_ + ULID
@@ -484,7 +511,7 @@ relayed_run   gains link_id
 - `server` stays on the children because `origin`, `scope_key` and every message to a person name the server.
 - Credentials: the personal link keeps `<home>/keys/remote/<server key>.json`; an organization link uses `<server key>.<home id>.json`, and the same for `.links.json` (mode 0600, never in the ledger, D44).
 
-**The owner's ledger, migration 19 (WP-35).**
+**The owner's ledger, migration 21 (WP-35).**
 
 ```sql
 ALTER TABLE version ADD COLUMN code TEXT NOT NULL DEFAULT 'full' CHECK (code IN ('full', 'client'));

@@ -58,6 +58,12 @@ export interface ShareStartParams {
    * `invitations` port. Not with `viewer`.
    */
   readonly respondents?: readonly RespondentSpec[];
+  /**
+   * For `remote`: what the hosted copy's shared state starts as when the share starts hosting the
+   * artifact (MT-09, #232). `carry` (the default) takes this home's state there, and refuses the
+   * share when the server can't take it; `hosted` keeps whatever the hosted copy already holds.
+   */
+  readonly state?: "carry" | "hosted";
   /** Makes retries idempotent: a repeated `requestId` returns the same share (H-03). */
   readonly requestId?: string;
 }
@@ -148,6 +154,7 @@ const params: z.ZodType<ShareStartParams> = z
     scopes: z.array(CapabilityScope).min(1).readonly().exactOptional(),
     viewer: ViewerSpec.exactOptional(),
     respondents: z.array(RespondentSpec).min(1).max(ROSTER_MAX).readonly().exactOptional(),
+    state: z.enum(["carry", "hosted"]).exactOptional(),
     requestId: z.string().min(1).exactOptional(),
   })
   .register(wireRegistry, { id: "ShareStartParams" });

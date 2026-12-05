@@ -44,7 +44,9 @@ export type DiagnosticArea =
   | "TEAM"
   | "PLUGIN"
   | "PACK"
-  | "LICENSE";
+  | "LICENSE"
+  | "REVIEW"
+  | "DEMO";
 
 /** Every diagnostic area, in INTERFACES §13 order. */
 export const DIAGNOSTIC_AREAS: readonly DiagnosticArea[] = [
@@ -83,6 +85,8 @@ export const DIAGNOSTIC_AREAS: readonly DiagnosticArea[] = [
   "PLUGIN",
   "PACK",
   "LICENSE",
+  "REVIEW",
+  "DEMO",
 ];
 
 /**

@@ -1,0 +1,13 @@
+- main:
+  - heading "Replies to send this morning" [level=1]
+  - paragraph: I drafted a reply to each email that needs one. Edit any of them, then send.
+  - text: Can we move Thursday's review? Priya Natarajan, at
+  - time: 08:12
+  - paragraph: Something came up on Thursday afternoon. Would Friday at 10 work for the design review instead?
+  - textbox "Your reply to Priya Natarajan": Hi Priya, Friday at 10 works. I'll move the invite and keep the same room.
+  - button "Send"
+  - text: Invoice 8831 is due on the 4th Billing at Northwind, at
+  - time: 07:55
+  - paragraph: Invoice 8831 for October hosting (€412.00) is due on 4 November. Reply to confirm the PO number.
+  - textbox "Your reply to Billing at Northwind": Hello, please use PO 2026-117 for invoice 8831. Thank you.
+  - button "Send"

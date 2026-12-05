@@ -13,6 +13,7 @@ import {
   DeliveryId,
   type DeliveryState,
   type DeliveryStatus,
+  type FieldOption,
   type OrphanedField,
   RpcError,
   SubmissionId,
@@ -25,6 +26,7 @@ import type { LedgerDb } from "../ledger/index.ts";
 import { appendEvent } from "./events.ts";
 import { documentFor, type FieldRow } from "./fields.ts";
 import { storedPolicy } from "./policy.ts";
+import { REVIEW_SNAPSHOT_MAX, type SnapshotReview, snapshotThreads } from "./review.ts";
 import { raiseSubmitSignal, SUBMIT_SIGNAL } from "./signals.ts";
 import { countSubmission } from "./tally.ts";
 import { type ViewRow, viewControls, viewer as viewerById, viewFor } from "./viewers.ts";
@@ -53,6 +55,8 @@ export interface SnapshotField {
   readonly label?: string;
   readonly required?: boolean;
   readonly sensitive?: boolean;
+  /** The options its value was chosen from (KT-05). */
+  readonly options?: readonly FieldOption[];
 }
 
 /**
@@ -99,6 +103,12 @@ export interface Snapshot {
     readonly status: string;
     readonly at: string;
   }[];
+  /**
+   * The comment threads the viewer started or wrote in, as they stood (WP-20, D10: comments are
+   * part of the draft), each with its crop as captured then. Snapshots made before WP-20, and
+   * those of a viewer with no thread, have none.
+   */
+  readonly review?: SnapshotReview;
 }
 
 /** The most action runs a snapshot lists. */
@@ -254,6 +264,9 @@ function snapshotFields(rows: readonly FieldRow[]): Record<string, SnapshotField
         ...(row.label !== null ? { label: row.label } : {}),
         ...(row.required !== null ? { required: row.required === 1 } : {}),
         ...(row.sensitive === 1 ? { sensitive: true } : {}),
+        ...(row.options_json !== null
+          ? { options: JSON.parse(row.options_json) as FieldOption[] }
+          : {}),
       },
     ]),
   );
@@ -508,7 +521,7 @@ export function submit(db: LedgerDb, input: SubmitInput): SubmitOutcome {
       SNAPSHOT_ACTIONS_MAX,
     )
     .map((run) => ({ runId: run.id, action: run.action, status: run.status, at: run.started_at }));
-  const snapshot: Snapshot = {
+  const answers: Snapshot = {
     schema: 1,
     submissionId,
     at,
@@ -537,6 +550,17 @@ export function submit(db: LedgerDb, input: SubmitInput): SubmitOutcome {
     ...(signalsCompacted ? { signalsCompacted: true as const } : {}),
     actions,
   };
+  // The viewer's comment threads, as they stand (WP-20), in the room the answers leave: comments
+  // never keep a submit from being made (WP-20's review, finding 4).
+  const room = Math.min(
+    REVIEW_SNAPSHOT_MAX,
+    SNAPSHOT_MAX_LENGTH - canonicalJson(answers).length - 64 * 1024,
+  );
+  const review = snapshotThreads(db, input.artifactId, input.viewerId, room);
+  const snapshot: Snapshot =
+    review.threads.length > 0 || review.threadsOmitted !== undefined
+      ? { ...answers, review }
+      : answers;
 
   // 5. The digest of the canonical snapshot, which must fit one protocol message with room to
   // spare, or no host could ever receive it.

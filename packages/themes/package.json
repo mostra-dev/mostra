@@ -1,6 +1,6 @@
 {
   "name": "@mostra/themes",
-  "version": "0.15.2",
+  "version": "0.23.0",
   "description": "Mostra's themes: the tokens of every theme in light and dark, their stylesheets and faces, and the templates for a server's own pages and mail.",
   "license": "Apache-2.0",
   "author": "The Mostra Authors",
@@ -24,7 +24,8 @@
     "./css/*": "./css/*",
     "./fonts/*": "./fonts/*",
     "./marks/*": "./marks/*",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./theme.schema.json": "./theme.schema.json"
   },
   "files": [
     "dist",
@@ -32,7 +33,8 @@
     "!src/**/*.test.ts",
     "css",
     "fonts",
-    "marks"
+    "marks",
+    "theme.schema.json"
   ],
   "engines": {
     "node": ">=22.19"
@@ -52,6 +54,7 @@
   "devDependencies": {
     "@mostra/tools": "workspace:*",
     "@types/node": "catalog:",
+    "ajv": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

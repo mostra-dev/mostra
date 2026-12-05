@@ -28,6 +28,7 @@ import {
 } from "./admin.ts";
 import {
   addCommand,
+  demoBuildCommand,
   exportCommand,
   newCommand,
   publishCommand,
@@ -51,8 +52,10 @@ import {
   pluginValidateCommand,
 } from "./plugins.ts";
 import { loginCommand, logoutCommand, pauseCommand, resumeCommand } from "./remote.ts";
+import { reviewExportCommand } from "./review.ts";
 import { shareCommand, shareListCommand, shareStopCommand } from "./sharing.ts";
 import { rosterAddCommand, rosterGetCommand, rosterRemoveCommand } from "./team.ts";
+import { themeListCommand, themeShowCommand } from "./themes.ts";
 import { openCommand } from "./viewing.ts";
 
 /** The commands, in help's order: the authoring loop first. */
@@ -74,6 +77,7 @@ export const COMMANDS: readonly CommandDef[] = [
   rosterRemoveCommand,
   waitCommand,
   resultsCommand,
+  reviewExportCommand,
   stateGetCommand,
   stateSetCommand,
   statePatchCommand,
@@ -83,7 +87,10 @@ export const COMMANDS: readonly CommandDef[] = [
   pluginListCommand,
   pluginRemoveCommand,
   pluginValidateCommand,
+  themeListCommand,
+  themeShowCommand,
   exportCommand,
+  demoBuildCommand,
   runCommand,
   secretSetCommand,
   secretListCommand,

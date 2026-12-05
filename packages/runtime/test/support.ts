@@ -18,7 +18,7 @@ import {
   statSync,
 } from "node:fs";
 import { createConnection } from "node:net";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
@@ -214,6 +214,19 @@ export function tempDir(prefix: string, short = false): string {
   return dir;
 }
 
+/**
+ * A temporary directory on Windows' system volume (`%LOCALAPPDATA%\Temp`), for a check that needs
+ * what only that volume does, such as making 8.3 names: CI keeps temporary files on the
+ * workspace's drive, which makes none (#95). Elsewhere, {@link tempDir}'s.
+ */
+export function systemVolumeTempDir(prefix: string): string {
+  const local = process.env["LOCALAPPDATA"];
+  if (!WINDOWS || !local || !existsSync(join(local, "Temp"))) return tempDir(prefix);
+  const dir = realpathSync.native(mkdtempSync(join(local, "Temp", `${prefix}-`)));
+  created.push(dir);
+  return dir;
+}
+
 /** The built runtime binary (`pnpm --filter @mostra/runtime build`). */
 export const BIN: string = join(dirname(fileURLToPath(import.meta.url)), "../dist/bin.js");
 
@@ -348,7 +361,9 @@ export class LineClient {
           : { jsonrpc: "2.0", id, method, params },
       ),
     );
-    return this.next((message) => message.id === id, timeoutMs);
+    // Only an answer: a port call from the instance carries an ID of the instance's own count,
+    // which may be the same number, and a method (WP-20's review suite met it).
+    return this.next((message) => message.id === id && message.method === undefined, timeoutMs);
   }
 
   close(): void {
@@ -521,6 +536,54 @@ export async function eventually(
 }
 
 /**
+ * Runs one step of a test under its own deadline, shorter than the test's, so a step that never
+ * ends fails naming itself rather than as "Test timed out" (#111). `context` says what else to
+ * report then, such as the instance's log lines about the step.
+ */
+export async function within<T>(
+  step: string,
+  timeoutMs: number,
+  work: () => Promise<T>,
+  context?: () => string | Promise<string>,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<"expired">((resolve) => {
+    timer = setTimeout(() => resolve("expired"), timeoutMs);
+  });
+  try {
+    const running = work();
+    const outcome = await Promise.race([running.then((value) => ({ value })), expired]);
+    if (outcome !== "expired") return outcome.value;
+    running.catch(() => {});
+    let more = "";
+    try {
+      more = context ? await context() : "";
+    } catch (error) {
+      more = `(the step's context couldn't be read: ${(error as Error).message})`;
+    }
+    throw new Error(
+      `The step "${step}" didn't end within ${timeoutMs / 1000} s.${more ? `\n${more}` : ""}`,
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The supervisor log's lines of a home whose event starts with one of `prefixes`, oldest first. */
+export function supervisorLines(home: string, prefixes: readonly string[]): string[] {
+  let text: string;
+  try {
+    text = readFileSync(join(home, "logs", "supervisor.log"), "utf8");
+  } catch {
+    return [];
+  }
+  return text.split("\n").filter((line) => {
+    const event = /"event":"([^"]+)"/.exec(line)?.[1];
+    return event !== undefined && prefixes.some((prefix) => event.startsWith(prefix));
+  });
+}
+
+/**
  * The TCP addresses a process listens on, from the operating system: `lsof` on macOS, `ss` on
  * Linux, `netstat -ano` on Windows (whose columns are the protocol, the local and foreign
  * addresses, the state and the owning PID).
@@ -627,6 +690,43 @@ function procAddress6(hex: string): string {
 }
 
 /**
+ * Windows PowerShell's bound in `windowsPowerShell`: far above its 0.5 s start (3.4 s on a runner's
+ * very first), and below the integration suites' 60 s test limit, so the step is named first.
+ */
+const POWERSHELL_TIMEOUT_MS = 40_000;
+
+/**
+ * Windows PowerShell's answer to one command, bounded: a start that doesn't answer within
+ * `timeoutMs` fails naming `what` and how long it took, never a bare test timeout. Windows
+ * PowerShell starts in about 0.5 s on the runners, but rebuilds its module analysis on every start
+ * (about 22 s, #196) when `PSModuleAnalysisCachePath` doesn't reach it, so the error says whether
+ * it did.
+ */
+export function windowsPowerShell(
+  command: string,
+  what: string,
+  options: { maxBuffer?: number; timeoutMs?: number } = {},
+): string {
+  const timeout = options.timeoutMs ?? POWERSHELL_TIMEOUT_MS;
+  const started = Date.now();
+  try {
+    return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout,
+      ...(options.maxBuffer === undefined ? {} : { maxBuffer: options.maxBuffer }),
+    });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ETIMEDOUT") throw error;
+    const cache = process.env["PSModuleAnalysisCachePath"];
+    throw new Error(
+      `${what}: Windows PowerShell didn't answer within ${Math.round((Date.now() - started) / 1000)} s ` +
+        `(PSModuleAnalysisCachePath ${cache ? `is ${cache}` : "isn't set, so PowerShell rebuilds its module analysis on every start"}; #196)`,
+    );
+  }
+}
+
+/**
  * The command line a process runs: `ps` on POSIX; on Windows its `CommandLine` from CIM (as Task
  * Manager shows it).
  */
@@ -637,15 +737,9 @@ export function commandLineOf(pid: number): string {
     // arm64, once 55 s on a loaded x64 runner, past the suite's limit; one row takes 0.4 s and
     // 23 s (VERIFIED_FACTS, WP-W3).
     const started = Date.now();
-    const out = execFileSync(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        `Get-CimInstance Win32_Process -Filter 'ProcessId = ${Number(pid)}' | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress`,
-      ],
-      { encoding: "utf8", windowsHide: true },
+    const out = windowsPowerShell(
+      `Get-CimInstance Win32_Process -Filter 'ProcessId = ${Number(pid)}' | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress`,
+      `reading process ${pid}'s command line`,
     ).trim();
     const row =
       out === ""
@@ -753,15 +847,9 @@ export function descendantsOf(pid: number): { pid: number; command: string }[] {
   }
   if (below.length === 0) return [];
   const filter = below.map((id) => `ProcessId = ${Number(id)}`).join(" OR ");
-  const out = execFileSync(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      `@(Get-CimInstance Win32_Process -Filter '${filter}' | Select-Object ProcessId,Name,CommandLine) | ConvertTo-Json -Compress`,
-    ],
-    { encoding: "utf8", windowsHide: true },
+  const out = windowsPowerShell(
+    `@(Get-CimInstance Win32_Process -Filter '${filter}' | Select-Object ProcessId,Name,CommandLine) | ConvertTo-Json -Compress`,
+    `reading the command lines of process ${pid}'s ${below.length} descendants`,
   ).trim();
   const found = (out === "" ? [] : [JSON.parse(out)].flat()) as {
     ProcessId: number;
@@ -777,15 +865,10 @@ export function descendantsOf(pid: number): { pid: number; command: string }[] {
 /** Every process's ID, parent and command line: `ps` on POSIX, CIM's `Win32_Process` on Windows. */
 function processTable(): { pid: number; ppid: number; command: string }[] {
   if (WINDOWS) {
-    const out = execFileSync(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress",
-      ],
-      { encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
+    const out = windowsPowerShell(
+      "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress",
+      "reading the process table",
+      { maxBuffer: 64 * 1024 * 1024 },
     );
     const rows = JSON.parse(out) as {
       ProcessId: number;
@@ -805,4 +888,20 @@ function processTable(): { pid: number; ppid: number; command: string }[] {
     .filter((match): match is RegExpExecArray => match !== null)
     .map((match) => ({ pid: Number(match[1]), ppid: Number(match[2]), command: match[3] ?? "" }))
     .filter((row) => row.command !== "ps -A -o pid=,ppid=,command=");
+}
+
+/**
+ * Where Playwright keeps its browsers for the person running the tests: a suite whose daemon has a
+ * home of its own passes it on, so a crop or a verify run there finds the browser
+ * (`PLAYWRIGHT_BROWSERS_PATH`).
+ */
+export function playwrightBrowsers(): string {
+  return (
+    process.env["PLAYWRIGHT_BROWSERS_PATH"] ??
+    (process.platform === "darwin"
+      ? join(homedir(), "Library", "Caches", "ms-playwright")
+      : process.platform === "win32"
+        ? join(process.env["LOCALAPPDATA"] ?? join(homedir(), "AppData", "Local"), "ms-playwright")
+        : join(process.env["XDG_CACHE_HOME"] ?? join(homedir(), ".cache"), "ms-playwright"))
+  );
 }

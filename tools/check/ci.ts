@@ -123,7 +123,17 @@ export function outputLines(matrix: CiMatrix): string[] {
     `run=${matrix.run}`,
     `scope=${matrix.scopeFlag}`,
     ...(
-      ["static", "unit", "hygiene", "integration", "windows", "e2e", "rust", "conformance"] as const
+      [
+        "static",
+        "unit",
+        "hygiene",
+        "integration",
+        "windows",
+        "e2e",
+        "rust",
+        "conformance",
+        "examples",
+      ] as const
     ).map((part) => `${part}=${JSON.stringify(matrix[part])}`),
     `release=${JSON.stringify(matrix.release)}`,
   ];
@@ -140,7 +150,8 @@ export function summary(matrix: CiMatrix, runners: Runners): string {
     count(matrix.windows) +
     count(matrix.e2e) +
     count(matrix.rust) +
-    count(matrix.conformance);
+    count(matrix.conformance) +
+    count(matrix.examples);
   return [
     "### Plan",
     "",

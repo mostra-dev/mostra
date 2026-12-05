@@ -33,7 +33,7 @@ try {
   await frame.getByTestId("note").fill(answer, { timeout: 60_000 });
   await page.locator('[data-mostra-save="saved"]').waitFor({ state: "attached", timeout: 30_000 });
   await page.locator("#mostra-submit").click();
-  await page.locator("[data-mostra-receipt]").waitFor({ state: "visible", timeout: 30_000 });
+  await page.locator("[data-mostra-submission]").waitFor({ state: "visible", timeout: 30_000 });
   await page.waitForFunction(
     () => document.querySelector("#mostra-submit")?.textContent?.trim() === "Submitted",
     undefined,
@@ -46,5 +46,20 @@ try {
   console.error(shell.slice(0, 2000));
   process.exitCode = 1;
 } finally {
-  await browser.close();
+  // A browser that doesn't close must not hold the smoke test until its job's limit (#124).
+  let timer;
+  const closed = await Promise.race([
+    browser.close().then(
+      () => true,
+      () => true,
+    ),
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve(false), 30_000);
+    }),
+  ]);
+  clearTimeout(timer);
+  if (!closed) {
+    console.error("submit: the browser didn't close within 30 s");
+    process.exit(1);
+  }
 }

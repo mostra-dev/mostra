@@ -51,7 +51,7 @@ describe("negotiateRevision", () => {
       code: "MOSTRA_HOST_REVISION_UNSUPPORTED",
       severity: "error",
       phase: "host",
-      docs: "https://mostra-dev.github.io/mostra/errors/MOSTRA_HOST_REVISION_UNSUPPORTED",
+      docs: "https://docs.mostradev.com/errors/MOSTRA_HOST_REVISION_UNSUPPORTED",
       message:
         "The client offered host protocol revisions 2028-01-01, 2025-01-01; this instance supports 2027-03-01, 2026-10-10, 2026-06-01.",
     });

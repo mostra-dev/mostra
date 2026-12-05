@@ -129,6 +129,12 @@ export const shareCommand: CommandDef = defineCommand({
         "With --cloud, the people you expect answers from, by your own key for each: each gets a personal link (mostra roster).",
     },
     {
+      name: "keep-hosted-state",
+      kind: "boolean",
+      summary:
+        "With --cloud, keep the shared state the hosted copy already holds instead of carrying this home's there.",
+    },
+    {
       name: "request-id",
       kind: "string",
       value: "<id>",
@@ -173,6 +179,8 @@ export const shareCommand: CommandDef = defineCommand({
     if (respondents !== undefined && viewerRef !== undefined) {
       throw usage("Give --viewer for one person's link, or --respondent for each one's: not both.");
     }
+    const keepHosted = context.flags["keep-hosted-state"] === true;
+    if (keepHosted && !cloud) throw usage("--keep-hosted-state is for a share with --cloud.");
     const share = await context.call(shareStartMethod, {
       artifact,
       via,
@@ -183,6 +191,7 @@ export const shareCommand: CommandDef = defineCommand({
         ? { viewer: { ref: viewerRef, ...(viewerName !== undefined ? { name: viewerName } : {}) } }
         : {}),
       ...(respondents !== undefined ? { respondents: respondents.map((ref) => ({ ref })) } : {}),
+      ...(keepHosted ? { state: "hosted" as const } : {}),
       ...(requestId !== undefined ? { requestId } : {}),
     });
     context.record({ event: "share.done", fields: { kind: via } });

@@ -65,10 +65,12 @@ async function run(
   args: string[],
   expected: { code: number; ok: boolean; error?: string },
   input?: string,
+  timeoutMs?: number,
 ): Promise<{ ran: Ran; result: unknown }> {
   const ran = await cli([...args, "--json"], {
     env: home.env,
     ...(input !== undefined ? { input } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   });
   const value = envelope(ran);
   expect({ code: ran.code, ok: value.ok, error: value.error?.code }, ran.stderr).toEqual({
@@ -201,6 +203,60 @@ describe("every command, with --json and no terminal", () => {
     expect(plain.stdout.trim()).toBe(receipt.url);
     expect(plain.stderr).toMatch(/No browser opened: .*[Gg]ive the person the link\./);
     link = shown.url;
+  });
+
+  it("export writes the page's front end as static, html or a snapshot; demo build builds its demos (VR-07, TM-08)", async () => {
+    const folder = join(home.root, "front-end");
+    const written = await run(["export", artifactId, "--as", "static", "--out", folder], {
+      code: 0,
+      ok: true,
+    });
+    expect(written.result).toMatchObject({ files: [folder], report: { as: "static" } });
+    expect(readFileSync(join(folder, "index.html"), "utf8")).toMatch(
+      /<meta name="mostra-target" content="static"\s*\/?>/,
+    );
+    const single = join(home.root, "front-end.html");
+    await run(["export", artifactId, "--as", "html", "--out", single], { code: 0, ok: true });
+    expect(statSync(single).isFile()).toBe(true);
+    const frozen = join(home.root, "front-end-snapshot");
+    const snapshot = await run(
+      ["export", artifactId, "--as", "snapshot", "--no-shared-state", "--out", frozen],
+      { code: 0, ok: true },
+    );
+    expect(snapshot.result).toMatchObject({
+      report: { snapshot: { sharedState: { included: false } } },
+    });
+    expect(existsSync(join(frozen, "snapshot.json"))).toBe(true);
+    // A flag that doesn't go with the class is a usage error, before anything is written.
+    await run(
+      ["export", artifactId, "--as", "html", "--base", "/sub/", "--out", join(home.root, "x.html")],
+      {
+        code: 2,
+        ok: false,
+        error: "MOSTRA_CLI_USAGE",
+      },
+    );
+    expect(existsSync(join(home.root, "x.html"))).toBe(false);
+    // Nor is a flag dropped for a plugin's exporter, or an exporter's option for a built-in class:
+    // a CI step relying on --strict never passes because the class ignores it (WP-24 review,
+    // finding 11).
+    for (const [args, out] of [
+      [["--as", "mcp-app", "--strict"], "app"],
+      [["--as", "mcp-app", "--base", "/sub/"], "app-base"],
+      [["--as", "mcp-app", "--no-shared-state"], "app-shared"],
+      [["--as", "bundle", "--strict"], "bundle.tar.zst"],
+      [["--as", "static", "--option", "prefersBorder=false"], "static-option"],
+    ] as const) {
+      await run(["export", artifactId, ...args, "--out", join(home.root, out)], {
+        code: 2,
+        ok: false,
+        error: "MOSTRA_CLI_USAGE",
+      });
+      expect(existsSync(join(home.root, out)), args.join(" ")).toBe(false);
+    }
+    // A page without demos builds none.
+    const built = await run(["demo", "build", artifactDir], { code: 0, ok: true });
+    expect(built.result).toMatchObject({ demos: [] });
   });
 
   it("export writes a bundle and run makes it the same version in another home (RM-01)", async () => {
@@ -375,6 +431,19 @@ describe("every command, with --json and no terminal", () => {
     const listed = all.result as { results: unknown[]; cursor: string };
     expect(listed.results.map((one) => Results.parse(one).answers)).toEqual([{ choice: "B" }]);
     expect(Number(listed.cursor)).toBeGreaterThan(0);
+    // The review (RV-05): choices and comment threads, as JSON, as Markdown, and into a directory.
+    const review = await run(["review", "export", artifactId], { code: 0, ok: true });
+    expect(review.result).toMatchObject({ format: "json", threads: 0, crops: 0 });
+    const reviewText = await cli(["review", "export", artifactId], { env: home.env });
+    expect(reviewText.code).toBe(0);
+    expect(reviewText.stdout).toContain("# Review");
+    const out = join(home.root, "review-out");
+    const written = await run(["review", "export", artifactId, "--out", out], {
+      code: 0,
+      ok: true,
+    });
+    expect(written.result).toMatchObject({ format: "json", path: join(out, "review.json") });
+    expect(existsSync(join(out, "review.json"))).toBe(true);
   });
 
   it("state get, set and patch write and read artifact state; a stale base is a conflict, exit 6", async () => {
@@ -395,6 +464,23 @@ describe("every command, with --json and no terminal", () => {
       '[{"id":"priorities","value":["Mine"]}]',
     );
     expect((stale.result as { conflicts: unknown[] }).conflicts).toHaveLength(1);
+  });
+
+  it("add: a bare name is the kit's item only where the kit has one, else an npm package (Opus review 9)", async () => {
+    // Any other bare name is an npm package, through deps/add with its own result, as before the
+    // kit (D181 item 7).
+    const kitDir = join(home.root, "add-kit");
+    mkdirSync(kitDir, { recursive: true });
+    writeFileSync(
+      join(kitDir, "index.tsx"),
+      "export default function Page() {\n  return <main><h1>Add</h1></main>;\n}\n",
+    );
+    const npm = await run(["add", "zod", "--artifact", kitDir], { code: 0, ok: true });
+    expect(npm.result).toMatchObject({ packages: [expect.objectContaining({ name: "zod" })] });
+    expect(npm.result).not.toHaveProperty("items");
+    const item = await run(["add", "button", "--artifact", kitDir], { code: 0, ok: true });
+    expect(item.result).toMatchObject({ items: [expect.objectContaining({ name: "button" })] });
+    expect(existsSync(join(kitDir, "components", "ui", "button.tsx"))).toBe(true);
   });
 
   it("push, add, secret set|list|rm, list and status", async () => {
@@ -649,7 +735,8 @@ describe("every command, with --json and no terminal", () => {
     const value = envelope(opened);
     expect(value.result).toMatchObject({ opened: true });
     const linkSecret = new URL((value.result as { url: string }).url).hash.slice(1);
-    await eventually(() => existsSync(record));
+    // The whole record, not just the file: writeFileSync creates it before it writes it (#160).
+    await eventually(() => existsSync(record) && readFileSync(record, "utf8").endsWith("\n"));
     const argv = readFileSync(record, "utf8").trim().split("\n");
     expect(argv[0]).toBe("--new");
     const page = argv[1] as string;
@@ -957,6 +1044,98 @@ describe("every command, with --json and no terminal", () => {
     expect(lines.slice(0, -1).every((line) => "event" in line)).toBe(true);
     covered.add("dev");
   }, 120_000);
+
+  it("theme list and theme show name the themes on offer and what a page's stack sets (D181 item 6)", async () => {
+    const listed = await run(["theme", "list"], { code: 0, ok: true });
+    const themes = (listed.result as { themes: { id: string; builtIn?: boolean }[] }).themes;
+    expect(themes.map((theme) => theme.id)).toEqual(expect.arrayContaining(["studio", "arcata"]));
+    const shown = await run(["theme", "show", "arcata"], { code: 0, ok: true });
+    expect(shown.result).toMatchObject({ stack: ["arcata"], id: "arcata" });
+    // A page's own stack, with its CSS; an unknown theme is refused with its code.
+    const page = join(home.root, "themed");
+    mkdirSync(page, { recursive: true });
+    writeFileSync(
+      join(page, "index.tsx"),
+      `import { defineArtifact } from "@mostra/react";\n\nexport const artifact = defineArtifact({ title: "Themed", kit: { theme: ["studio", "host"] } });\n\nexport default function Page() {\n  return <h1>Themed</h1>;\n}\n`,
+    );
+    const ofPage = await run(["theme", "show", "--artifact", page, "--css"], {
+      code: 0,
+      ok: true,
+    });
+    expect(ofPage.result).toMatchObject({ stack: ["studio", "host"], default: false });
+    expect((ofPage.result as { css?: string }).css).toContain("--background");
+    await run(["theme", "show", "nope"], { code: 1, ok: false, error: "MOSTRA_KIT_THEME_UNKNOWN" });
+  });
+
+  it("verify --fix writes the new form of every changed API and the base's own idiom, then passes (KT-08)", async () => {
+    const dir = join(home.root, "churned");
+    mkdirSync(dir, { recursive: true });
+    // The smoke test is off: this checks the lint, the type check and the fixes, and each of the
+    // four verifies would otherwise spend its smoke budget clicking the dialog (clients ran past
+    // its deadline on macOS with it, WP-18's ci:full run 44914565149).
+    const page = `import * as z from "zod";
+import { defineArtifact, useField } from "@mostra/react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+
+export const artifact = defineArtifact({ title: "Churned", verify: { smoke: false } });
+
+const Email = z.string().email();
+
+export default function Page() {
+  const [email, setEmail] = useField("email", "", { label: "Email" });
+  return (
+    <main className="flex-shrink-0 p-6">
+      <h1 className="bg-gradient-to-r from-primary to-accent">Churned</h1>
+      <label>
+        Email <input value={email} onChange={(event) => setEmail(event.currentTarget.value)} />
+      </label>
+      <p>{Email.safeParse(email).success ? "Valid" : "Not yet"}</p>
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button variant="outline">Open the plan</Button>
+        </DialogTrigger>
+        <DialogContent>
+          <DialogTitle>The plan</DialogTitle>
+        </DialogContent>
+      </Dialog>
+    </main>
+  );
+}
+`;
+    writeFileSync(join(dir, "index.tsx"), page);
+    // Without --fix: the other base's idiom fails the type check, as itself, with its fix.
+    const plain = await run(["verify", dir], { code: 1, ok: true }, undefined, 220_000);
+    const before = VerifyVerdict.parse(plain.result);
+    const codes = before.diagnostics.map((diagnostic) => diagnostic.code);
+    expect(codes).toContain("MOSTRA_KIT_WRONG_BASE");
+    expect(codes.filter((code) => code === "MOSTRA_LINT_API_CHANGED")).toHaveLength(3);
+    expect(codes).not.toContain("MOSTRA_TYPE_ERROR");
+    expect(readFileSync(join(dir, "index.tsx"), "utf8")).toBe(page);
+
+    // Two verifies, one after the fix: each as long as verify takes on a loaded runner.
+    const fixed = await run(["verify", dir, "--fix"], { code: 0, ok: true }, undefined, 220_000);
+    const after = fixed.result as VerifyVerdict & { fixed: { file: string; fixes: number }[] };
+    expect(VerifyVerdict.parse(after).status).toBe("pass");
+    expect(after.fixed).toEqual([{ file: "index.tsx", fixes: 4 }]);
+    expect(
+      after.diagnostics.filter(
+        (d) => d.code.startsWith("MOSTRA_LINT") || d.code.startsWith("MOSTRA_KIT"),
+      ),
+    ).toEqual([]);
+    const text = readFileSync(join(dir, "index.tsx"), "utf8");
+    expect(text).toContain("const Email = z.email();");
+    expect(text).toContain('className="shrink-0 p-6"');
+    expect(text).toContain("bg-linear-to-r from-primary");
+    expect(text).toContain(
+      '<DialogTrigger render={<Button variant="outline" />}>Open the plan</DialogTrigger>',
+    );
+    expect(fixed.ran.stderr).toContain("fixed index.tsx");
+    // Nothing left to fix: --fix says so and changes nothing.
+    const again = await run(["verify", dir, "--fix"], { code: 0, ok: true }, undefined, 220_000);
+    expect((again.result as { fixed: unknown[] }).fixed).toEqual([]);
+    expect(readFileSync(join(dir, "index.tsx"), "utf8")).toBe(text);
+  }, 720_000);
 
   it("a usage error, an unknown command and a timeout end with their codes", async () => {
     await run(["verify"], { code: 2, ok: false, error: "MOSTRA_CLI_USAGE" });

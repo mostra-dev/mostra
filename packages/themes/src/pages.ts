@@ -13,6 +13,9 @@ import { themeStylesheet } from "./css.ts";
 import { type HtmlValue, html, type SafeHtml } from "./html.ts";
 import { APPEARANCES, type Appearance, type Theme } from "./theme.ts";
 
+/** The name a server that names no other calls itself: its pages then show Mostra's wordmark. */
+const MOSTRA_NAME = "Mostra";
+
 /** The words the template itself says, for a server to translate or reword (D149). */
 export interface PageWords {
   /** The appearance switch's label while the page is light. */
@@ -182,7 +185,7 @@ export function appearanceCookie(appearance: Appearance, secure: boolean): strin
  */
 export function safeHref(href: string | undefined): string | undefined {
   if (href === undefined || href === "") return undefined;
-  if (href.startsWith("/") && !href.startsWith("//") && !href.startsWith("/\\")) return href;
+  if (href.startsWith("/")) return localPath(href);
   try {
     const url = new URL(href);
     if (url.protocol === "https:") return url.href;
@@ -193,6 +196,21 @@ export function safeHref(href: string | undefined): string | undefined {
     return undefined;
   }
   return undefined;
+}
+
+/**
+ * A path of the page's own origin, as written, or `undefined` when a browser could read it as
+ * another origin: it starts with one `/` and holds no backslash (read as `/`) and no control
+ * character, which the URL parser drops anywhere (a tab between two slashes makes `//host`).
+ */
+export function localPath(path: string | null | undefined): string | undefined {
+  if (path === undefined || path === null) return undefined;
+  if (!path.startsWith("/") || path.startsWith("//")) return undefined;
+  for (const character of path) {
+    const code = character.charCodeAt(0);
+    if (character === "\\" || code < 0x20 || code === 0x7f) return undefined;
+  }
+  return path;
 }
 
 /** A file of this package (a face, a mark), wherever the package is installed. */
@@ -278,6 +296,11 @@ export function createPages(options: PagesOptions): Pages {
         return html`<img class="m-logo" src="${src}" alt="${identity.logo.alt}" width="${identity.logo.width}" height="${identity.logo.height}">`;
       }
     }
+    // A server that calls itself Mostra, as one does by default, shows Mostra's own wordmark,
+    // drawn, never typed (B41); a name of the operator's own is set as a mark in the display face.
+    if (identity.name === MOSTRA_NAME) {
+      return html`<img class="m-wordmark m-light" src="${base}marks/wordmark-colour.svg" alt="${MOSTRA_NAME}" width="112" height="28"><img class="m-wordmark m-dark" src="${base}marks/wordmark-on-dark.svg" alt="${MOSTRA_NAME}" width="112" height="28">`;
+    }
     return identity.name ? html`<span class="m-name">${identity.name}</span>` : html``;
   };
 
@@ -353,6 +376,25 @@ export function button(
   options: { readonly name?: string; readonly value?: string; readonly primary?: boolean } = {},
 ): SafeHtml {
   return html`<button class="m-button${options.primary ? " m-primary" : ""}"${options.name ? html` name="${options.name}"` : ""}${options.value !== undefined ? html` value="${options.value}"` : ""}>${label}</button>`;
+}
+
+/**
+ * Who is signed in, with one small action beside it as a form of its own: "Signed in as Ada · Sign
+ * out" on a server's pages (MT-06). The form posts `fields` (hidden) to `action`; the page's own
+ * policy (`form-action`) decides where it may go.
+ */
+export function signedInLine(
+  who: HtmlValue,
+  form: {
+    readonly action: string;
+    readonly fields: Readonly<Record<string, string>>;
+    readonly label: HtmlValue;
+  },
+): SafeHtml {
+  const hidden = Object.entries(form.fields).map(
+    ([name, value]) => html`<input type="hidden" name="${name}" value="${value}">`,
+  );
+  return html`<form class="m-signed-in" method="post" action="${form.action}">${hidden}<span class="m-signed-in-who">${who}</span><span class="m-signed-in-dot" aria-hidden="true"> · </span><button class="m-link-button">${form.label}</button></form>`;
 }
 
 /** A labelled text field. */
@@ -431,7 +473,7 @@ p { margin: 0 0 1rem; }
 @media not (prefers-color-scheme: dark) { :root:not([data-appearance]) .m-dark { display: none !important; } }
 @media (prefers-color-scheme: dark) { :root:not([data-appearance]) .m-light { display: none !important; } }
 .m-logo { display: block; block-size: 28px; inline-size: auto; max-inline-size: 220px; object-fit: contain; }
-.m-name { font: 600 1.125rem/1.2 var(--font-sans); }
+.m-name { font: 600 1.25rem/1.2 var(--font-display); letter-spacing: -0.01em; }
 .m-panel-wrap { display: grid; justify-items: center; align-content: start; padding: 4vh 20px 48px; }
 .m-panel { inline-size: 100%; max-inline-size: 440px; background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: 16px; padding: 36px 32px; }
 .m-workspace-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; border-block-end: 1px solid var(--border); background: var(--card); }
@@ -485,6 +527,10 @@ a.m-runs:hover .m-runs-invite { text-decoration: underline; }
 .m-grants li { position: relative; padding-inline-start: 22px; }
 .m-grants li::before { content: ""; position: absolute; inset-inline-start: 2px; inset-block-start: 0.55em; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--primary); }
 .m-fine { font-size: 0.875rem; color: var(--muted-foreground); margin-block: 1.5rem 0; }
+.m-signed-in { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; font-size: 0.875rem; color: var(--muted-foreground); margin: 0 0 1.25rem; }
+.m-signed-in-who strong { color: var(--foreground); font-weight: 600; }
+.m-link-button { font: inherit; font-weight: 600; color: var(--primary); background: none; border: 0; padding: 0; min-block-size: 24px; cursor: pointer; text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+@media (pointer: coarse) { .m-link-button { min-block-size: 44px; } }
 .m-alert { padding: 12px 14px; border-radius: var(--radius); background: var(--muted); margin-block: 0 1.25rem; }
 .m-alert-problem { color: var(--destructive); background: color-mix(in oklch, var(--destructive) 8%, var(--card)); }
 .m-code { font: 500 1.5rem/1.2 var(--font-mono); letter-spacing: 0.08em; margin: 0 0 1.25rem; }

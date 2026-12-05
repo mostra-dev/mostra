@@ -42,10 +42,11 @@ export type AreaCatalog<C extends `MOSTRA_${DiagnosticArea}_${string}`> = {
 };
 
 /**
- * Where diagnostics link by default: the GitHub Pages docs site (D37). Hosts and the runtime pass
- * their own base when the docs move.
+ * Where diagnostics link by default: the docs site (D187). The base stays configurable (D37): hosts
+ * and the runtime pass their own. Links that earlier releases made to the GitHub Pages address
+ * (`https://mostra-dev.github.io/mostra`) are redirected there, path for path.
  */
-export const DEFAULT_DOCS_BASE: string = "https://mostra-dev.github.io/mostra";
+export const DEFAULT_DOCS_BASE: string = "https://docs.mostradev.com";
 
 /** The docs page for `code` under `docsBase`: `${docsBase}/errors/${code}`. */
 export function docsUrl(code: string, docsBase: string = DEFAULT_DOCS_BASE): string {

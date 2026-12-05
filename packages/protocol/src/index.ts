@@ -50,6 +50,7 @@ export {
 } from "./artifact.ts";
 export { type ArtifactPathCheck, checkArtifactPath } from "./artifact-path.ts";
 export {
+  type AnchorPosition,
   type AnyBridgeMessage,
   BRIDGE_FIELDS_MAX,
   BRIDGE_MESSAGES,
@@ -64,6 +65,7 @@ export {
   type BridgeReceiver,
   type BridgeRejection,
   type BridgeSide,
+  CHOICE_LABEL_MAX,
   CONTROL_LABEL_MAX,
   type ControlRequest,
   connectBridge,
@@ -80,12 +82,23 @@ export {
   mostraFrameSessionFailed,
   mostraPage,
   mostraReady,
+  mostraReviewHitTest,
+  mostraReviewPositions,
+  mostraReviewScroll,
+  mostraReviewScrollTo,
+  mostraReviewSelection,
+  mostraReviewTrack,
+  mostraSurfaces,
   mostraVersionAvailable,
   OPEN_LINK_SCHEMES,
+  REVIEW_TRACK_MAX,
+  type ReviewHit,
+  type ReviewSurface,
   type SaveState,
   type SubmitBlocker,
   type UiInitializeParams,
   type UiInitializeResult,
+  uiHostContextChanged,
   uiInitialize,
   uiInitialized,
   uiOpenLink,
@@ -108,7 +121,10 @@ export {
   FrameTicket,
   type HostedChrome,
   OrphanedField,
+  PERFORMANCE_BUCKETS_MS,
+  PerformanceReport,
   PollResult,
+  performanceBucket,
   REVIEW_SET_ID_PATTERN,
   readViewContext,
   SHELL_SESSION_HEADER,
@@ -157,7 +173,9 @@ export {
   cliDiagnosticCodes,
   consoleDiagnosticCodes,
   createDiagnostic,
+  type DemoDiagnosticCode,
   type DepDiagnosticCode,
+  demoDiagnosticCodes,
   depDiagnosticCodes,
   diagnosticCatalog,
   type EnvDiagnosticCode,
@@ -170,10 +188,14 @@ export {
   homeDiagnosticCodes,
   hostDiagnosticCodes,
   hygieneDiagnosticCodes,
+  type KitDiagnosticCode,
   type KnownDiagnosticCode,
+  kitDiagnosticCodes,
   type LicenseDiagnosticCode,
+  type LintDiagnosticCode,
   type LiveDiagnosticCode,
   licenseDiagnosticCodes,
+  lintDiagnosticCodes,
   liveDiagnosticCodes,
   type ManifestDiagnosticCode,
   manifestDiagnosticCodes,
@@ -189,9 +211,11 @@ export {
   publishDiagnosticCodes,
   type RegressionDiagnosticCode,
   type RemoteDiagnosticCode,
+  type ReviewDiagnosticCode,
   type RuntimeDiagnosticCode,
   regressionDiagnosticCodes,
   remoteDiagnosticCodes,
+  reviewDiagnosticCodes,
   runtimeDiagnosticCodes,
   type SecretDiagnosticCode,
   type ShareDiagnosticCode,
@@ -221,6 +245,7 @@ export {
   DiagnosticPhase,
   DiagnosticSeverity,
 } from "./diagnostics/diagnostic.ts";
+export { type AppliedFixes, applyFixes } from "./diagnostics/fixes.ts";
 export {
   type AreaCatalog,
   DEFAULT_DOCS_BASE,
@@ -234,6 +259,8 @@ export {
   checkRequest,
   headerValue,
   isJsonContentType,
+  isLoopbackHost,
+  isLoopbackUrl,
   type Refusal,
   type RequestFacts,
   type RequestIntent,
@@ -278,8 +305,11 @@ export {
   EventRecord,
   EventTypePattern,
   FIELD_ID_MAX_LENGTH,
+  FIELD_OPTIONS_MAX,
+  FIELD_OPTIONS_MAX_BYTES,
   FieldConflict,
   FieldOp,
+  FieldOption,
   type FieldScope,
   FieldState,
   isFieldId,
@@ -302,17 +332,56 @@ export {
   type ArtifactFamily,
   ArtifactLink,
   ArtifactManifest,
+  DEFAULT_THEME_STACK,
+  DEMO_NAME,
+  DEMO_TIMEOUT_DEFAULT_MS,
+  DEMO_TIMEOUT_MAX_MS,
+  type DemoBuildSpec,
   type DemoSpec,
+  demoBase,
   HOSTED_OFFLINE_LIMIT_DEFAULT,
   HOSTED_OFFLINE_LIMIT_MAX_MS,
   HostedSettings,
+  isDemoBuild,
   manifestProblem,
   SubmissionPolicy,
   TALLY_CHOICES_MAX,
   TALLY_CHOICES_MIN,
   TallySpec,
   type TerminalSpec,
+  THEME_STACK_MAX,
+  type ThemeStackEntry,
+  themeStackEntry,
+  themeStackOf,
+  themeStackProblem,
 } from "./manifest.ts";
+export {
+  APP_TOOLS,
+  type AppToolName,
+  linkSecret,
+  MCP_APP_HANDOFF,
+  MCP_APP_LOADER_URI,
+  MCP_APP_MIME_TYPE,
+  MCP_APPS_EXTENSION,
+  MCP_APPS_MESSAGES,
+  McpAppHandles,
+  type McpAppHandoff,
+  McpAppResourceMeta,
+  type McpCallToolResult,
+  type McpResourceContents,
+  mcpAppUri,
+  mcpHostContextChanged,
+  mcpLogMessage,
+  mcpResourcesRead,
+  mcpResourceTeardown,
+  mcpToolCancelled,
+  mcpToolInput,
+  mcpToolInputPartial,
+  mcpToolResult,
+  mcpToolsCall,
+  mcpUiInitialize,
+  versionOfMcpAppUri,
+} from "./mcp-apps.ts";
 export {
   type AnyMethod,
   type AnyNotification,
@@ -321,9 +390,25 @@ export {
   type MethodDirection,
   type NotificationDefinition,
 } from "./method.ts";
+export { type AppOpenParams, type AppOpenResult, appOpenMethod } from "./methods/app/open.ts";
 export {
+  APP_PAGE_MAX_CHARS,
+  type AppPageParams,
+  type AppPageResult,
+  appPageMethod,
+} from "./methods/app/page.ts";
+export {
+  APP_ROUTES,
+  type AppRequestParams,
+  type AppRequestResult,
+  type AppRoute,
+  appRequestMethod,
+} from "./methods/app/request.ts";
+export {
+  ARTIFACT_TEMPLATES,
   type ArtifactCreateParams,
   type ArtifactCreateResult,
+  type ArtifactTemplate,
   artifactCreateMethod,
 } from "./methods/artifact/create.ts";
 export {
@@ -331,6 +416,8 @@ export {
   type ArtifactExportResult,
   artifactExportMethod,
   ExportClass,
+  type ExportedDemo,
+  type ExportReport,
 } from "./methods/artifact/export.ts";
 export {
   type ArtifactGetParams,
@@ -364,6 +451,12 @@ export {
   type ArtifactVerifyResult,
   artifactVerifyMethod,
 } from "./methods/artifact/verify.ts";
+export {
+  type DemoBuildOutcome,
+  type DemoBuildParams,
+  type DemoBuildResult,
+  demoBuildMethod,
+} from "./methods/demo/build.ts";
 export {
   AddedPackage,
   type DepsAddParams,
@@ -420,6 +513,11 @@ export {
   VersionPush,
 } from "./methods/hosted/push.ts";
 export {
+  type HostedReleaseParams,
+  type HostedReleaseResult,
+  hostedReleaseMethod,
+} from "./methods/hosted/release.ts";
+export {
   type HostedSubmissionParams,
   type HostedSubmissionResult,
   hostedSubmissionMethod,
@@ -448,6 +546,7 @@ export {
   ClientInfo,
   DependencyPolicy,
   HomeConfig,
+  HostLook,
   InstanceCapabilities,
   InstanceInfo,
   type MostraInitializeParams,
@@ -467,6 +566,7 @@ export {
   type PackItemSummary,
   packAddMethod,
 } from "./methods/pack/add.ts";
+export { type PackKitParams, type PackKitResult, packKitMethod } from "./methods/pack/kit.ts";
 export {
   type PluginAddParams,
   type PluginAddResult,
@@ -506,6 +606,13 @@ export {
   type PortAddressingExternalBaseResult,
   portAddressingExternalBaseMethod,
 } from "./methods/port/addressing-external-base.ts";
+export {
+  CAPTURE_PNG_BASE64_MAX,
+  CaptureRequest,
+  type PortCaptureScreenshotParams,
+  type PortCaptureScreenshotResult,
+  portCaptureScreenshotMethod,
+} from "./methods/port/capture-screenshot.ts";
 export {
   DraftMirror,
   type DraftsMirrorResult,
@@ -553,6 +660,12 @@ export {
   RelayViewer,
 } from "./methods/port/relay-run.ts";
 export {
+  type PortReviewsMirrorParams,
+  type PortReviewsMirrorResult,
+  portReviewsMirrorMethod,
+  ReviewEnvelope,
+} from "./methods/port/reviews-mirror.ts";
+export {
   type PortSecretsGetParams,
   type PortSecretsGetResult,
   portSecretsGetMethod,
@@ -572,6 +685,10 @@ export {
   type PortTrustedControlsPolicyResult,
   portTrustedControlsPolicyMethod,
 } from "./methods/port/trusted-controls-policy.ts";
+export {
+  type RelayAuthorProgressParams,
+  relayAuthorProgressMethod,
+} from "./methods/relay/author-progress.ts";
 export {
   type RelayCallBatchParams,
   type RelayCallBatchResult,
@@ -636,6 +753,12 @@ export {
   resultsListMethod,
 } from "./methods/results/list.ts";
 export {
+  ReviewExport,
+  type ReviewExportParams,
+  type ReviewExportResult,
+  reviewExportMethod,
+} from "./methods/review/export.ts";
+export {
   RespondentLink,
   type RosterAddParams,
   type RosterAddResult,
@@ -693,6 +816,18 @@ export {
   statePatchMethod,
 } from "./methods/state/patch.ts";
 export {
+  type ThemeListParams,
+  type ThemeListResult,
+  ThemeSummary,
+  themeListMethod,
+} from "./methods/theme/list.ts";
+export {
+  type ThemeShowParams,
+  type ThemeShowResult,
+  type ThemeShowValues,
+  themeShowMethod,
+} from "./methods/theme/show.ts";
+export {
   type ViewDefaultParams,
   type ViewDefaultResult,
   viewDefaultMethod,
@@ -742,6 +877,28 @@ export {
   type RemoteLinkState,
   ServerOrigin,
 } from "./remote.ts";
+export {
+  ANCHOR_FRAMES_MAX,
+  ANCHOR_PROVIDER_DATA_MAX,
+  ANCHOR_SELECTORS_MAX,
+  ANCHOR_TEXT_MAX,
+  AnchorLayer,
+  AnchorRect,
+  AnchorSelector,
+  REVIEW_MENTIONS_MAX,
+  REVIEW_TEXT_MAX,
+  ReviewAnchor,
+} from "./review.ts";
+export {
+  CropState,
+  type ReviewMessage,
+  ReviewPerson,
+  ReviewReplyRequest,
+  ReviewStatusRequest,
+  ReviewThread,
+  ReviewThreadRequest,
+  ReviewThreads,
+} from "./review-threads.ts";
 export {
   HOST_PROTOCOL_REVISIONS,
   negotiateRevision,
@@ -818,6 +975,8 @@ export {
   ariaSummary,
   type CompareRequest,
   type CompareResult,
+  type CropRenderRequest,
+  type CropRenderResult,
   DEFAULT_VIEWPORTS,
   estimateImageTokens,
   type ProbedField,
@@ -830,6 +989,7 @@ export {
   VERIFY_RUNNER_METHODS,
   type VerdictAria,
   type VerdictScreenshot,
+  type VerdictTheme,
   VerifyVerdict,
   type VerifyViewport,
   viewportsFor,

@@ -4,8 +4,8 @@
  * everything a viewer can reach.
  *
  * A session is a sandbox like a verify run's (D138 item 1): a scratch ledger in
- * `cache/dev/<session>/`, its own worker pool, and two loopback listeners on ports the operating
- * system picks, reached only with the link minted in that scratch ledger; the artifact origin's
+ * `cache/dev/<session>/`, its own worker pool, and two loopback listeners on short-lived ports (as
+ * verify's, #95), reached only with the link minted in that scratch ledger; the artifact origin's
  * files and HMR WebSocket come from a Vite server in a builder child, behind the gateway's checks.
  * The source is mirrored into the session's root (Mostra never writes into the artifact's
  * directory) and kept in step as it changes. Nothing reaches the home's drafts, state, events,
@@ -33,10 +33,22 @@ import {
   type SourceRef,
   VersionId,
 } from "@mostra/protocol";
-import type { DevChange, DevChild, DevServerBuild, RenderMode } from "../builder/index.ts";
-import { type Dependencies, lockKey } from "../deps/index.ts";
+import type {
+  DevChange,
+  DevChild,
+  DevServerBuild,
+  KitBuild,
+  RenderMode,
+} from "../builder/index.ts";
+import { type Dependencies, lockKey, parseLock } from "../deps/index.ts";
 import type { Faults } from "../faults.ts";
 import type { Gate } from "../gate.ts";
+import {
+  contributedAnchorProviders,
+  contributedThemes,
+  kitBuildFor,
+  kitRegistry,
+} from "../kit/index.ts";
 import type { Log } from "../log.ts";
 import { removeTree } from "../platform/index.ts";
 import { handler, type MethodHandler, type Session } from "../protocol-server/index.ts";
@@ -64,6 +76,8 @@ export interface DevOptions {
   readonly bindAddress: string;
   /** Sends a notification to one connection; false when it couldn't. */
   readonly notify: (session: number, method: string, params: DevNotifyParams) => boolean;
+  /** The home's theme stack for a page that names none (`HomeConfig.look.theme`, D181 item 5). */
+  readonly homeTheme?: () => string | readonly string[] | undefined;
   /** Test fault points (`dev:after-child`: setting up a dev server that started fails). */
   readonly faults?: Faults;
 }
@@ -170,6 +184,8 @@ export function createDev(options: DevOptions): Dev {
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
     let outputDigest = "";
     let nodeModules = "";
+    // The plugins the layout's lockfile records, whose themes a stack may name (D181 item 4).
+    let lockPlugins: readonly string[] = [];
     let manifestKey = "";
     let artifactId = "";
     const mirrored = new Map<string, string>();
@@ -250,7 +266,10 @@ export function createDev(options: DevOptions): Dev {
     };
 
     /** Resolves the packages, and writes the lockfile the worker resolves server packages by. */
-    const resolve = async (manifestId: string | undefined): Promise<string> => {
+    const resolve = async (
+      manifestId: string | undefined,
+      kitBase: "base" | "radix" = "base",
+    ): Promise<string> => {
       // The lock is known to gc before the gate is released, so no gc can take its layout
       // between the resolution and the dev server's start.
       const resolution = await options.gate.shared(async () => {
@@ -262,11 +281,13 @@ export function createDev(options: DevOptions): Dev {
           sourceDir: join(root, "source"),
           artifactDir: source.root,
           artifactPath: path,
+          kitBase,
         });
         if (!closed) locksInUse.set(sessionId, resolved.lock);
         return resolved;
       });
       await writeFile(join(versionDir, "lock.yaml"), resolution.lock);
+      lockPlugins = parseLock(resolution.lock).plugins ?? [];
       return resolution.nodeModules;
     };
 
@@ -293,6 +314,25 @@ export function createDev(options: DevOptions): Dev {
     const startChild = async (
       described: Awaited<ReturnType<typeof describe>>,
     ): Promise<DevChild> => {
+      // The theme stack as publish builds it (D181); a stack that can't be built is said, and the
+      // preview shows the page with no theme until it can.
+      let kit: KitBuild = { themeCss: "", themeFiles: [] };
+      try {
+        const homeTheme = options.homeTheme?.();
+        kit = kitBuildFor({
+          manifest: described.manifest,
+          sourceDir: join(root, "source"),
+          nodeModules,
+          contributed: contributedThemes(nodeModules, lockPlugins),
+          anchorProviders: contributedAnchorProviders(nodeModules, lockPlugins),
+          ...(homeTheme !== undefined ? { homeTheme } : {}),
+        }).kit;
+      } catch (error) {
+        if (!(error instanceof RpcError)) throw error;
+        notify("diagnostics", { diagnostics: [error.diagnostic] });
+        const registry = kitRegistry(nodeModules, described.manifest.kit?.base ?? "base");
+        if (registry !== undefined) kit = { ...kit, registry };
+      }
       const started = await options.renderMode().dev(
         {
           root,
@@ -303,6 +343,7 @@ export function createDev(options: DevOptions): Dev {
           nodeModules,
           outDir: versionDir,
           secret,
+          kit,
         },
         {
           server: (build, files) => {
@@ -353,15 +394,26 @@ export function createDev(options: DevOptions): Dev {
           if (changed.length === 0 && !forceResolve) return;
           const described = await describe();
           const key = JSON.stringify(described.manifest);
-          const next = await resolve(described.manifest.id).catch((error: unknown) => {
-            if (error instanceof RpcError)
-              notify("diagnostics", { diagnostics: [error.diagnostic] });
-            return nodeModules;
-          });
+          const next = await resolve(described.manifest.id, described.manifest.kit?.base).catch(
+            (error: unknown) => {
+              if (error instanceof RpcError)
+                notify("diagnostics", { diagnostics: [error.diagnostic] });
+              return nodeModules;
+            },
+          );
           const files = changed.map((change) => change.file);
           if (next !== nodeModules || key !== manifestKey) {
             // Other packages or another manifest: a new dev server over the same mirror, its
-            // server bundle in the worker, and every page loaded again (D140 item 12).
+            // server bundle in the worker, and every page loaded again (D140 item 12). Why it
+            // restarts is logged: a restart cuts the requests the old server was answering
+            // (the gateway sends them again, #164), and a run of them is worth explaining.
+            log.info("dev.restarted", {
+              sessionId,
+              packages: next !== nodeModules,
+              manifest: key !== manifestKey,
+              forced: forceResolve,
+              files,
+            });
             nodeModules = next;
             manifestKey = key;
             const old = child;
@@ -430,7 +482,7 @@ export function createDev(options: DevOptions): Dev {
       const described = await describe();
       if (closed) throw abandoned();
       manifestKey = JSON.stringify(described.manifest);
-      nodeModules = await resolve(described.manifest.id);
+      nodeModules = await resolve(described.manifest.id, described.manifest.kit?.base);
       artifactId = described.artifactId;
       if (closed) throw abandoned();
       child = await startChild(described);

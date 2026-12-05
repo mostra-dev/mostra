@@ -2,8 +2,8 @@
 /**
  * Every surface a person meets, photographed and checked (UX-01, D171): the API origin's pages
  * (sign-in, the development provider's name page, linking a machine in each of its states, a chat
- * app's consent with and without a loopback redirect, "Answer as yourself", "Sign-in can't
- * continue"), the hosted shell's chrome in each of its states (anonymous, naming oneself, signed
+ * app's consent with and without a loopback redirect, the consent of the operator's own app
+ * (`operatorClients`, MT-05), "Answer as yourself", "Sign-in can't continue"), the hosted shell's chrome in each of its states (anonymous, naming oneself, signed
  * in, the report dialog, folded, sent, paused with an operator's long reason, a refused answer, a
  * new version, an operator's interstitial, a title that won't break), the pages a link can end on
  * (expired, under review, suspended, moving, a limit reached on view, an unknown host), and the
@@ -16,14 +16,14 @@
  */
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { request as httpRequest } from "node:http";
-import { createServer } from "node:net";
+import { createServer as createHttpServer, request as httpRequest, type Server } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
 import axe from "axe-core";
 import { gotoShell, openInShell, publishOwn, republish, settled } from "../support/client.ts";
 import { BIN, Client, removeTree, startDaemon } from "../support/mostra.ts";
+import { reserveShortLivedPort } from "../support/ports.ts";
 
 const OPERATOR = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -38,6 +38,8 @@ const OPERATOR = join(
 );
 const AXE: string = axe.source;
 const SCREENS = process.env["MOSTRA_E2E_SCREENS"];
+/** How long a check waits for a page of another origin to arrive (#152's class of slow loads). */
+const NAVIGATION_MS = 20_000;
 const MODES = ["light", "dark"] as const;
 /** A person per run, each signing in for the first time (consent is asked once per account). */
 const PEOPLE = ["Grace Hopper", "Katherine Johnson", "Dorothy Vaughan", "Mary Jackson"];
@@ -54,17 +56,6 @@ const LONG_REASON =
     0,
     1_000,
   );
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const port = (probe.address() as { port: number }).port;
-      probe.close(() => resolve(port));
-    });
-  });
-}
 
 /** An HTTP request to the server under a host it serves (Node doesn't resolve `*.localhost`). */
 function ask(
@@ -106,6 +97,9 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
   let control = 0;
   let api = "";
   let server: ReturnType<typeof spawn> | undefined;
+  /** Serves the operator's own app's Client ID Metadata Document (MT-05). */
+  let documents: Server | undefined;
+  let ownClient = "";
   let daemon: Awaited<ReturnType<typeof startDaemon>> | undefined;
   let client: Client | undefined;
   const findings: string[] = [];
@@ -123,12 +117,36 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
 
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(120_000);
-    port = await freePort();
-    control = await freePort();
+    // Both held until the server, which binds both, starts: the daemon, started first, binds
+    // short-lived listeners in the same range, and a port only probed was taken once before the
+    // server bound it (EADDRINUSE, main's nightly run 44898874910).
+    const reservedPort = await reserveShortLivedPort();
+    const reservedControl = await reserveShortLivedPort();
+    port = reservedPort.port;
+    control = reservedControl.port;
     api = `http://api.localhost:${port}`;
     daemon = await startDaemon({ env: { MOSTRA_TEST_SERVER_ADDRESS: `127.0.0.1:${port}` } });
     const data = join(daemon.root, "server");
     mkdirSync(data, { recursive: true });
+    // The operator's own app signs people in as a metadata-document client, from a name (never a
+    // literal address), which the server's test hook lets it fetch over http on loopback.
+    documents = createHttpServer((request, response) => {
+      response.writeHead(request.url === "/account.json" ? 200 : 404, {
+        "content-type": "application/json",
+      });
+      response.end(
+        request.url === "/account.json"
+          ? JSON.stringify({
+              client_id: ownClient,
+              client_name: "Account",
+              redirect_uris: ["https://account.example/signin/done"],
+            })
+          : "",
+      );
+    });
+    await new Promise<void>((resolve) => documents?.listen(0, "127.0.0.1", resolve));
+    const documentsOrigin = `http://localhost:${(documents.address() as { port: number }).port}`;
+    ownClient = `${documentsOrigin.replace("http:", "https:")}/account.json`;
     const config = join(daemon.root, "server.json");
     writeFileSync(
       config,
@@ -138,14 +156,22 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
         scheme: "http",
         identityProviders: [{ id: "dev", kind: "development", label: "Development" }],
         operator: OPERATOR,
+        operatorClients: [{ clientId: ownClient, name: "Example Cloud account" }],
       }),
     );
+    await Promise.all([reservedPort.release(), reservedControl.release()]);
     server = spawn(
       process.execPath,
       [BIN, "server", "--data", data, "--config", config, "--listen", `127.0.0.1:${port}`],
       {
         stdio: ["ignore", "pipe", "inherit"],
-        env: { ...process.env, MOSTRA_TEST_OPERATOR_PORT: String(control) },
+        env: {
+          ...process.env,
+          MOSTRA_TEST_OPERATOR_PORT: String(control),
+          MOSTRA_TEST_CIMD_ORIGIN: documentsOrigin,
+          // The meter's window, short, so a page's performance report is seen at once (#167).
+          MOSTRA_TEST_METER_WINDOW_MS: "300",
+        },
       },
     );
     await new Promise<void>((resolve, reject) => {
@@ -177,6 +203,7 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
   test.afterAll(async () => {
     client?.close();
     server?.kill("SIGTERM");
+    documents?.close();
     daemon?.child.kill("SIGTERM");
     await new Promise((resolve) => daemon?.child.once("exit", resolve));
     if (daemon) removeTree(daemon.root);
@@ -218,13 +245,19 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
     };
     await tabTo("[data-mostra-sign-in]");
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("link", { name: "Continue with Development" })).toBeVisible();
+    // Each page of the API origin is a navigation to another origin, which on a cold server in
+    // emulated Chromium (Windows arm64) took 5.6 s: past the 5 s a check waits by default.
+    await expect(page.getByRole("link", { name: "Continue with Development" })).toBeVisible({
+      timeout: NAVIGATION_MS,
+    });
     await tabTo('a[href^="/signin/dev/start"]');
     await page.keyboard.press("Enter");
     await tabTo("input[name=name]");
     await page.keyboard.type("Mary Golda Ross");
     await page.keyboard.press("Enter");
-    await expect(page.getByText("Continue as Mary Golda Ross to answer")).toBeVisible();
+    await expect(page.getByText("Continue as Mary Golda Ross to answer")).toBeVisible({
+      timeout: NAVIGATION_MS,
+    });
     await tabTo('button[value="approve"]');
     await page.keyboard.press("Enter");
     await page.waitForURL((url) => url.pathname.startsWith("/a/"));
@@ -234,13 +267,15 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
     await frame.getByTestId("day-Tuesday").focus();
     await page.keyboard.press("Space");
     await expect(page.locator("[data-mostra-save]")).toHaveAttribute("data-mostra-save", "saved");
+    // A trusted control is disabled, so no Tab reaches it, until it is armed (D111's half second
+    // after the controls last changed, as the answer just did): the keyboard reaches it once armed.
+    await expect(page.locator("[data-mostra-trusted][data-mostra-armed]")).toBeVisible();
     await page.locator("#mostra-fold").focus();
     await page.keyboard.press(browserName === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab");
     await expect(page.locator("#mostra-submit")).toBeFocused();
-    await expect(page.locator("[data-mostra-trusted][data-mostra-armed]")).toBeVisible();
     await page.keyboard.press("Enter");
-    await expect(page.locator("[data-mostra-receipt]")).toHaveAttribute(
-      "data-mostra-receipt",
+    await expect(page.locator("[data-mostra-submission]")).toHaveAttribute(
+      "data-mostra-submission",
       "sent",
     );
     await context.close();
@@ -377,6 +412,15 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
         await expect(page.locator("#mostra-unfold")).toBeFocused();
         await expect(page.locator(".mostra-rail")).toBeHidden();
         await expect(page.locator("[data-mostra-passwords]")).toHaveCount(0);
+        // Folded where the bar was (#218): at the top on a computer, at the dock's place, the
+        // bottom, on a phone.
+        const folded = await page.locator("[data-mostra-folded-bar]").boundingBox();
+        const screen = page.viewportSize();
+        expect(folded && screen).toBeTruthy();
+        if (folded && screen) {
+          if (phone) expect(folded.y + folded.height).toBeGreaterThan(screen.height - 80);
+          else expect(folded.y).toBeLessThan(40);
+        }
         await shoot(page, "hosted-folded");
         await page.locator("#mostra-unfold").click();
         await expect(page.locator("#mostra-fold")).toBeFocused();
@@ -390,7 +434,11 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
         if (phone) await page.locator("[data-mostra-sign-in]").click();
         await expect(page.getByRole("link", { name: "Continue with Development" })).toBeVisible();
         await shoot(page, "api-signin");
-        await page.getByRole("link", { name: "Continue with Development" }).click();
+        // The click loads another page: the picture waits for it, not for the page it leaves.
+        await Promise.all([
+          page.waitForEvent("load"),
+          page.getByRole("link", { name: "Continue with Development" }).click(),
+        ]);
         await shoot(page, "api-dev-name");
         await page.locator("input[name=name]").fill(who);
         await page.getByRole("button", { name: "Continue" }).click();
@@ -409,11 +457,24 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
           "saved",
         );
         await page.locator("#mostra-submit").click();
-        await expect(page.locator("[data-mostra-receipt]")).toHaveAttribute(
-          "data-mostra-receipt",
+        await expect(page.locator("[data-mostra-submission]")).toHaveAttribute(
+          "data-mostra-submission",
           "sent",
         );
         await shoot(page, "hosted-sent");
+        // The footer is one row at any width (Mirza's review of WP-20): its items never wrap
+        // under each other, and Report keeps its name where only its flag shows.
+        const footer = page.locator("[data-mostra-footer]");
+        const items = await footer
+          .locator("[data-mostra-passwords], [data-mostra-report], .mostra-footer-end")
+          .evaluateAll((nodes) =>
+            nodes.map((node) => {
+              const box = node.getBoundingClientRect();
+              return box.top + box.height / 2;
+            }),
+          );
+        expect(Math.max(...items) - Math.min(...items)).toBeLessThan(8);
+        await expect(page.getByRole("button", { name: "Report" })).toBeVisible();
 
         // Linking a machine, signed in: approved and refused.
         const code = async (): Promise<string> => {
@@ -430,7 +491,11 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
         await expect(page.getByText("The machine is linked to your account.")).toBeVisible();
         await shoot(page, "api-device-approved");
         await gotoShell(page, `${api}/device?user_code=${await code()}`);
-        await page.getByRole("button", { name: "Refuse" }).click();
+        // The click loads another page: the picture waits for it, not for the page it leaves.
+        await Promise.all([
+          page.waitForEvent("load"),
+          page.getByRole("button", { name: "Refuse" }).click(),
+        ]);
         await shoot(page, "api-device-refused");
 
         // A chat app's consent: a registered client, then one that returns to this computer.
@@ -463,8 +528,23 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
         const local = "http://127.0.0.1/callback";
         await gotoShell(page, authorize(await registerClient("Local agent", local), local));
         await shoot(page, "api-allow-loopback");
+        // The operator's own app (MT-05): named as the server's own, never as naming itself.
+        const accountPage = "https://account.example/signin/done";
+        await gotoShell(page, authorize(ownClient, accountPage));
+        await expect(page.getByText("this server's own app")).toBeVisible();
+        await shoot(page, "api-allow-own");
         await gotoShell(page, `${api}/signin/return?step=nothing`);
         await shoot(page, "api-cant-continue");
+        // Signing out (MT-06): the sign-in page asked for afresh with the session shown, the page
+        // with one button, and the page after it.
+        await gotoShell(page, `${authorize(ownClient, accountPage)}&prompt=login`);
+        await expect(page.getByText(`Signed in as ${who}`)).toBeVisible();
+        await shoot(page, "api-signin-signed-in");
+        await gotoShell(page, `${api}/signout`);
+        await shoot(page, "api-sign-out");
+        await page.locator('form[action="/signout"] button').last().click();
+        await expect(page.getByRole("heading", { name: "You're signed out" })).toBeVisible();
+        await shoot(page, "api-signed-out");
         await person.close();
 
         // Linking a machine, not signed in: the development provider's form, and a wrong code.
@@ -474,7 +554,11 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
         await shoot(device, "api-device");
         await device.locator("input[name=user_code]").fill("WXYZ-2345");
         await device.locator("input[name=name]").fill("Ada Lovelace");
-        await device.getByRole("button", { name: "Approve this machine" }).click();
+        // The click loads another page: the picture waits for it, not for the page it leaves.
+        await Promise.all([
+          device.waitForEvent("load"),
+          device.getByRole("button", { name: "Approve this machine" }).click(),
+        ]);
         await shoot(device, "api-device-error");
 
         // The pages a link can end on.
@@ -529,6 +613,32 @@ test.describe("every surface a person meets (UX-01, D171)", () => {
         await gotoShell(device, guarded.url);
         await expect(device.locator("[data-mostra-interstitial]")).toBeVisible();
         await shoot(device, "hosted-interstitial");
+        // Where the operator asks (#167), the shell sends one report of the page's load, which
+        // the server counts for the operator's metering and keeps nowhere.
+        await operator("/state", { policy: { performance: { report: true } } });
+        const measured = await share();
+        await openInShell(device, measured.url);
+        await expect(device.locator("html")).toHaveAttribute("data-shell", "ready");
+        await expect
+          .poll(
+            async () => {
+              const answer = await ask(control, `127.0.0.1:${control}`, "/calls");
+              const calls = JSON.parse(answer.body) as {
+                port: string;
+                payload: { counters?: { name: string; artifactId?: string }[] };
+              }[];
+              return calls.some(
+                (call) =>
+                  call.port === "metering" &&
+                  (call.payload.counters ?? []).some(
+                    (counter) =>
+                      counter.name === "page.loads" && counter.artifactId === measured.artifactId,
+                  ),
+              );
+            },
+            { timeout: 30_000 },
+          )
+          .toBe(true);
         await operator("/state", { policy: {} });
         const paused = await share();
         await owner.call("artifact/pause", {

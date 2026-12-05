@@ -932,4 +932,108 @@ export const MIGRATIONS: readonly Migration[] = [
       db.exec("CREATE INDEX view_token ON view (token_id, opened_at)");
     },
   },
+  {
+    version: 18,
+    name: "the app channel, and the hosted order of submissions read again",
+    up(db) {
+      // A followed submission waits with the hosted cursor of its `submission.created`, so the
+      // owner reads them again in the hosted order (#139, D175 item 9); a row kept before has none.
+      db.exec("ALTER TABLE remote_missing ADD COLUMN hosted_cursor TEXT");
+      // A delivery that came while an earlier submission still waited is held here with its
+      // envelope until its turn, so the two paths never cross (review findings R01-5, R02-3).
+      db.exec("ALTER TABLE remote_missing ADD COLUMN envelope_json TEXT");
+      // An inline page in an MCP Apps host acts through an app session (D175 item 4), sent only
+      // in its `app/request` calls: never a cookie, a frame header or a hosted shell's header.
+      db.widenCheck(
+        "session",
+        "CHECK (mode IN ('cookie', 'worker', 'header'))",
+        "CHECK (mode IN ('cookie', 'worker', 'header', 'app'))",
+      );
+    },
+  },
+  {
+    version: 19,
+    name: "the options a field's value is chosen from",
+    up(db) {
+      // A field names the options its value is chosen from (`FieldOp.options`, KT-05), so results
+      // say what the person saw and whether they took the recommended one; a row kept before has
+      // none.
+      db.exec("ALTER TABLE field ADD COLUMN options_json TEXT");
+    },
+  },
+  {
+    version: 20,
+    name: "review threads, their comments and crops",
+    up(db) {
+      // A comment thread (WP-20, D23, D47): made by a viewer in a view of a version, with every
+      // layer of its anchor, open or resolved. Its crop is captured after the thread commits and
+      // set once: `crop_state` goes from pending to captured (a blob in the home's `blobs/`) or
+      // failed (with why), never back, and a captured crop never changes (RV-02).
+      db.exec(`
+        CREATE TABLE thread (
+          id TEXT PRIMARY KEY,
+          artifact_id TEXT NOT NULL REFERENCES artifact(id),
+          version_id TEXT NOT NULL REFERENCES version(id),
+          view_id TEXT NOT NULL,
+          viewer_id TEXT NOT NULL REFERENCES viewer(id),
+          anchor_json TEXT NOT NULL,
+          review_set_id TEXT,
+          candidate_id TEXT,
+          page TEXT,
+          status TEXT NOT NULL CHECK (status IN ('open', 'resolved')),
+          status_at TEXT,
+          status_by TEXT REFERENCES viewer(id),
+          created_at TEXT NOT NULL,
+          crop_state TEXT NOT NULL DEFAULT 'pending' CHECK (crop_state IN ('pending', 'captured', 'failed')),
+          crop_blob TEXT,
+          crop_width INTEGER,
+          crop_height INTEGER,
+          crop_source TEXT,
+          crop_error TEXT,
+          crop_at TEXT,
+          CHECK ((crop_state = 'captured') = (crop_blob IS NOT NULL))
+        );
+        CREATE INDEX thread_artifact ON thread (artifact_id, created_at);
+        CREATE INDEX thread_pending ON thread (crop_state) WHERE crop_state = 'pending';
+        CREATE TRIGGER thread_crop_once BEFORE UPDATE OF crop_state, crop_blob, crop_width, crop_height, crop_source, crop_error, crop_at ON thread
+          WHEN OLD.crop_state <> 'pending'
+          BEGIN SELECT RAISE(ABORT, 'a thread''s crop is set once'); END;
+        CREATE TRIGGER thread_fixed BEFORE UPDATE OF id, artifact_id, version_id, view_id, viewer_id, anchor_json, created_at ON thread
+          BEGIN SELECT RAISE(ABORT, 'a thread''s anchor and origin never change'); END;
+        CREATE TRIGGER thread_kept BEFORE DELETE ON thread
+          BEGIN SELECT RAISE(ABORT, 'threads are never deleted'); END;
+        CREATE TABLE comment (
+          id TEXT PRIMARY KEY,
+          thread_id TEXT NOT NULL REFERENCES thread(id),
+          author_viewer_id TEXT NOT NULL REFERENCES viewer(id),
+          text TEXT NOT NULL,
+          mentions_json TEXT,
+          at TEXT NOT NULL,
+          edited_at TEXT
+        );
+        CREATE INDEX comment_thread ON comment (thread_id, at);
+        CREATE TRIGGER comment_written_once BEFORE UPDATE ON comment
+          BEGIN SELECT RAISE(ABORT, 'a comment is written once'); END;
+        CREATE TRIGGER comment_kept BEFORE DELETE ON comment
+          BEGIN SELECT RAISE(ABORT, 'comments are never deleted'); END;
+      `);
+    },
+  },
+  {
+    version: 21,
+    name: "shared state handed back to its owner",
+    up(db) {
+      // A hosted artifact's shared state handed back to its owner instance when its share stopped
+      // (MT-09, #232): while the row exists the hosted copy takes no shared-state write
+      // (`MOSTRA_REMOTE_STATE_ELSEWHERE`), and the next share's seed removes it. Only a hosted
+      // home writes it; `revision` is the state's revision when it was handed back.
+      db.exec(`
+        CREATE TABLE state_handback (
+          artifact_id TEXT PRIMARY KEY REFERENCES artifact(id),
+          revision INTEGER NOT NULL CHECK (revision >= 0),
+          at TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];

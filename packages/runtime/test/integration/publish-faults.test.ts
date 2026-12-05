@@ -207,6 +207,40 @@ describe("artifact/create retried after a crash (H-03, review finding 4)", () =>
     expect(receipt).toMatchObject({ artifactId: created.artifactId });
     await stop(next.client, next.daemon.exited);
   });
+
+  it("completes a template's files, nested ones too, after a crash (AU-06)", async () => {
+    const home = testHome();
+    const dir = join(tempDir("create-template-crash"), "checkout");
+    const params = { dir, template: "demo", title: "Checkout v2", requestId: "create-template" };
+    const crashing = await session(home, "create:after-record:crash");
+    crashing.client.sendRaw(
+      JSON.stringify({ jsonrpc: "2.0", id: 98, method: "artifact/create", params }),
+    );
+    await crashing.daemon.exited;
+    expect(existsSync(join(dir, "index.tsx"))).toBe(false);
+
+    const next = await session(home);
+    const created = result(await next.client.call("artifact/create", params)) as {
+      artifactId: string;
+      files: string[];
+    };
+    expect(created.files).toEqual([
+      "index.tsx",
+      "app/build.mjs",
+      "app/src/app.css",
+      "app/src/app.js",
+      "app/src/index.html",
+      "AGENTS.md",
+      "CLAUDE.md",
+    ]);
+    const entry = readFileSync(join(dir, "index.tsx"), "utf8");
+    expect(entry).toContain(`  id: "${created.artifactId}",\n  title: "Checkout v2",\n`);
+    expect(readFileSync(join(dir, "app", "src", "index.html"), "utf8")).toContain("%BASE%");
+    expect(readFileSync(join(dir, "AGENTS.md"), "utf8")).toContain("## This page's template: demo");
+    // The template's own description stays with the template.
+    expect(existsSync(join(dir, "template.json"))).toBe(false);
+    await stop(next.client, next.daemon.exited);
+  });
 });
 
 describe("artifact/create retried by a newer runtime (WP-14's GPT review)", () => {

@@ -34,10 +34,22 @@
       "project": ["*.mjs"]
     },
     "tests/*": {
-      "entry": ["*.config.ts", "**/*.spec.ts", "global-setup.ts"],
+      "entry": ["*.config.ts", "**/*.spec.ts", "global-setup.ts", "support/mcp-apps-host-page.ts"],
       "project": ["**/*.ts"],
-      "ignoreDependencies": ["@mostra/cli", "@mostra/runtime", "@mostra/server", "@mostra/shell"],
+      "ignoreDependencies": [
+        "@mostra/cli",
+        "@mostra/runtime",
+        "@mostra/server",
+        "@mostra/shell",
+        "@modelcontextprotocol/core",
+        "zod"
+      ],
       "ignore": ["fixtures/**"]
+    },
+    "packages/kit": {
+      "entry": ["src/*.ts", "src/*.tsx", "scripts/*.ts"],
+      "project": ["src/**/*.{ts,tsx}", "scripts/**/*.ts", "test/**/*.ts", "parts/**/*.tsx"],
+      "ignore": ["registry/**", "upstream/**", "parts/**"]
     },
     "packages/runtime": {
       "entry": ["src/index.ts", "src/bin.ts", "src/builder/child/main.ts", "scripts/*.ts"],
@@ -48,6 +60,7 @@
         "pnpm",
         "@mostra/contract-cli-command",
         "@mostra/contract-exporter",
+        "@mostra/plugin-mcp-app",
         "@mostra/shell",
         "@mostra/verify",
         "@mostra/warm",
@@ -74,6 +87,7 @@
       "project": ["scripts/**/*.ts"],
       "ignoreDependencies": [
         "@mostra/cli",
+        "@mostra/plugin-mcp-app",
         "@mostra/runtime",
         "@mostra/shell",
         "@mostra/verify",
@@ -98,9 +112,21 @@
     "packages/shell": {
       "entry": ["src/main.tsx", "index.html", "vite.config.ts"],
       "project": ["src/**/*.{ts,tsx}", "test/**/*.ts"]
+    },
+    "apps/docs": {
+      "entry": [
+        "scripts/*.ts",
+        "worker/index.ts",
+        "src/content.config.ts",
+        "src/components/*.astro",
+        "astro.config.mjs",
+        "test/**/*.test.ts"
+      ],
+      "project": ["scripts/**/*.ts", "worker/**/*.ts", "src/**/*.{ts,astro}", "test/**/*.ts"],
+      "ignoreDependencies": ["@mostra/themes"]
     }
   },
-  "ignore": ["docs/design/evaluations/**", "skills/**"],
+  "ignore": ["docs/design/evaluations/**", "skills/**", "templates/**"],
   "ignoreExportsUsedInFile": true,
   "ignoreBinaries": ["netstat", "schtasks", "whoami", "icacls", "gpgv", "taskkill.exe"]
 }

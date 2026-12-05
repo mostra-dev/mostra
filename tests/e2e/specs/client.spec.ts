@@ -14,9 +14,11 @@ import {
   linkFor,
   openInShell,
   publishOwn,
+  reopenInShell,
   republish,
   results,
   saved,
+  shellReady,
   viewerName,
   watchTyping,
 } from "../support/client.ts";
@@ -44,7 +46,7 @@ test.describe("fields and the trusted Submit", () => {
       const again = page.frameLocator("iframe.mostra-frame");
       await expect(again.getByTestId("name")).toHaveValue("Ana");
       await page.locator("#mostra-submit").click();
-      await expect(page.locator("[data-mostra-receipt]")).toBeVisible();
+      await expect(page.locator("[data-mostra-submission]")).toBeVisible();
       await expect(page.locator("#mostra-submit")).toHaveText("Submitted");
       const submitted = (await results(client, own.artifactId)) as {
         submission: { channel: string; viewer: { name?: string } };
@@ -77,6 +79,86 @@ async function valueElsewhere(
     await context.close();
   }
 }
+
+test.describe("a page that opens slowly (#289)", () => {
+  test("shows a loading sign over the frame within a second, and takes it away once the page is ready", async ({
+    page,
+  }, info) => {
+    const client = await Client.connect(run.socket);
+    try {
+      const own = await publishOwn(client, run.home, info);
+      const url = await linkFor(client, own.artifactId, viewerName(info));
+      // The page's own scripts arrive late, as on a cold first load; the shell's don't.
+      await page.route(
+        (address) => address.pathname.startsWith("/assets/") && address.pathname.endsWith(".js"),
+        async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, 4000));
+          await route.continue();
+        },
+      );
+      // When the shell's page first shows the sign, from the navigation's start, in its own clock.
+      await page.addInitScript(() => {
+        const scope = window as unknown as { __loadingAt?: number };
+        new MutationObserver((_changes, observer) => {
+          if (document.querySelector("[data-mostra-loading]")) {
+            scope.__loadingAt = performance.now();
+            observer.disconnect();
+          }
+        }).observe(document, { childList: true, subtree: true });
+      });
+      await gotoShell(page, url);
+      const loading = page.locator("[data-mostra-loading]");
+      await expect(loading).toHaveText("Opening the page…");
+      // Shown from the first paint: the shell's document carries the sign itself, before any of
+      // its scripts run, and it fades in within 300 ms (120 ms, then 180 ms). The time it took here
+      // is recorded, since a runner's speed decides it as much as the shell.
+      const served = await (await page.request.get(url.split("#")[0] as string)).text();
+      expect(served).toContain("data-mostra-loading");
+      // Read from the sign the page holds now (the shell replaces the document's own one).
+      await expect
+        .poll(() =>
+          loading.evaluate((element) => {
+            const style = getComputedStyle(element);
+            const sum =
+              Number.parseFloat(style.animationDelay) + Number.parseFloat(style.animationDuration);
+            return Number.isFinite(sum) ? sum : Number.POSITIVE_INFINITY;
+          }),
+        )
+        .toBeLessThanOrEqual(0.3);
+      const { at, arrived } = await page.evaluate(() => ({
+        at: (window as unknown as { __loadingAt?: number }).__loadingAt,
+        arrived: (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming)
+          .responseStart,
+      }));
+      expect(at).toBeDefined();
+      info.annotations.push({
+        type: "timing",
+        description: `the sign was in the page ${Math.round(at as number)} ms after the navigation began; the document arrived at ${Math.round(arrived)} ms`,
+      });
+      await expect
+        .poll(() => loading.evaluate((element) => Number(getComputedStyle(element).opacity)))
+        .toBe(1);
+      // The sign as a person sees it, light and dark, for the pictures (MOSTRA_E2E_SCREENS).
+      const screens = process.env["MOSTRA_E2E_SCREENS"];
+      if (screens !== undefined) {
+        for (const mode of ["light", "dark"] as const) {
+          await page.emulateMedia({ colorScheme: mode });
+          // The chrome eases between light and dark: the picture is taken once it has.
+          await page.waitForTimeout(600);
+          await page.screenshot({
+            path: join(screens, `${info.project.name}-${mode}-loading.png`),
+          });
+        }
+      }
+      await expect(page.locator("html")).not.toHaveAttribute("data-shell", "ready");
+      await shellReady(page);
+      await expect(loading).toHaveCount(0);
+      await expect(page.frameLocator("iframe.mostra-frame").getByTestId("name")).toBeVisible();
+    } finally {
+      client.close();
+    }
+  });
+});
 
 test.describe("a frame whose first handshake fails (Claude review finding 4)", () => {
   test("connects when it can, saving to Mostra, and the shell says Connecting until then", async ({
@@ -140,6 +222,25 @@ test.describe("a frame whose load fails (D157, #66)", () => {
   // random local ports collide with closed connections) shows the browser's error page, which never
   // greets the shell: the shell enters the frame again with a new ticket.
   const enter = (url: URL): boolean => url.pathname === "/_mostra/enter";
+  // The frame's own session read, not the shell's `/a/…/_mostra/session`.
+  const sessionRead = (url: URL): boolean => url.pathname === "/_mostra/session";
+  // D157 item 1 bounds the re-entries of a frame that doesn't greet, at three (RELOAD_LIMIT in
+  // `packages/shell/src/viewer.tsx`); it doesn't promise how many a slow runner needs: a reloaded
+  // frame that greets later than the shell's 6 s wait is entered once more (#174).
+  const RELOAD_LIMIT = 3;
+  /** How many times the shell entered the frame again: at least one, within the bound. */
+  const reEntries = async (page: import("@playwright/test").Page): Promise<number> => {
+    const count = Number(await page.locator("html").getAttribute("data-frame-reloads"));
+    expect(count, "the shell's re-entries (data-frame-reloads)").toBeGreaterThanOrEqual(1);
+    expect(count, "the shell's re-entries (data-frame-reloads)").toBeLessThanOrEqual(RELOAD_LIMIT);
+    if (count > 1) {
+      test.info().annotations.push({
+        type: "issue",
+        description: `#174: the reloaded frame greeted late and the shell entered it ${count} times`,
+      });
+    }
+    return count;
+  };
 
   test("is loaded again, and the page works as if it had loaded the first time", async ({
     page,
@@ -160,7 +261,7 @@ test.describe("a frame whose load fails (D157, #66)", () => {
       await expect(page.locator("html")).toHaveAttribute("data-shell", "ready", {
         timeout: 45_000,
       });
-      await expect(page.locator("html")).toHaveAttribute("data-frame-reloads", "1");
+      await reEntries(page);
       await page.unrouteAll({ behavior: "wait" });
       const frame = page.frameLocator("iframe.mostra-frame");
       await expect(frame.getByTestId("mode")).toHaveText("live");
@@ -180,6 +281,145 @@ test.describe("a frame whose load fails (D157, #66)", () => {
     }
   });
 
+  test("a trusted Submit judges the draft the page confirmed, though the shell's stream lags (#194, #85)", async ({
+    page,
+  }, info) => {
+    test.setTimeout(90_000);
+    const client = await Client.connect(run.socket);
+    try {
+      const own = await publishOwn(client, run.home, info);
+      // The shell's own stream and polls answer nothing, as a stream held back under load or
+      // just reopened with its page: only a read of where the view stands now answers.
+      let held = 0;
+      await page.route("**/a/*/_mostra/v/*/events**", async (route) => {
+        if (route.request().url().includes("wait=0")) return route.fallback();
+        held += 1;
+        await new Promise<void>(() => undefined);
+      });
+      await gotoShell(page, await linkFor(client, own.artifactId, viewerName(info)));
+      await expect(page.locator("html")).toHaveAttribute("data-shell", "ready", {
+        timeout: 45_000,
+      });
+      const frame = page.frameLocator("iframe.mostra-frame");
+      const typing = await watchTyping(page, frame);
+      await frame.getByTestId("name").fill("Ana");
+      await typing.typed("name", "Ana");
+      await saved(page);
+      await page.locator("#mostra-submit").click();
+      // The required answer is in the draft the page confirmed: nothing blocks, and it is sent.
+      await expect(page.locator("#mostra-submit")).toHaveText("Submitted", { timeout: 20_000 });
+      await expect(page.locator("[data-mostra-blockers]")).toHaveCount(0);
+      const done = (await results(client, own.artifactId)) as { answers: Record<string, unknown> };
+      expect(done.answers).toMatchObject({ name: "Ana" });
+      expect(held).toBeGreaterThan(0);
+    } finally {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      client.close();
+    }
+  });
+
+  test("whose document comes up without a layout is entered again, and works (#152)", async ({
+    page,
+  }, info) => {
+    test.setTimeout(90_000);
+    const client = await Client.connect(run.socket);
+    try {
+      const own = await publishOwn(client, run.home, info);
+      // The page's first document has no layout at all, as Chromium left a hosted frame whose
+      // embedding page loaded again under load (#152): its root has no box, though the window has
+      // a size. Every later document of the tab is laid out as usual.
+      await page.addInitScript(() => {
+        if (window.parent === window || location.pathname !== "/") return;
+        if (sessionStorage.getItem("mostra-e2e-unpainted") !== null) return;
+        sessionStorage.setItem("mostra-e2e-unpainted", "1");
+        const hide = (): void => {
+          document.documentElement.style.display = "none";
+        };
+        if (document.documentElement) hide();
+        else {
+          new MutationObserver((_, observer) => {
+            if (!document.documentElement) return;
+            hide();
+            observer.disconnect();
+          }).observe(document, { childList: true });
+        }
+      });
+      await gotoShell(page, await linkFor(client, own.artifactId, viewerName(info)));
+      await expect(page.locator("html")).toHaveAttribute("data-shell", "ready", {
+        timeout: 45_000,
+      });
+      await expect(page.locator("html")).toHaveAttribute("data-frame-repaints", "1");
+      const frame = page.frameLocator("iframe.mostra-frame");
+      await expect(frame.getByTestId("mode")).toHaveText("live");
+      await expect(frame.getByTestId("notes")).toBeVisible();
+      const typing = await watchTyping(page, frame);
+      await frame.getByTestId("notes").fill("after a blank frame");
+      await frame.getByTestId("name").fill("Ana");
+      await typing.typed("notes", "after a blank frame");
+      await typing.typed("name", "Ana");
+      await saved(page);
+      await page.locator("#mostra-submit").click();
+      await expect(page.locator("#mostra-submit")).toHaveText("Submitted");
+      const done = (await results(client, own.artifactId)) as { answers: Record<string, unknown> };
+      expect(done.answers).toMatchObject({ notes: "after a blank frame", name: "Ana" });
+    } finally {
+      client.close();
+    }
+  });
+
+  test("is loaded again as often as it needs within the bound when the reloaded frame greets late (#174)", async ({
+    page,
+  }, info) => {
+    // A slow runner, made deterministic: the first load fails, and the reloaded frame's session
+    // read answers only after 12 s, so it greets past the shell's 6 s wait and the shell enters
+    // it once more. D157 item 1 allows that; the page then works as if it had loaded the first
+    // time. Pinning one re-entry failed this way on slow Windows runners (#174).
+    test.setTimeout(120_000);
+    const client = await Client.connect(run.socket);
+    try {
+      const own = await publishOwn(client, run.home, info);
+      let refused = 0;
+      const refuseOnce = async (route: import("@playwright/test").Route): Promise<void> => {
+        if (refused >= 1) return route.fallback();
+        refused += 1;
+        await route.abort("connectionrefused");
+        await page.unroute(enter, refuseOnce);
+      };
+      let delayed = 0;
+      const delayOnce = async (route: import("@playwright/test").Route): Promise<void> => {
+        if (delayed >= 1) return route.fallback();
+        delayed += 1;
+        await new Promise((resolve) => setTimeout(resolve, 12_000));
+        // The shell has replaced that frame by now, so its request may be gone.
+        await route.fallback().catch(() => undefined);
+      };
+      await page.route(enter, refuseOnce);
+      await page.route(sessionRead, delayOnce);
+      await gotoShell(page, await linkFor(client, own.artifactId, viewerName(info)));
+      await expect(page.locator("html")).toHaveAttribute("data-shell", "ready", {
+        timeout: 90_000,
+      });
+      expect(await reEntries(page)).toBeGreaterThanOrEqual(2);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      const frame = page.frameLocator("iframe.mostra-frame");
+      await expect(frame.getByTestId("mode")).toHaveText("live");
+      const typing = await watchTyping(page, frame);
+      await frame.getByTestId("notes").fill("after a late greeting");
+      await frame.getByTestId("name").fill("Ana");
+      await typing.typed("notes", "after a late greeting");
+      await typing.typed("name", "Ana");
+      await saved(page);
+      await page.locator("#mostra-submit").click();
+      await expect(page.locator("#mostra-submit")).toHaveText("Submitted");
+      const done = (await results(client, own.artifactId)) as { answers: Record<string, unknown> };
+      expect(done.answers).toMatchObject({ notes: "after a late greeting", name: "Ana" });
+      expect(refused).toBe(1);
+      expect(delayed).toBe(1);
+    } finally {
+      client.close();
+    }
+  });
+
   test("isn't replaced when it greets while its new ticket is on its way (the GPT review of MT-02b)", async ({
     page,
   }, info) => {
@@ -191,7 +431,6 @@ test.describe("a frame whose load fails (D157, #66)", () => {
       // 4 and 8 s), and the shell asks for a ticket to load it again meanwhile; that request is
       // held until the frame has greeted, then answered.
       const started = Date.now();
-      const sessionRead = (url: URL): boolean => url.pathname === "/_mostra/session";
       const failForAWhile = async (route: import("@playwright/test").Route): Promise<void> => {
         if (Date.now() - started > 10_000) return route.fallback();
         await route.abort("connectionrefused");
@@ -216,10 +455,14 @@ test.describe("a frame whose load fails (D157, #66)", () => {
         timeout: 40_000,
       });
       await page.unroute(sessionRead, failForAWhile);
-      // The ticket that came after the greeting was dropped: the same frame stays, and works.
+      // Every ticket that came after the greeting was dropped: the same frame stays, and works.
+      // How many the shell asked for isn't the guarantee: a held ticket that ran out of its 10 s
+      // is an attempt of its own, so a slow runner asked for a third (#174). The bound is the
+      // first entry's and RELOAD_LIMIT more.
       await page.waitForTimeout(3_000);
       expect(await page.locator("iframe.mostra-frame").getAttribute("data-mostra-view")).toBe(view);
-      expect(tickets).toBe(2);
+      expect(tickets).toBeGreaterThanOrEqual(2);
+      expect(tickets).toBeLessThanOrEqual(1 + RELOAD_LIMIT);
       const frame = page.frameLocator("iframe.mostra-frame");
       await frame.getByTestId("notes").fill("kept in the frame that greeted");
       await saved(page);
@@ -325,6 +568,36 @@ test.describe("a frame whose load fails (D157, #66)", () => {
       await page.waitForTimeout(8_000);
       expect(refused).toBe(4);
       await page.unrouteAll({ behavior: "wait" });
+    } finally {
+      client.close();
+    }
+  });
+});
+
+test.describe("the suites' recovery when Playwright loses a ready frame (#135)", () => {
+  test("loading the shell's page afresh where it is keeps the view, what it saved, and a working Submit", async ({
+    page,
+  }, info) => {
+    const client = await Client.connect(run.socket);
+    try {
+      const own = await publishOwn(client, run.home, info);
+      const frame = await openInShell(
+        page,
+        await linkFor(client, own.artifactId, viewerName(info)),
+      );
+      await frame.getByTestId("name").fill("Ana");
+      await saved(page);
+      await reopenInShell(page);
+      const again = page.frameLocator("iframe.mostra-frame");
+      await expect(again.getByTestId("name")).toHaveValue("Ana");
+      const typing = await watchTyping(page, again);
+      await again.getByTestId("notes").fill("after a fresh load");
+      await typing.typed("notes", "after a fresh load");
+      await saved(page);
+      await page.locator("#mostra-submit").click();
+      await expect(page.locator("#mostra-submit")).toHaveText("Submitted");
+      const done = (await results(client, own.artifactId)) as { answers: Record<string, unknown> };
+      expect(done.answers).toMatchObject({ name: "Ana", notes: "after a fresh load" });
     } finally {
       client.close();
     }

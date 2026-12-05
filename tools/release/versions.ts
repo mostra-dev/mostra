@@ -44,16 +44,22 @@ export function group(root: string = ROOT): string[] {
   return config.fixed[0] ?? [];
 }
 
-/** Each workspace package's manifest path, by name. */
+/** The folders that hold the workspace's published packages: the packages and the plugins. */
+const PACKAGE_FOLDERS = ["packages", "plugins"] as const;
+
+/** Each workspace package's manifest path, by name, wherever it lives. */
 function manifests(root: string): Map<string, string> {
   const out = new Map<string, string>();
-  for (const dir of readdirSync(join(root, "packages"))) {
-    const path = join(root, "packages", dir, "package.json");
-    try {
-      const name = (JSON.parse(readFileSync(path, "utf8")) as { name: string }).name;
-      out.set(name, path);
-    } catch {
-      // not a package
+  for (const folder of PACKAGE_FOLDERS) {
+    if (!existsSync(join(root, folder))) continue;
+    for (const dir of readdirSync(join(root, folder))) {
+      const path = join(root, folder, dir, "package.json");
+      try {
+        const name = (JSON.parse(readFileSync(path, "utf8")) as { name: string }).name;
+        out.set(name, path);
+      } catch {
+        // not a package
+      }
     }
   }
   return out;
@@ -293,6 +299,30 @@ export function apply(version: string, root: string = ROOT): void {
       .replace(SKILL_METADATA_VERSION, `$1${version}$2`);
     if (pinned !== text) writeFileSync(file, pinned);
   }
+  setServerJsonVersion(root, version);
+}
+
+/**
+ * The MCP Registry's entry (`server.json`, WP-26) names the release it describes, and its npm
+ * package the CLI at that release: both move with the group.
+ */
+function setServerJsonVersion(root: string, version: string): void {
+  const path = join(root, "server.json");
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (error) {
+    // A checkout from before the entry has none (one read, no check before it: CodeQL's race).
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  const server = JSON.parse(text) as {
+    version: string;
+    packages?: { registryType: string; version?: string }[];
+  };
+  server.version = version;
+  for (const pkg of server.packages ?? []) if (pkg.registryType === "npm") pkg.version = version;
+  writeFileSync(path, `${JSON.stringify(server, null, 2)}\n`);
 }
 
 /**

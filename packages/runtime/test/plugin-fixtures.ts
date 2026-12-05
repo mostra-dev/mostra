@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PLUGIN_CONTRACTS } from "@mostra/protocol/plugin";
+import { oklch, THEME_REVISION } from "@mostra/themes";
 import type { FixturePackage } from "./registry.ts";
 
 const contractDir = (name: string): string =>
@@ -43,7 +44,127 @@ export function pluginFixtures(): FixturePackage[] {
   const exporter = contractPackage("exporter");
   const command = contractPackage("cli-command");
   const list = base(exporter, command);
-  return [...list, ...reviewFixtures(list)];
+  return [...list, ...reviewFixtures(list), ownMcpApp(), themePlugin(), anchorPlugin()];
+}
+
+/** The primary colour the fixture theme gives (D181 item 4): a dark teal at AA on white. */
+export const HARBOR_PRIMARY = oklch(0.42, 0.09, 200);
+
+/**
+ * The bytes of the fixture theme's face, which a page wearing it serves from the plugin: past the
+ * build's 4 KiB inlining limit, as every real face is, so it is a file of the page's own.
+ */
+export const HARBOR_FACE = `wOF2 harbor display, a fixture\n${"harbor ".repeat(1024)}`;
+
+/**
+ * A plugin that contributes a theme layer (D181 item 4): a primary colour and a display face of
+ * its own, its file in the plugin's own package, as a marketplace's theme would arrive.
+ */
+function themePlugin(): FixturePackage {
+  const layer = {
+    revision: THEME_REVISION,
+    id: "harbor",
+    name: "Harbor",
+    description: "A fixture layer: a teal main action and a display face of its own.",
+    modes: { light: { primary: HARBOR_PRIMARY, ring: HARBOR_PRIMARY } },
+    faces: {
+      display: {
+        family: "Harbor Display",
+        fallback: "ui-serif, serif",
+        files: [
+          {
+            file: "fonts/harbor-display.woff2",
+            weight: "400 700",
+            style: "normal",
+            unicodeRange: "U+0000-00FF",
+          },
+        ],
+      },
+    },
+  };
+  return {
+    name: "mostra-fixture-theme",
+    version: "1.0.0",
+    manifest: {
+      type: "module",
+      license: "MIT",
+      mostra: {
+        name: "dev.mostra.fixtures/theme",
+        contracts: {},
+        contributes: { themes: [{ theme: "./themes/harbor.json" }] },
+        license: "MIT",
+      },
+    },
+    files: {
+      "themes/harbor.json": JSON.stringify(layer),
+      "fonts/harbor-display.woff2": HARBOR_FACE,
+    },
+  };
+}
+
+/**
+ * A plugin contributing an anchor provider (WP-20): comments on a seat of a seat map anchor to the
+ * seat's name, found again wherever the seat is drawn.
+ */
+function anchorPlugin(): FixturePackage {
+  const provider = [
+    "export const seats = {",
+    `  contract: { name: "anchor-provider", version: ${JSON.stringify(implemented("anchor-provider"))} },`,
+    '  id: "fixture-seat",',
+    '  kind: "seat",',
+    '  matches: ({ target }) => target.closest("[data-seat]") !== null,',
+    "  serialize: ({ target }) => {",
+    '    const seat = target.closest("[data-seat]");',
+    '    return seat ? { anchor: { seat: seat.getAttribute("data-seat") }, label: "Seat" } : undefined;',
+    "  },",
+    "  resolve: ({ anchor, root }) => {",
+    '    const seat = [...root.querySelectorAll("[data-seat]")].find((node) => node.getAttribute("data-seat") === anchor.seat);',
+    "    return seat ? { element: seat } : undefined;",
+    "  },",
+    "};",
+    "",
+  ].join("\n");
+  return {
+    name: "mostra-fixture-anchors",
+    version: "1.0.0",
+    manifest: {
+      type: "module",
+      license: "MIT",
+      mostra: {
+        name: "dev.mostra.fixtures/anchors",
+        contracts: { "anchor-provider": `^${range("anchor-provider")}` },
+        contributes: {
+          anchorProviders: [{ id: "fixture-seat", entry: "./providers/seats.js", export: "seats" }],
+        },
+        license: "MIT",
+      },
+    },
+    files: { "providers/seats.js": provider },
+  };
+}
+
+/**
+ * A plugin with an MCP App exporter of its own (exporter ID `mcp-app`): installed for the home,
+ * it takes the place of the one every home has (D175 item 3).
+ */
+function ownMcpApp(): FixturePackage {
+  return {
+    name: "mostra-fixture-own-app",
+    version: "1.0.0",
+    manifest: {
+      type: "module",
+      license: "MIT",
+      mostra: {
+        name: "dev.mostra.fixtures/own-app",
+        contracts: { exporter: `^${range("exporter")}` },
+        contributes: { exporters: [{ id: "mcp-app", entry: "./exporter.js" }] },
+        license: "MIT",
+      },
+    },
+    files: {
+      "exporter.js": `export default { contract: { name: "exporter", version: ${JSON.stringify(implemented("exporter"))} }, id: "mcp-app", output: { mediaType: "text/html;profile=mcp-app", layout: "directory" }, async export({ version }) { return { files: [{ path: "index.html", content: "<!doctype html><title>own app</title>" }, { path: "mcp-app.json", content: JSON.stringify({ uri: "ui://mostra/view/" + version.versionId, _meta: { ui: { prefersBorder: true } } }) }], entry: "index.html" }; } };\n`,
+    },
+  };
 }
 
 /** An exporter entry stamped by hand, returning one file. */

@@ -5,11 +5,13 @@
  * set (D91) or to the artifact's lock layout (D95), so an artifact needs no `package.json` (AU-03).
  * Nothing in the artifact runs.
  */
+
+import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
-import { mkdir, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { createDiagnostic, type Diagnostic } from "@mostra/protocol";
+import { createDiagnostic, type Diagnostic, isDemoBuild } from "@mostra/protocol";
 import tailwind from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { build, type InlineConfig, type PluginOption } from "vite";
@@ -18,11 +20,20 @@ import type { FieldCoverage } from "../coverage.ts";
 import {
   type BuildRequest,
   type BuildResponse,
+  type KitBuild,
   LIVE_DECLARATION,
   type ServerFunctionEntry,
   STAGING_FILES,
   type VersionRegistry,
 } from "../types.ts";
+import {
+  entryStylesheet,
+  hostTokensElement,
+  kitAssetsPlugin,
+  kitPeersPlugin,
+  kitResolvePlugin,
+  themeAttributes,
+} from "./kit.ts";
 import {
   type BuildInputs,
   confinePlugin,
@@ -36,14 +47,14 @@ import { type ScanResult, scanArtifact } from "./scan.ts";
 /** Where generated build files live inside the staging directory (never in the snapshot). */
 export const GENERATED = ".mostra-build";
 
-export const html = (title: string, versionId: string): string =>
+export const html = (title: string, versionId: string, attributes = "", head = ""): string =>
   `<!doctype html>
-<html lang="en">
+<html lang="en"${attributes}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="mostra-version" content="${versionId}" />
-    <title>${title.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</title>
+    <title>${title.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</title>${head}
   </head>
   <body>
     <div id="root"></div>
@@ -53,17 +64,44 @@ export const html = (title: string, versionId: string): string =>
 `;
 
 /**
+ * The version's demos for its page (D185 item 6): `<meta name="mostra-demos">` naming each demo
+ * built from its source and how it routes, so `useDemo` knows what the version holds and a demo
+ * it doesn't declare is `MOSTRA_DEMO_UNKNOWN`. Nothing for a version without demos.
+ */
+export function demosElement(demos: BuildRequest["manifest"]["demos"]): string {
+  const facts: Record<string, { routing: "history" | "hash" }> = {};
+  for (const [name, spec] of Object.entries(demos ?? {})) {
+    if (isDemoBuild(spec)) facts[name] = { routing: spec.routing ?? "history" };
+  }
+  if (Object.keys(facts).length === 0) return "";
+  const content = JSON.stringify(facts).replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  return `\n    <meta name="mostra-demos" content="${content}" />`;
+}
+
+/**
  * The client entry: hands the page, or the `pages/` routes inside the entry's layout (D57), to the
  * client runtime, which picks the history mode for its delivery target (D111), connects to the
  * shell over the bridge, reports the current page and `mostra/ready` (SH-04), and installs
  * `window.storage` (D53). A single page never loads React Router.
  */
 export function clientEntry(
-  request: Pick<BuildRequest, "entry" | "entryHasDefault">,
+  request: Pick<BuildRequest, "entry" | "entryHasDefault"> & { readonly kit?: KitBuild },
   scan: ScanResult,
 ): string {
   const source = (file: string): string => JSON.stringify(`../source/${file}`);
   const lines = [`import "./styles.css";`];
+  // The anchor providers the artifact's plugins contribute, registered before the page mounts
+  // (D172, WP-20): comments then anchor in their terms.
+  const providers = request.kit?.anchorProviders ?? [];
+  if (providers.length > 0) {
+    lines.push(`import { registerAnchorProvider } from "@mostra/react";`);
+    providers.forEach((provider, index) => {
+      lines.push(
+        `import * as anchorProvider${index} from ${JSON.stringify(provider.file.replaceAll("\\", "/"))};`,
+        `registerAnchorProvider(anchorProvider${index}[${JSON.stringify(provider.export)}]);`,
+      );
+    });
+  }
   if (scan.pages.length === 0) {
     lines.push(
       `import { mountArtifact } from "@mostra/react";`,
@@ -100,9 +138,12 @@ export function withPackageUses(
   };
   const openReasons = [
     ...fields.openReasons,
-    ...[...new Set(uses.map((use) => packageOf(use.importer)))].map((name) => ({
-      reason: `the package ${name} uses @mostra/react's field hooks`,
-    })),
+    ...[
+      ...new Set(
+        uses.filter((use) => use.reason === undefined).map((use) => packageOf(use.importer)),
+      ),
+    ].map((name) => ({ reason: `the package ${name} uses @mostra/react's field hooks` })),
+    ...uses.flatMap((use) => (use.reason !== undefined ? [{ reason: use.reason }] : [])),
   ];
   return { ...fields, open: openReasons.length > 0, openReasons };
 }
@@ -164,9 +205,13 @@ export function diagnose(error: unknown, sourceDir: string): Diagnostic {
 }
 
 export function baseConfig(
-  request: Pick<BuildRequest, "stagingDir">,
+  request: Pick<BuildRequest, "stagingDir" | "kit">,
   sourceDir: string,
+  /** The real directories of the build's packages (`BuildInputs.packageRoots`). */
+  packages: readonly string[],
   plugins: PluginOption[],
+  /** Plugins that watch every import as written, so they run before the kit's resolution. */
+  observers: PluginOption[] = [],
 ): InlineConfig {
   return {
     root: request.stagingDir,
@@ -179,13 +224,30 @@ export function baseConfig(
     base: "/",
     mode: "production",
     resolve: {
-      alias: [{ find: /^@\//, replacement: `${sourceDir}/` }],
+      // `@/…` in a stylesheet (`@import`, `url()`) as in code: Vite resolves a stylesheet's
+      // imports with its aliases and never a plugin (Opus review of WP-18, finding 4). The alias
+      // hands code's `@/…` on as a path in the artifact's root, which the kit's resolution below
+      // takes the same way, falling back to the kit's registry.
+      // A theme's faces (`FACE_PREFIX`) come from the build's own packages, its warm set's or its
+      // lockfile's, whichever package carried the theme.
+      alias: [
+        { find: /^@\//, replacement: `${sourceDir}/` },
+        { find: /^@mostra:face\//, replacement: `${request.stagingDir}/node_modules/` },
+      ],
       dedupe: ["react", "react-dom"],
     },
     // Settings given here are never searched for: no PostCSS config, from anywhere above the
     // home, is loaded or run (VR-01). Tailwind is a plugin of its own.
     css: { postcss: {} },
-    plugins,
+    // `@/…` is the artifact's root, then the kit's registry for its base (ROUND-3 §1.1).
+    // A kit module's on-demand libraries are the artifact's, from its lockfile (WP-19).
+    plugins: [
+      ...observers,
+      kitResolvePlugin(sourceDir, request.kit),
+      kitPeersPlugin(request.stagingDir, packages),
+      kitAssetsPlugin(request.stagingDir),
+      ...plugins,
+    ],
   };
 }
 
@@ -266,10 +328,19 @@ export async function buildSpa(input: BuildRequest): Promise<BuildResponse> {
   await linkDirectory(request.nodeModules, join(request.stagingDir, "node_modules"));
   await writeFile(
     join(request.stagingDir, "index.html"),
-    html(request.manifest.title, request.versionId),
+    html(
+      request.manifest.title,
+      request.versionId,
+      themeAttributes(request.kit),
+      hostTokensElement(request.kit) + demosElement(request.manifest.demos),
+    ),
   );
   await writeFile(join(generated, "entry.js"), clientEntry(request, scan));
-  await writeFile(join(generated, "styles.css"), `@import "tailwindcss" source("../source");\n`);
+  await writeFile(join(generated, "theme.css"), request.kit.themeCss);
+  await writeFile(
+    join(generated, "styles.css"),
+    entryStylesheet(generated, sourceDir, request.kit),
+  );
   if (scan.hasLive) await writeFile(join(generated, "mostra-env.d.ts"), LIVE_DECLARATION);
 
   const serverModules = new Map<string, readonly ServerFunctionEntry[]>(
@@ -283,19 +354,37 @@ export async function buildSpa(input: BuildRequest): Promise<BuildResponse> {
   } catch {
     runtimeDir = undefined;
   }
+  let kitDir: string | undefined;
+  try {
+    kitDir = await realpath(join(request.nodeModules, "@mostra", "kit"));
+  } catch {
+    kitDir = undefined;
+  }
   try {
     await build({
-      ...baseConfig(request, sourceDir, [
-        fieldHookUsePlugin(
-          { sourceDir, generatedDir: generated, ...(runtimeDir ? { runtimeDir } : {}) },
-          hookUses,
-        ),
-        confinePlugin(inputs),
-        mdxPlugin(),
-        serverClientStubPlugin(serverModules, sourceDir),
-        react(),
-        tailwind(),
-      ]),
+      ...baseConfig(
+        request,
+        sourceDir,
+        inputs.packageRoots,
+        [
+          confinePlugin(inputs),
+          mdxPlugin(),
+          serverClientStubPlugin(serverModules, sourceDir),
+          react(),
+          tailwind(),
+        ],
+        [
+          fieldHookUsePlugin(
+            {
+              sourceDir,
+              generatedDir: generated,
+              ...(runtimeDir ? { runtimeDir } : {}),
+              ...(kitDir ? { kitDir } : {}),
+            },
+            hookUses,
+          ),
+        ],
+      ),
       // The artifact's public/ is served as-is at the root (INTERFACES §2.1).
       publicDir: join(sourceDir, "public"),
       build: {
@@ -308,13 +397,27 @@ export async function buildSpa(input: BuildRequest): Promise<BuildResponse> {
   } catch (error) {
     return { ok: false, diagnostics: [diagnose(error, sourceDir)] };
   }
+  // Served frames (WP-20, ARCHITECTURE §8): every other HTML page of the version carries the
+  // review agent, so comments on a frame that shows one anchor in its content.
+  const reviewAgent = runtimeDir
+    ? await injectReviewAgent(
+        join(request.outDir, "client"),
+        join(runtimeDir, "dist", "review-agent.js"),
+        // A version with demos keeps the agent's file for them (D185 item 5), page or not.
+        Object.keys(request.manifest.demos ?? {}).length > 0,
+      )
+    : undefined;
 
   const server = scan.serverModules.size > 0 || scan.hasLive;
   if (server) {
     await writeFile(join(generated, "server-entry.js"), serverEntry(scan));
     try {
       await build({
-        ...baseConfig(request, sourceDir, [confinePlugin(inputs), mdxPlugin(), react()]),
+        ...baseConfig(request, sourceDir, inputs.packageRoots, [
+          confinePlugin(inputs),
+          mdxPlugin(),
+          react(),
+        ]),
         publicDir: false,
         // Packages stay external (Vite's default for a server build, D135): the worker resolves
         // them from the layout this build resolved them in (the warm set's, or the lockfile's,
@@ -349,6 +452,57 @@ export async function buildSpa(input: BuildRequest): Promise<BuildResponse> {
     terminals: Object.keys(request.manifest.terminals ?? {}).sort(),
     demos: Object.keys(request.manifest.demos ?? {}).sort(),
     fields: withPackageUses(scan.fields, hookUses),
+    ...(reviewAgent !== undefined ? { reviewAgent } : {}),
   };
   return { ok: true, registry, server };
+}
+
+/**
+ * Adds the review agent to every HTML page of a client build but its own `index.html` (WP-20):
+ * the agent is copied into `assets/` under a name its content decides, and each page loads it
+ * before its own scripts. Answers the agent's path in the build, or `undefined` when the build
+ * has no other page or the runtime carries no agent.
+ */
+export async function injectReviewAgent(
+  clientDir: string,
+  agentFile: string,
+  keep = false,
+): Promise<string | undefined> {
+  const pages: string[] = [];
+  const walk = async (dir: string): Promise<void> => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) await walk(path);
+      else if (/\.html?$/i.test(entry.name) && path !== join(clientDir, "index.html"))
+        pages.push(path);
+    }
+  };
+  await walk(clientDir);
+  if (pages.length === 0 && !keep) return undefined;
+  let agent: Buffer;
+  try {
+    agent = await readFile(agentFile);
+  } catch {
+    return undefined;
+  }
+  const name = `assets/mostra-review-agent-${createHash("sha256").update(agent).digest("hex").slice(0, 10)}.js`;
+  await mkdir(join(clientDir, "assets"), { recursive: true });
+  await writeFile(join(clientDir, name), agent);
+  // Inline in each page: a frame the artifact sandboxes has an opaque origin, whose requests carry
+  // no session, so it couldn't fetch the agent; its own document still loads, the agent with it.
+  // The file stays for what carries it by name: a version's demos (D185 item 5).
+  // An agent whose text an HTML parser would end early (never the case today) goes by name.
+  const code = agent.toString("utf8");
+  const tag = /<\/script|<!--/i.test(code)
+    ? `<script src="/${name}"></script>`
+    : `<script>${code}</script>`;
+  for (const page of pages) {
+    const html = await readFile(page, "utf8");
+    const head = /<head[^>]*>/i.exec(html);
+    const injected = head
+      ? `${html.slice(0, head.index + head[0].length)}${tag}${html.slice(head.index + head[0].length)}`
+      : `${tag}${html}`;
+    await writeFile(page, injected);
+  }
+  return name;
 }

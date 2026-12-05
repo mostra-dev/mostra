@@ -6,6 +6,8 @@
  * (D06, SH-01, SH-02).
  */
 import {
+  type AnchorPosition,
+  type AnchorRect,
   type AnyBridgeMessage,
   type Bridge,
   type ControlRequest,
@@ -13,7 +15,6 @@ import {
   type FieldsParams,
   type FlushResult,
   type FrameTicket,
-  type HostedChrome,
   MCP_APPS_PROTOCOL_VERSION,
   mostraControlsRequest,
   mostraFieldFocus,
@@ -23,10 +24,15 @@ import {
   mostraFrameSessionFailed,
   mostraPage,
   mostraReady,
+  mostraReviewPositions,
+  mostraReviewSelection,
+  mostraSurfaces,
   mostraVersionAvailable,
   type OrphanedField,
+  type ReviewSurface,
   type SubmitBlocker,
   type UiInitializeResult,
+  uiHostContextChanged,
   uiInitialize,
   uiInitialized,
   uiOpenLink,
@@ -45,16 +51,22 @@ import {
   carryOver,
   choose,
   frameTicket,
+  reportPerformance,
   ShellError,
   type ShellSession,
   setFollow,
+  signOutViewer,
   submit,
 } from "./api.ts";
+import { currentAppearance, onAppearance } from "./appearance.ts";
+import { bootMark } from "./boot-marks.ts";
 import {
   AppearanceButton,
+  type DeliveryLine,
   FoldButton,
   HostedFooter,
   Interstitial,
+  PageLoading,
   PausedNotice,
   SenderLine,
   StatusIndicator,
@@ -62,7 +74,15 @@ import {
   ViewerChip,
 } from "./chrome.tsx";
 import { frameEntries } from "./entries.ts";
-import { hosted, interstitialPassed, passInterstitial, sessionUnstored } from "./hosted.ts";
+import {
+  hosted,
+  interstitialPassed,
+  keepSignOut,
+  markSignedOut,
+  passInterstitial,
+  routeBrowserKey,
+  sessionUnstored,
+} from "./hosted.ts";
 import { MostraMark } from "./icons.tsx";
 import { openLink } from "./links.ts";
 import type { ShellTarget } from "./location.ts";
@@ -71,12 +91,11 @@ import {
   applyControlRequests,
   blockers as blockersOf,
   choiceOf,
-  deliveryView,
   type FrameKind,
   initialState,
-  receiptOf,
   showsChoose,
   showsSubmit,
+  submissionStanding,
   submitRevision,
   type ViewState,
   withControlRequest,
@@ -84,16 +103,18 @@ import {
   withSnapshot,
   withSubmission,
 } from "./model.ts";
+import { CommentButton, ReviewLayer, ReviewPanel, useReview } from "./review.tsx";
 import { openStream, readSnapshot } from "./stream.ts";
 import {
   BANNER_WORDS,
   BLOCKER_WORDS,
   CONTROL_WORDS,
+  DELIVERY_WORDS,
   DEV_WORDS,
   FRAME_WORDS,
   HOSTED_WORDS,
+  LOADING_WORDS,
   ORPHAN_WORDS,
-  RECEIPT_WORDS,
   SERVER_WORDS,
   STATUS_WORDS,
   submitProblem,
@@ -102,6 +123,7 @@ import {
 /** Marks `<html>` for people's tools and Mostra's tests (see `shell.tsx`). */
 export function mark(state: string, attributes: Record<string, string> = {}): void {
   const root = document.documentElement;
+  if (state !== "" && root.dataset["shell"] !== state) bootMark(state);
   if (state !== "") root.dataset["shell"] = state;
   for (const [key, value] of Object.entries(attributes)) root.dataset[key] = value;
 }
@@ -113,6 +135,12 @@ const ORPHANS_REFRESH_MS = 150;
 
 /** How long the shell waits for its own stream to see the frame's last save. */
 const CATCH_UP_MS = 5_000;
+
+/** How many times a page whose frame came up without a layout enters it again (#152). */
+const REPAINT_LIMIT = 2;
+
+/** How long after a page greets the shell its loading sign may stay without the page's ready (#289). */
+const OPENING_MAX_MS = 15_000;
 
 /** How many times within {@link REENTRY_WINDOW_MS} the frame is loaded again at its version. */
 const REENTRY_LIMIT = 3;
@@ -198,9 +226,11 @@ function frameSandbox(): string {
   return FRAME_SANDBOX_TOKENS.filter((token) => probe.supports(token)).join(" ");
 }
 
-function hostContext(): UiInitializeResult["hostContext"] {
+function hostContext(ticket: FrameTicket): UiInitializeResult["hostContext"] {
   return {
-    theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+    // The shell's own light or dark, the person's choice or the device's (D181 item 5).
+    theme: currentAppearance(),
+    ...(ticket.hostStyles ? { styles: { variables: ticket.hostStyles.variables } } : {}),
     displayMode: "fullscreen",
     availableDisplayModes: ["fullscreen"],
     locale: navigator.language,
@@ -228,6 +258,21 @@ interface FrameHandlers {
   onFields(params: FieldsParams): void;
   onControl(request: ControlRequest): boolean;
   onPage(path: string): void;
+  /**
+   * The page rendered (`mostra/ready`): its review agent listens from now on, so the overlay
+   * tracks its anchors only then (WP-20).
+   */
+  /**
+   * The page said it is ready, with the errors it raised by then and whether its document has a
+   * layout (`painted`; #152).
+   */
+  onReady(errors: number, painted: boolean): void;
+  /** Where the page says the tracked comment anchors are (WP-20). */
+  onPositions(positions: readonly AnchorPosition[]): void;
+  /** The review sets the page shows (WP-20). */
+  onSurfaces(sets: readonly ReviewSurface[]): void;
+  /** Where the words the viewer selected on the page are, or that the selection ended. */
+  onSelection(rect: AnchorRect | undefined): void;
   /** The frame loaded another version than its view's (D98 item 5). */
   onWrongVersion(): void;
   /** A frame greeted the shell (`ui/initialize`), whatever its version: called at once. */
@@ -285,6 +330,7 @@ function Frame(props: {
           const loaded = (params as { mostra?: { versionId?: string } }).mostra?.versionId;
           // At once, not in a microtask or a render: a ticket asked for before this greeting
           // must never replace the frame (the second GPT review of MT-02b, finding 2).
+          bootMark("greeted");
           handlersRef.current.onGreeted();
           if (loaded !== undefined && loaded !== ticket.version.id) {
             queueMicrotask(() => handlersRef.current.onWrongVersion());
@@ -297,7 +343,7 @@ function Frame(props: {
             protocolVersion: MCP_APPS_PROTOCOL_VERSION,
             hostInfo: { name: "mostra-shell", version: "0" },
             hostCapabilities: { openLinks: {} },
-            hostContext: hostContext(),
+            hostContext: hostContext(ticket),
             mostra: viewContext(ticket),
           };
           return result;
@@ -319,13 +365,29 @@ function Frame(props: {
       },
       onNotification: (message, params) => {
         if (message === uiInitialized) mark("initialized");
-        if (message === mostraReady) mark("ready");
+        if (message === mostraReady) {
+          // The page marks the shell ready itself (`onReady`), once it has a layout (#152).
+          const ready = params as { errors?: unknown; painted?: unknown };
+          handlersRef.current.onReady(
+            Math.max(0, Math.min(10_000, Number(ready.errors) || 0)),
+            ready.painted !== false,
+          );
+        }
         if (message === mostraFields) handlersRef.current.onFields(params as FieldsParams);
         if (message === mostraPage) handlersRef.current.onPage((params as { path: string }).path);
         if (message === mostraFrameSessionFailed) {
           handlersRef.current.onFrameSessionFailed(params as { reason: string; message: string });
         }
         if (message === mostraFrameSessionEntered) handlersRef.current.onFrameSessionEntered();
+        if (message === mostraReviewPositions) {
+          handlersRef.current.onPositions((params as { positions: AnchorPosition[] }).positions);
+        }
+        if (message === mostraReviewSelection) {
+          handlersRef.current.onSelection((params as { rect?: AnchorRect }).rect);
+        }
+        if (message === mostraSurfaces) {
+          handlersRef.current.onSurfaces((params as { sets: ReviewSurface[] }).sets);
+        }
       },
       onRejected: () => {
         rejections += 1;
@@ -333,7 +395,10 @@ function Frame(props: {
       },
     });
     onBridge(bridge);
+    // The shell's light or dark reaches the page as a host's theme does (D181 item 5).
+    const stopAppearance = onAppearance((theme) => bridge.notify(uiHostContextChanged, { theme }));
     return () => {
+      stopAppearance();
       onBridge(undefined);
       bridge.close();
     };
@@ -414,87 +479,6 @@ function Orphans(props: { readonly orphans: readonly OrphanedField[] }): ReactEl
   );
 }
 
-/** The submission receipt (IN-13, D47): Mostra's record and each host's delivery, kept apart. */
-function Receipt(props: {
-  readonly state: ViewState;
-  readonly chrome?: HostedChrome | undefined;
-}): ReactElement | null {
-  const submission = receiptOf(props.state);
-  if (!submission) return null;
-  const time = new Date(submission.at).toLocaleTimeString(undefined, { timeStyle: "medium" });
-  // On a hosted link the respondent learns that the answer was sent, and nothing about its
-  // delivery, which only the owner sees (D165 item 1a, IN-13 for hosted links).
-  if (hosted()) {
-    return (
-      <aside className="mostra-receipt" data-mostra-receipt="sent" aria-live="polite">
-        <h2>{RECEIPT_WORDS.sent}</h2>
-        <ul>
-          <li className="mostra-ok">
-            <time dateTime={submission.at}>{time}</time>
-          </li>
-        </ul>
-        {/* One quiet line, where the server's operator turns it on (D161), as text. */}
-        {props.chrome?.afterSubmit !== undefined && (
-          <p className="mostra-after-submit" data-mostra-after-submit="">
-            {props.chrome.madeWith?.href?.startsWith("https:") ? (
-              <a href={props.chrome.madeWith.href} rel="noopener noreferrer" target="_blank">
-                {props.chrome.afterSubmit}
-              </a>
-            ) : (
-              props.chrome.afterSubmit
-            )}
-          </p>
-        )}
-      </aside>
-    );
-  }
-  const view = deliveryView(submission);
-  const title =
-    view.kind === "delivered"
-      ? RECEIPT_WORDS.delivered
-      : view.kind === "pending"
-        ? RECEIPT_WORDS.pending
-        : view.kind === "undeliverable"
-          ? RECEIPT_WORDS.undeliverable
-          : RECEIPT_WORDS.submitted;
-  return (
-    <aside className="mostra-receipt" data-mostra-receipt={view.kind} aria-live="polite">
-      <h2>{title}</h2>
-      <ul>
-        <li className="mostra-ok">
-          <span>{RECEIPT_WORDS.saved}</span>
-          <time dateTime={submission.at}>{time}</time>
-        </li>
-        {(submission.deliveries ?? [])
-          .filter((delivery) => delivery.owner !== "")
-          .map((delivery) => (
-            <li
-              key={delivery.deliveryId}
-              className={
-                delivery.state === "delivered"
-                  ? "mostra-ok"
-                  : delivery.state === "pending"
-                    ? "mostra-wait"
-                    : "mostra-bad"
-              }
-              data-mostra-delivery={delivery.state}
-            >
-              {delivery.state === "delivered"
-                ? RECEIPT_WORDS.deliveredTo(delivery.owner)
-                : delivery.state === "pending"
-                  ? RECEIPT_WORDS.pendingTo(delivery.owner)
-                  : RECEIPT_WORDS.undeliverableTo(delivery.owner, delivery.reason)}
-            </li>
-          ))}
-      </ul>
-      <p className="mostra-footnote">
-        {RECEIPT_WORDS.footnote(submission.version)}
-        {submission.staleView ? ` ${RECEIPT_WORDS.stale(props.state.latest.number)}` : ""}
-      </p>
-    </aside>
-  );
-}
-
 /** The page around one view. */
 export function ViewerPage(props: {
   readonly target: ShellTarget;
@@ -553,10 +537,16 @@ export function ViewerPage(props: {
   const [shownAt, setShownAt] = useState(() => Date.now());
   const [armedFor, setArmedFor] = useState<number | undefined>();
   const latestStateRef = useLatest(state);
+  /** How many times a frame without a layout was entered again (#152). */
+  const repaints = useRef(0);
+  /** Whether this page sent its one performance report (#167). */
+  const performanceSent = useRef(false);
 
   const onBridge = useCallback((next: Bridge | undefined) => {
     bridge.current = next;
   }, []);
+  const bridgeOf = useCallback(() => bridge.current, []);
+  const refreshReview = useRef<() => Promise<void>>(async () => undefined);
   // A worker-mode frame first loads its bootstrap page (D70), whose load isn't the page's: the
   // page's wait starts once the bootstrap says it entered.
   const [bootstrapping, setBootstrapping] = useState(ticket.mode === "worker");
@@ -661,6 +651,15 @@ export function ViewerPage(props: {
       onSnapshot: (snapshot) => setState((current) => withSnapshot(current, snapshot)),
       onEvents: (events) => {
         setState((current) => withEvents(current, events));
+        // A comment someone made or changed that this page may see (WP-20).
+        // A submission may close the draft, and its comments with it.
+        if (
+          events.some(
+            (event) => event.type.startsWith("review.") || event.type === "submission.created",
+          )
+        ) {
+          void refreshReview.current();
+        }
         // Another tab's submission: the receipt reads it whole.
         if (events.some((event) => event.type === "submission.created")) {
           void readSnapshot(target.apiBase, ticket.viewId).then((snapshot) => {
@@ -855,6 +854,42 @@ export function ViewerPage(props: {
     void setFollow(target.apiBase, session.csrf, next).catch(() => setFollowing(!next));
   };
 
+  // The review overlay (WP-20): its threads, pins and panel, for a link that may review.
+  const reviews = session.scopes.includes("review") && ticket.target !== "verify";
+  const [surfaces, setSurfaces] = useState<readonly ReviewSurface[]>([]);
+  // The view whose page reported `mostra/ready`: a new view waits for its own.
+  const [pageReady, setPageReady] = useState<string | undefined>();
+  // A page that greeted the shell and still hasn't said it rendered after this long (one that
+  // threw while mounting) shows what it has: the loading sign never covers a page for good.
+  const [openedLongView, setOpenedLongView] = useState<string | undefined>();
+  const openedLong = openedLongView === ticket.viewId;
+  useEffect(() => {
+    if (frameKind !== "runtime") return;
+    const view = ticket.viewId;
+    const timer = setTimeout(() => setOpenedLongView(view), OPENING_MAX_MS);
+    return () => clearTimeout(timer);
+  }, [frameKind, ticket.viewId]);
+  const review = useReview({
+    apiBase: target.apiBase,
+    csrf: session.csrf,
+    viewId: ticket.viewId,
+    page: state.page,
+    bridge: bridgeOf,
+    agent: frameKind === "runtime" && pageReady === ticket.viewId,
+    enabled: reviews,
+  });
+  useLayoutEffect(() => {
+    refreshReview.current = review.refresh;
+  });
+  const candidateLabels = new Map(
+    surfaces.flatMap((set) =>
+      set.candidates.map((candidate) => [
+        `${set.id}/${candidate.id}`,
+        candidate.label ?? candidate.id,
+      ]),
+    ),
+  );
+
   const handlers: FrameHandlers = {
     onFields: (params) =>
       setState((current) => ({
@@ -874,6 +909,41 @@ export function ViewerPage(props: {
       // Whether it shows depends on the view's ticket only, which no event changes.
       return withControlRequest(latestStateRef.current, request, now).shown;
     },
+    onReady: (errors, painted) => {
+      // A page whose document came up without a layout (Chromium, a cross-origin frame whose
+      // embedding page loaded again under load, #152) shows the viewer a blank frame that takes no
+      // input: nothing the viewer typed is in it, so it is entered again, at most twice per page.
+      if (!painted && repaints.current < REPAINT_LIMIT) {
+        repaints.current += 1;
+        mark("", { frameRepaints: String(repaints.current) });
+        void entries
+          .enter((signal) =>
+            frameTicket(target.apiBase, session.csrf, ticket.version.number, signal),
+          )
+          .then((next) => {
+            if (next === undefined) return;
+            setFocusFrame(frameHasFocus());
+            setTicket(next);
+          })
+          .catch(() => setProblem(FRAME_WORDS.unreachable));
+        return;
+      }
+      mark("ready");
+      setPageReady(ticket.viewId);
+      // One report per page, where the server's operator asks for it (#167): how long the page
+      // took to be ready from the shell's own start, and its errors; nothing of the viewer.
+      if (chrome?.performance && !performanceSent.current) {
+        performanceSent.current = true;
+        void reportPerformance(target.apiBase, session.csrf, {
+          versionId: ticket.version.id,
+          loadMs: Math.round(performance.now()),
+          errors,
+        }).catch(() => undefined);
+      }
+    },
+    onPositions: (positions) => review.onPositions(positions),
+    onSurfaces: (sets) => setSurfaces(sets),
+    onSelection: (rect) => review.onSelection(rect),
     onPage: (path) => {
       setState((current) => ({ ...current, page: path }));
       mark("", { shellPage: path });
@@ -919,6 +989,51 @@ export function ViewerPage(props: {
     },
   };
 
+  /**
+   * Signs this page out (MT-06): what the frame holds is saved first, as the account's; the page's
+   * session goes back to this browser's anonymous viewer for the route; and the frame enters again
+   * with a ticket for that viewer, which ends the frame session that acted as the account. The
+   * next sign-in on this page asks the person to name themselves again.
+   */
+  const signOutPage = async (): Promise<void> => {
+    const routeId = target.routeId;
+    if (routeId === undefined) return;
+    await flushFrame("switch");
+    const answer = await signOutViewer(
+      target.apiBase,
+      session.csrf,
+      await routeBrowserKey(routeId),
+    );
+    markSignedOut(routeId);
+    mark("", { shellSignedOut: "yes" });
+    // On to the API origin's own sign-out, so this browser's sign-in there ends too and the next
+    // person signs in through their provider, then back to this page (MT-06's review).
+    const away =
+      answer.signOut !== undefined
+        ? keepSignOut(routeId, answer.signOut, location.pathname)
+        : undefined;
+    if (away !== undefined) {
+      location.assign(away);
+      return;
+    }
+    // Every ticket asked for now is the anonymous viewer's; one the frame's greeting dropped is
+    // asked for again, so the frame never stays the account's.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const next = await entries.enter((signal) =>
+        frameTicket(target.apiBase, session.csrf, ticket.version.number, signal),
+      );
+      if (next === undefined) continue;
+      reloads.current = 0;
+      setFocusFrame(frameHasFocus());
+      setTicket(next);
+      return;
+    }
+    // The page is signed out already: a frame that couldn't enter again mustn't stay the
+    // account's, so the page loads again, its session (stored, as a signed-in page's is) entering
+    // as the anonymous viewer.
+    location.reload();
+  };
+
   const doSubmit = async (): Promise<void> => {
     if (!armedRef.current) return;
     setConfirming(false);
@@ -932,8 +1047,22 @@ export function ViewerPage(props: {
         setProblem(submitProblem(refused.problem));
         return;
       }
-      if (flushed) await caughtUp(Number(flushed.revision));
-      const current = latestStateRef.current;
+      let current = latestStateRef.current;
+      if (flushed) {
+        await caughtUp(Number(flushed.revision));
+        current = latestStateRef.current;
+        // A stream still behind the revision the page confirmed (the shell's page just loaded, a
+        // poll held back under load) would judge required answers from a draft older than what
+        // the viewer saw, and refuse a Submit nothing blocks (#194, #85): the shell reads its own
+        // source once more, now, before it judges.
+        if (current.revision < Number(flushed.revision)) {
+          const snapshot = await readSnapshot(target.apiBase, ticket.viewId);
+          if (snapshot) {
+            setState((latest) => withSnapshot(latest, snapshot));
+            current = withSnapshot(current, snapshot);
+          }
+        }
+      }
       const found = blockersOf(current, flushed?.blockers ?? []);
       if (found.length > 0) {
         setBlocked(found);
@@ -954,6 +1083,7 @@ export function ViewerPage(props: {
         String(revision),
       );
       setState((latest) => withSubmission(latest, submission));
+      void refreshReview.current();
     } catch (error) {
       if (error instanceof ShellError && error.code === "MOSTRA_SUBMIT_ALREADY") {
         const existing = (error.body as { submission?: ViewState["submission"] } | undefined)
@@ -1046,11 +1176,33 @@ export function ViewerPage(props: {
   // "Connecting…" until then, never a "Saved" nobody confirmed (Claude review finding 4), and once
   // the answer is in, sent. A version built before WP-07 reports none, and none is shown.
   const saveState = frameKind === "loading" ? "connecting" : state.save;
-  const statusKind: StatusKind =
-    submitted && state.submission !== undefined ? "sent" : (saveState as StatusKind);
-  const statusWords =
-    statusKind === "sent" && chrome ? RECEIPT_WORDS.sent : STATUS_WORDS[statusKind];
+  // Where the submission stands, in place of a receipt over the page (D175 item 12): while the
+  // draft is what was submitted, the status says Submitted, then each host's delivery (IN-13), or
+  // on a hosted link only that the answer was sent (D165 item 1a).
+  // Any hosted link, with the operator's chrome or without (a self-hosted server with no operator
+  // module): its respondent learns that the answer was sent, never its delivery (D165 item 1a;
+  // WP-20's review, finding 8).
+  const standing = submissionStanding(state, hosted() || Boolean(chrome));
+  const statusKind: StatusKind = standing?.kind ?? (saveState as StatusKind);
+  const statusWords = STATUS_WORDS[statusKind];
+  const deliveryLines: DeliveryLine[] = (standing?.deliveries ?? []).map((delivery) => ({
+    key: delivery.deliveryId,
+    state: delivery.state,
+    text:
+      delivery.state === "delivered"
+        ? DELIVERY_WORDS.deliveredTo(delivery.owner)
+        : delivery.state === "pending"
+          ? DELIVERY_WORDS.pendingTo(delivery.owner)
+          : DELIVERY_WORDS.undeliverableTo(delivery.owner, delivery.reason),
+  }));
+  const staleNote =
+    standing?.stale === true ? DELIVERY_WORDS.stale(state.latest.number) : undefined;
   const showsStatus = frameKind !== "legacy";
+  // The page is opening (#289): until it says it is ready, the frame is covered with a quiet
+  // loading sign, never over a page that can't say so (a version built before WP-07), a problem the
+  // viewer is told, or a page that greeted long ago and never said it rendered.
+  const opening =
+    pageReady !== ticket.viewId && frameKind !== "legacy" && problem === undefined && !openedLong;
 
   return (
     <div className="mostra-page" data-mostra-folded={folded ? "" : undefined}>
@@ -1075,14 +1227,22 @@ export function ViewerPage(props: {
             apiBase={target.apiBase}
             csrf={session.csrf}
             routeId={target.routeId}
+            onSignOut={signOutPage}
           />
         )}
+        {reviews && <CommentButton review={review} />}
         <div
           className="mostra-actionbar"
           data-mostra-dock={submitShown || chooses.length > 0 ? "" : undefined}
         >
           {showsStatus && (
-            <StatusIndicator kind={statusKind} words={statusWords} save={saveState} />
+            <StatusIndicator
+              kind={statusKind}
+              words={statusWords}
+              save={saveState}
+              deliveries={deliveryLines}
+              {...(staleNote !== undefined ? { stale: staleNote } : {})}
+            />
           )}
           {(submitShown || chooses.length > 0) && (
             <div
@@ -1146,6 +1306,18 @@ export function ViewerPage(props: {
         </div>
       </header>
       <PausedNotice ticket={ticket} />
+      {/* After an answer is sent, one quiet line, where the server's operator turns it on (D161). */}
+      {chrome?.afterSubmit !== undefined && standing?.kind === "sent" && (
+        <div className="mostra-following mostra-after-submit" data-mostra-after-submit="">
+          {chrome.madeWith?.href?.startsWith("https:") ? (
+            <a href={chrome.madeWith.href} rel="noopener noreferrer" target="_blank">
+              {chrome.afterSubmit}
+            </a>
+          ) : (
+            chrome.afterSubmit
+          )}
+        </div>
+      )}
       {chrome && sessionUnstored() && (
         <div className="mostra-banner mostra-warn" data-mostra-storage="unsaved" role="status">
           <div>{HOSTED_WORDS.storageFull}</div>
@@ -1222,15 +1394,27 @@ export function ViewerPage(props: {
         {/* One frame element per view: a switch or a re-entry loads a new browsing context instead
             of navigating the old one, so it adds no entry to the tab's history (Back never takes
             the frame to a spent ticket) and nothing of the old page lingers. */}
-        <Frame
-          key={ticket.viewId}
-          focus={focusFrame}
-          title={session.artifact.title}
-          ticket={ticket}
-          handlers={handlers}
-          onBridge={onBridge}
-          onLoaded={onFrameLoaded}
-        />
+        <div className="mostra-frame-box" data-mostra-commenting={review.mode ? "" : undefined}>
+          <Frame
+            key={ticket.viewId}
+            focus={focusFrame}
+            title={session.artifact.title}
+            ticket={ticket}
+            handlers={handlers}
+            onBridge={onBridge}
+            onLoaded={onFrameLoaded}
+          />
+          {opening && <PageLoading label={LOADING_WORDS.page} />}
+          {reviews && <ReviewLayer review={review} page={state.page} />}
+        </div>
+        {reviews && review.panel && (
+          <ReviewPanel
+            review={review}
+            apiBase={target.apiBase}
+            candidates={candidateLabels}
+            page={state.page}
+          />
+        )}
         {(problem !== undefined || blocked.length > 0) && (
           <aside
             className="mostra-problem"
@@ -1265,7 +1449,6 @@ export function ViewerPage(props: {
             )}
           </aside>
         )}
-        <Receipt state={state} chrome={chrome} />
         <Orphans orphans={orphans} />
       </main>
       {chrome && !folded && (

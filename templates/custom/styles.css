@@ -1,0 +1,170 @@
+/* This page's own design: no theme, no kit, only this file over Tailwind's baseline. */
+
+.invite {
+  --ink: #111214;
+  --paper: #ffffff;
+  --signal: #e63312;
+  --quiet: #5c5f66;
+  --line: #d9dadd;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 960px) {
+  .invite {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
+  }
+}
+
+.poster {
+  padding: 3rem 1.5rem 2rem;
+  display: grid;
+  align-content: space-between;
+  gap: 2.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+@media (min-width: 960px) {
+  .poster {
+    padding: 4rem 3.5rem;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+  }
+}
+
+.kicker {
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+
+.date {
+  font-size: clamp(5rem, 16vw, 11rem);
+  line-height: 0.85;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+}
+
+.date span {
+  color: var(--signal);
+}
+
+.title {
+  font-size: clamp(1.75rem, 4vw, 2.75rem);
+  line-height: 1.05;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  max-width: 14ch;
+  text-wrap: balance;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  font-size: 0.95rem;
+}
+
+.facts dt {
+  color: var(--quiet);
+  font-size: 0.8rem;
+}
+
+.answer {
+  padding: 2rem 1.5rem 3rem;
+  display: grid;
+  align-content: start;
+  gap: 1.75rem;
+  max-width: 34rem;
+}
+
+@media (min-width: 960px) {
+  .answer {
+    padding: 4rem 3.5rem;
+  }
+}
+
+.answer h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.answer p {
+  color: var(--quiet);
+  text-wrap: pretty;
+}
+
+.field {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+
+.field input,
+.field textarea {
+  font: inherit;
+  font-size: 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.field input:focus-visible,
+.field textarea:focus-visible,
+.choice:has(input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--ink);
+}
+
+.choice {
+  display: grid;
+  place-items: center;
+  min-height: 3.25rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease-out,
+    color 150ms ease-out;
+}
+
+.choice + .choice {
+  border-left: 1px solid var(--ink);
+}
+
+.choice:hover {
+  background: #f1f1f2;
+}
+
+.choice:has(input:checked) {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.count {
+  font-size: 0.9rem;
+  color: var(--quiet);
+}
+
+.count strong {
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .choice {
+    transition: none;
+  }
+}

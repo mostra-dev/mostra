@@ -1,8 +1,10 @@
 import * as z from "zod";
 import { ArtifactId } from "../../ids.ts";
+import { DocumentRevision, FieldState } from "../../interaction.ts";
 import { defineMethod, type MethodDefinition } from "../../method.ts";
 import { SubmissionPolicy } from "../../policy.ts";
 import { wireRegistry } from "../../wire-registry.ts";
+import type { StateGetResult } from "../state/get.ts";
 
 /** One built file of a version: `[path, executable, sha256, size]` (DATA_MODEL §2). */
 export type ListingEntry = readonly [
@@ -49,6 +51,13 @@ export interface HostedPushParams {
   readonly artifactId: string;
   /** The version to host. */
   readonly version: VersionPush;
+  /**
+   * The artifact's shared state, sent with a share's first push (MT-09, #232): the hosted home
+   * starts at this revision with these fields, in the step that completes the push, unless it
+   * holds a newer revision it never handed back (`MOSTRA_REMOTE_STATE_NOT_CARRIED`). Absent: the
+   * hosted copy keeps whatever it holds.
+   */
+  readonly state?: StateGetResult;
   /** Makes a retry idempotent; the push is idempotent by version ID anyway. */
   readonly requestId?: string;
 }
@@ -108,6 +117,9 @@ const params: z.ZodType<HostedPushParams> = z
   .object({
     artifactId: ArtifactId.schema,
     version: VersionPush,
+    state: z
+      .object({ revision: DocumentRevision, fields: z.record(z.string(), FieldState) })
+      .exactOptional(),
     requestId: z.string().min(1).exactOptional(),
   })
   .register(wireRegistry, { id: "HostedPushParams" });

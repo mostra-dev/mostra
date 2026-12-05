@@ -32,8 +32,12 @@ const DEVICE_INTERVAL_S = 5;
 const ROTATION_GRACE_MS = 30_000;
 /** An authorization code lives a minute (OAuth 2.1 §4.1.2: short-lived). */
 const CODE_TTL_MS = 60_000;
-/** How long a used or expired code is kept to recognize its reuse (an hour). */
-const CODE_KEPT_MS = 60 * 60 * 1000;
+/**
+ * How long a used or expired code is kept to recognize its reuse (an hour): a code presented a
+ * second time revokes the grant its first presentation made (D167 item 22), so the sweep removes a
+ * code only once this has passed after its expiry (`sweep.ts`, MT-06).
+ */
+export const CODE_KEPT_MS: number = 60 * 60 * 1000;
 
 /** User codes: eight letters a person can't confuse (RFC 8628 §6.1), shown as `ABCD-EFGH`. */
 const USER_CODE_LETTERS = "BCDFGHJKLMNPQRSTVWXZ";
@@ -336,10 +340,14 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
       hash,
     );
 
-  /** An account the operator names: kept in the directory under the operator's own ID. */
+  /**
+   * An account the operator names: kept in the directory under the operator's own ID. The
+   * identity's address is never kept (D176, the Claude Opus review of MT-05): the operator module
+   * received it from `accounts.resolve` and keeps what it needs, and nothing here reads it.
+   */
   const operatorAccount = (
     db: LedgerDb,
-    identity: { provider: string; subject: string; name?: string; email?: string },
+    identity: { provider: string; subject: string; name?: string },
     account: string,
     name: string | undefined,
     status: "active" | "suspended",
@@ -354,15 +362,14 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
       iso(now()),
     );
     db.run(
-      `INSERT INTO identity (provider, subject, account_id, email, name, linked_at, verified_by, verified_recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO identity (provider, subject, account_id, name, linked_at, verified_by, verified_recorded_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (provider, subject) DO UPDATE SET account_id = excluded.account_id,
-           email = excluded.email, name = excluded.name, verified_by = excluded.verified_by,
+           name = excluded.name, verified_by = excluded.verified_by,
            verified_recorded_at = excluded.verified_recorded_at`,
       identity.provider,
       identity.subject,
       account,
-      identity.email ?? null,
       identity.name ?? null,
       iso(now()),
       verifiedBy ?? null,
@@ -972,12 +979,9 @@ export function createAuthorization(options: AuthorizationOptions): Authorizatio
 
     issueCode(grant) {
       const code = secret();
+      // Codes are kept a while after use to recognize a second presentation; the periodic sweep
+      // drops them after that (`sweep.ts`, MT-06), never a request.
       directory.write((db) => {
-        // Codes are kept a while after use to recognize a second presentation, then dropped.
-        db.run(
-          "DELETE FROM token WHERE kind = 'code' AND expires_at < ?",
-          iso(now() - CODE_KEPT_MS),
-        );
         db.run(
           "INSERT INTO token (hash, kind, expires_at, data_json) VALUES (?, 'code', ?, ?)",
           hashSecret(code),

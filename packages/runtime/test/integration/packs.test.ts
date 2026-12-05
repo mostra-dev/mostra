@@ -37,6 +37,8 @@ import {
 } from "../support.ts";
 
 const SHADCN = fileURLToPath(new URL("../fixtures/shadcn/", import.meta.url));
+/** shadcn 4.23.0's base-nova and radix-nova items the kit pins, raw and as its CLI installed them. */
+const KIT_UPSTREAM = fileURLToPath(new URL("../../../kit/upstream/shadcn/", import.meta.url));
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 /** shadcn's form for a header read from the environment, `${ACME_TOKEN}`, spelled out. */
 const ACME_TOKEN_REFERENCE = ["$", "{ACME_TOKEN}"].join("");
@@ -99,7 +101,11 @@ beforeAll(async () => {
     // shadcn's registry: /r/styles/<style>/<name>.json
     const item = /^\/r\/styles\/([^/]+)\/([^/]+)\.json$/.exec(url.pathname);
     if (item) {
-      const file = join(SHADCN, "styles", item[1] as string, `${item[2]}.json`);
+      // shadcn's own styles of the kit's pins (#219) as its registry serves them, then the fixtures.
+      const pinned = join(KIT_UPSTREAM, item[1] as string, `${item[2]}.json`);
+      const file = existsSync(pinned)
+        ? pinned
+        : join(SHADCN, "styles", item[1] as string, `${item[2]}.json`);
       if (!existsSync(file)) return void response.writeHead(404).end();
       return void response
         .writeHead(200, { "content-type": "application/json" })
@@ -315,6 +321,43 @@ describe("shadcn's own items, unchanged (EX-03)", () => {
     expect(lock).toContain("class-variance-authority");
   });
 
+  it("rewrites a base-nova or radix-nova item's icons and style markers byte for byte as shadcn's CLI does (#219)", async () => {
+    const target = await start();
+    for (const style of ["base-nova", "radix-nova"]) {
+      const dir = artifact();
+      const result = ok<PackResult>(
+        await target.client.call("pack/add", {
+          artifact: { path: dir },
+          specs: [
+            `${base}/r/styles/${style}/accordion.json`,
+            `${base}/r/styles/${style}/dropdown-menu.json`,
+          ],
+        }),
+      );
+      expect(result.files.map((file) => file.path).sort()).toEqual([
+        "components/ui/accordion.tsx",
+        "components/ui/dropdown-menu.tsx",
+      ]);
+      for (const file of result.files) {
+        const written = readFileSync(join(dir, file.path), "utf8");
+        // No placeholder, no marker: what shadcn 4.23.0's CLI wrote for these items.
+        expect(written, file.path).not.toMatch(/IconPlaceholder|\bcn-(?!font-heading)[a-z]/);
+        expect(written, file.path).toBe(
+          readFileSync(
+            join(KIT_UPSTREAM, style, "installed", "ui", file.path.split("/").pop() as string),
+            "utf8",
+          ),
+        );
+      }
+      // The page builds with them, lucide's icons from the warm set.
+      writeFileSync(
+        join(dir, "index.tsx"),
+        'import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";\nexport default function Page() { return <Accordion><AccordionItem value="a"><AccordionTrigger>A</AccordionTrigger><AccordionContent>a</AccordionContent></AccordionItem></Accordion>; }\n',
+      );
+      ok(await target.client.call("artifact/publish", { source: { path: dir } }));
+    }
+  }, 240_000);
+
   it("puts a block's page in pages/ when the artifact has routes, importing its component where it landed", async () => {
     const target = await start();
     const dir = artifact({
@@ -458,6 +501,86 @@ describe("shadcn's own items, unchanged (EX-03)", () => {
     );
     expect(npm.items).toEqual([]);
     expect(npm.packages).toMatchObject([{ name: "@mostra/react", warm: true }]);
+  });
+});
+
+describe("the kit's parts by name (D181 item 7, KT-03)", () => {
+  const KIT = fileURLToPath(new URL("../../../kit/registry/", import.meta.url));
+
+  it("copies a kit part for the artifact's base, with its kit dependencies, byte for byte", async () => {
+    const target = await start();
+    const dir = artifact();
+    const asked = requests.length;
+    const result = ok<PackResult>(
+      await target.client.call("pack/add", { artifact: { path: dir }, specs: ["dialog"] }),
+    );
+    // The dialog needs the kit's button: its bare dependency is the kit's, not shadcn's.
+    expect(result.items.map((item) => item.name)).toEqual(["button", "dialog"]);
+    for (const file of ["components/ui/button.tsx", "components/ui/dialog.tsx"]) {
+      expect(readFileSync(join(dir, file), "utf8"), file).toBe(
+        readFileSync(join(KIT, "base", file), "utf8"),
+      );
+    }
+    // Nothing was asked of shadcn's registry.
+    expect(requests.slice(asked)).toEqual([]);
+    expect(result.packages.every((pkg) => pkg.warm)).toBe(true);
+
+    // A Radix artifact gets Radix's.
+    const radix = artifact({
+      "index.tsx":
+        'import { defineArtifact } from "@mostra/react";\nexport const artifact = defineArtifact({ title: "Radix", kit: { base: "radix" } });\nexport default function Page() { return <p>Hello</p>; }\n',
+    });
+    // `pack/kit` names the items an artifact's base offers, so a client tells them from npm
+    // packages (Opus review 9): Base UI's `toast` is only in its base.
+    const kitOf = async (path?: string) =>
+      ok<{ base: string; items: string[] }>(
+        await target.client.call("pack/kit", path === undefined ? {} : { artifact: { path } }),
+      );
+    const baseKit = await kitOf(dir);
+    expect(baseKit.base).toBe("base");
+    expect(baseKit.items).toEqual(
+      expect.arrayContaining(["button", "dialog", "toast", "mostra-questionnaire"]),
+    );
+    expect(baseKit.items).not.toContain("zod");
+    const radixKit = await kitOf(radix);
+    expect(radixKit.base).toBe("radix");
+    expect(radixKit.items).toEqual(expect.arrayContaining(["button", "sonner", "mostra-layout"]));
+    expect(radixKit.items).not.toContain("toast");
+    expect((await kitOf()).base).toBe("base");
+    ok(await target.client.call("pack/add", { artifact: { path: radix }, specs: ["button"] }));
+    expect(readFileSync(join(radix, "components/ui/button.tsx"), "utf8")).toBe(
+      readFileSync(join(KIT, "radix", "components/ui/button.tsx"), "utf8"),
+    );
+    expect(readFileSync(join(radix, "components/ui/button.tsx"), "utf8")).not.toBe(
+      readFileSync(join(KIT, "base", "components/ui/button.tsx"), "utf8"),
+    );
+
+    // The copy wins, and the page builds with it.
+    writeFileSync(
+      join(dir, "index.tsx"),
+      'import { Button } from "@/components/ui/button";\nexport default function Page() { return <Button>Go</Button>; }\n',
+    );
+    ok(await target.client.call("artifact/publish", { source: { path: dir } }));
+  });
+
+  it("keeps a name the kit lacks, or one with a version, an npm package", async () => {
+    const target = await start();
+    const dir = artifact();
+    const result = ok<PackResult>(
+      await target.client.call("pack/add", {
+        artifact: { path: dir },
+        specs: ["mostra-questionnaire", "fixture-engine@2.0.0"],
+      }),
+    );
+    // The questionnaire comes with the module it reads (inside a Page it titles itself as a
+    // section, #242), as shadcn adds an item's registry dependencies; never with the layout, whose
+    // copy in an artifact may predate it (Opus review of WP-19, finding 3).
+    expect(result.items.map((item) => item.name)).toEqual([
+      "mostra-page-context",
+      "mostra-questionnaire",
+    ]);
+    expect(existsSync(join(dir, "components/mostra/questionnaire.tsx"))).toBe(true);
+    expect(result.packages.map((pkg) => pkg.name)).toContain("fixture-engine");
   });
 });
 

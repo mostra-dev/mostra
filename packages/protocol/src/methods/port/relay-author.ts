@@ -5,7 +5,8 @@ import { wireRegistry } from "../../wire-registry.ts";
 /**
  * What remote MCP may ask an owner instance to do for it (INTERFACES §18.8, D165 item 5): the
  * authoring methods of the host protocol, and the owner's workspace (`McpWorkspace`, its root and
- * its artifacts' files) and verify's screenshots, which only that machine holds.
+ * its artifacts' files), verify's screenshots and a version's MCP App, which only that machine
+ * holds or makes.
  */
 export const RELAY_AUTHOR_METHODS = [
   "artifact/create",
@@ -16,7 +17,13 @@ export const RELAY_AUTHOR_METHODS = [
   "workspace/allocate",
   "workspace/read",
   "workspace/apply",
+  // A fingerprint of an artifact's files, so a verify answers only for its source (#157).
+  "workspace/fingerprint",
   "verify/screenshot",
+  // A review comment's crop, rendered by the owner's verify runner from what the hosted home sends
+  // (WP-20, D183 item 4): `{ artifactId, versionId, threadId, viewId, viewerId, anchor, draft,
+  // state }` → `{ png, width, height }`.
+  "review/crop",
 ] as const;
 
 /** One of {@link RELAY_AUTHOR_METHODS}. */

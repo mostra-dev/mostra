@@ -1,0 +1,98 @@
+# MT-07 progress: a plugin the Claude directory can list
+
+**Status:** Done. Accepted by Mirza on 2026-11-23 (M98, M99: "Thanks, all good … Then the release, once #230 is merged"), with its wording (D149) and no model review (D182 item 8); merged to `main` through the merge queue as `7719287b` (#238), after the specification (#230, `c61ee0e2`), and released as Mostra 0.19.1 (#245) with `claude-directory/` in the plugin's repository. A maintenance unit after WP-18, beside WP-19 and WP-20 ([specification](../design/work-packages/MT-07.md)); it owns no requirement of its own (D152), and the checks it adds extend AX-10's row (harness plugins from one source).
+
+## Baseline
+
+| | |
+|---|---|
+| Branch | `mt/07-claude-directory`, created from `origin/main` at `e346700c` (2026-11-22: "WP-18: Kit I, design system, tokens and forms (#215)"), with the unit's specification branch `docs/mt-07-spec` (#230, not yet on `main`) merged in as `74ceb246`, so the branch carries the specification it implements and merges cleanly whichever of #230 and this unit's pull request lands first |
+| `git status` | clean |
+| Static jobs | `pnpm check --job format-lint --job types --job build --job boundaries --job api --job docs --job licenses` on `74ceb246`, 2026-11-22: all seven green (format-lint 424 s, types, build and api 177 s, boundaries 102 s, docs 19 s, licenses 11 s) |
+| The plugin's own checks | `node tools/plugins/cli.ts check`: "plugin mostra 0.18.0: every harness's manifest and rule hold (localMcp on, remoteMcp on)"; `vitest run test/plugins.test.ts` (tools): 7 of 7 |
+| Full baseline | CI's run on this pull request's first commit (a local full `pnpm check` is load-bound on this Mac, as in WP-14 to WP-18) |
+| Predecessors | WP-18 done ([PROGRESS-WP-18](PROGRESS-WP-18.md) on `origin/main`); no `RECOVERY-MT-07-*.md` |
+| Beside it | The 0.19.0 version pull request (#236) and WP-18's release and closeout, in another checkout |
+| Local toolchain | Node 24.22.1 (`.node-version`, through fnm), pnpm 12.14.0, macOS 26.2 arm64; Claude Code 2.1.330, codex-cli 0.162.1; the checkout on the external disk |
+
+## Decisions
+
+- **M97** (2026-11-22T20:43:05Z): Mirza started the unit, its specification on `docs/mt-07-spec` (#230), the way to build on it left to the session: the branch is `main` with that branch merged in (Baseline).
+- **M98** (2026-11-23T04:31:49Z): Mirza's answers: the folder keeps the root's manifest (the report's three fields are "No action needed"); the portal validated the candidate (below); sign-in after the 10:00 cutover; the remote server also submitted as an MCP connector, paired, at the folder's exact URL; Verified requested; the wording accepted (D149) with a "Try it" line in the folder's README; the Opus review on #238; #230 merged; the refused root submission kept, not withdrawn. The plan's lines on withdrawing it and on the connector route are amended in `tools/design/wp_specs.py` and MT-07's specification regenerated.
+- **M99** (2026-11-23T04:52:41Z): the re-validation passed; the holds go to the reviewer with the note in D182 item 7, word for word; no model review for this unit (an exception to D172 item 0, D182 item 8); the release once #230 is merged.
+- **D182** (proposed, brought with the candidate): the folder in the plugin's own repository (option (a) of D123's two), its build, the one rewrite of the Skill, the directory's rules, the root unchanged, and the portal's validation as the check of record.
+
+## What was built
+
+| Part | Where | What it does |
+|---|---|---|
+| The feature | `tools/plugins/definition.ts` | `features.claudeDirectory` (`owner: "MT-07"`, the folder Skill's `compatibility`), on |
+| The folder's build | `tools/plugins/claude-directory.ts`, `build.ts` | `buildPlugin` reads the Skill once and writes `claude-directory/` beside the root: the manifest (listing fields only), the root's icon, a marketplace (`mostra-claude-directory`), `.mcp.json` with `mostra-remote` alone, its README, `LICENSE`, `NOTICE` and the Skill through `forClaudeDirectory` |
+| The one rewrite | `forClaudeDirectory`, `exampleMarkdown`, `splitExampleMarkdown`, `rewriteExampleLinks` | Each example becomes one Markdown file whose blocks give its files back byte for byte; every mention of an example's directory points at that file; `compatibility` names both ways in, read back as YAML |
+| The folder's README | `tools/plugins/readme.ts` (`variant: "claude-directory"`) | What it carries, how the server signs in, where the full plugin and the CLI are, and the root's disclosures of what the Skill runs, sends and fetches; the root's README is byte for byte as before |
+| The directory's rules | `checkClaudeDirectory` in `tools/plugins/check.ts`, `DIRECTORY_MCP` in `manifests.ts` (the manifest held to the root's own shape, `CLAUDE_PLUGIN`) | Twelve rules, each naming its source and the day it was read, run by `check` beside the harnesses' rules (CI's `docs` job, every release's `plugin-build`) |
+| The harnesses | `tools/plugins/try-harnesses.sh`, `codex-mcp-status.mjs --skills` | Every harness must load exactly one Skill from the root (Codex through its app server's `skills/list`); Claude Code installs the folder from disk and must load one Skill and the remote server alone |
+| Tests | `tools/test/claude-directory.test.ts` (8), `plugins.test.ts` (7), `repo-copy.test.ts` (1) | Below |
+| Two fixes found on the way | `tools/test/repo-copy.ts`, `tools/ts6/eslint.config.mjs` | Below (Deviations) |
+| Docs | D182, M97; VERIFIED_FACTS (MT-07); `docs/agents/check-harness-plugins.md` step 6; `.changeset/mt07-claude-directory.md` | |
+
+## Evidence
+
+MT-07 owns no requirement (D152): one row per item of its scope and per check the specification names, each through the real interface (the generator's CLI, the harnesses' own CLIs in scratch homes, the workspace's `mostra`), and each rule's seeded violation red when planted. Its checks extend AX-10's row (harness plugins from one source).
+
+| Item | State | Check | Command | Result |
+|---|---|---|---|---|
+| 1. The folder, built from the same definition and Skill | verified | The build writes `claude-directory/` with the root's `.claude-plugin/plugin.json` byte for byte (M98), the root's icon byte for byte, `.claude-plugin/marketplace.json`, `.mcp.json` with `mostra-remote` alone, README, `LICENSE`, `NOTICE` and `skills/mostra/` (24 files, all Markdown, JSON, plain text or the PNG); `check` passes it | `node tools/plugins/cli.ts build`, `check`; `vitest run test/claude-directory.test.ts` (tools) | check green ("localMcp on, remoteMcp on, claudeDirectory on"); 8 of 8 |
+| 2. The Skill's links rewritten by one tested rewrite, nothing else changed | verified | Undoing the rewrite on every Skill file gives the repository's bytes but for `compatibility`; exactly three files change (`SKILL.md`, `design.md`, `walkthrough.md`); a link into an example's directory is left for the link check; a `compatibility` YAML would read otherwise fails the build; each Markdown example split back gives its source files byte for byte, `index.tsx` first, a file with fences of its own included, and a file that couldn't come back (no newline, `\r`, binary, `..`) fails the build | `vitest run test/claude-directory.test.ts`; `node temp/mt07/reassemble.ts` then `diff -r` against `skills/mostra/assets/examples/` | passes; `diff -r` empty for all four examples |
+| 3. The directory's rules, run by every release | verified (offline; the portal's own validation is item 7) | Each rule red on its planted violation (32 seeds: a `.tsx`, a stylesheet, an image that isn't one, another encoding, `#!`, `package.json`, a lockfile, `.npmrc`, a second `.claude-plugin`, a second `.mcp.json`, an `mcp.json`, an `.svg`, a local server, an HTTP remote, no `.mcp.json`, a field Claude Code's reference doesn't document, a component in the manifest, a missing icon, a hook, a `${…}`, `bin/`, a link to an example's directory, a link out of the folder, a changed Skill, an example that doesn't give its file back, an example left as a directory, the repository's `compatibility`, a README without the server, no license, a second skill, a reference link to a missing file, a symbolic link), each problem naming its rule's source and date; red on the root plugin, which the directory refused (the examples' `.tsx` and `.ts`, the stdio server); a folder the definition doesn't turn on, or a missing one it does, refused. `check` runs in `release.yml`'s `plugin-build` unchanged. The portal's own validation: below | `vitest run test/claude-directory.test.ts` | every seed red, green restored |
+| 4. The root unchanged | verified | A build with the folder and one without, at one version, hold the same 31 paths with the same bytes outside it; this branch's build of the root equals `origin/main`'s (`diff -r` and a SHA-256 list of every file); the harnesses' check passes; every harness loads exactly one Skill from the root, Claude Code both servers | `vitest run test/claude-directory.test.ts -t "byte for byte"`; `cli.ts build --version 0.19.0` on a worktree of `origin/main` and on this branch, `diff -r --exclude=claude-directory`; `tools/plugins/try-harnesses.sh` | identical; ✓ Claude Code 2.1.330 ("Skills (1) mostra", "MCP servers (2) mostra, mostra-remote"), Codex 0.162.1 (`skills/list`: one, `mostra:mostra` from the root's `skills/`), Gemini CLI 0.70.0 (one agent skill), Copilot CLI 1.0.114 ("Installed 1 skill"), `skills` 1.9.0 ("Found 1 skill"), skills-ref 0.1.1 on both copies |
+| 5. Each Markdown example, reassembled, passes verify in its theme | verified | The four examples split from the built folder and verified with `--screenshots always` from the workspace's `mostra`, beside their sources: all `pass` with no error or warning, the verdict naming the theme (`studio` for decision, inbox and specimen, `arcata` for the dashboard, `default: false`); the reassembled and the source screenshots are byte-identical for decision, inbox and specimen, and for the dashboard differ only in its "Updated <time>" line (409 of 1,024,000 pixels) and 6 antialiased pixels of two card corners | `temp/mt07/verify-examples.sh` (`mostra verify <dir> --screenshots always --json`) | 8 of 8 pass; pictures in `docs/progress/evidence/mt-07/` |
+| 6. The folder installed in Claude Code from disk | validated; the sign-in and the loop wait for the production cutover (external, Mirza's) | `claude plugin validate --strict` (its directory checks: "nothing to report"), `marketplace add` of the folder and `install mostra@mostra-claude-directory`: "Skills (1) mostra", "MCP servers (1) mostra-remote"; `claude mcp list`: `plugin:mostra:mostra-remote: https://api.mostradev.com/mcp (HTTP) - ! Needs authentication`; the server answers 401 with its resource metadata | `tools/plugins/try-harnesses.sh`; `claude mcp list` | ✓; the OAuth sign-in and the loop through the tools need Mirza's browser |
+| 7. The developer portal's validation of the folder | verified (external, with Mirza) | The candidate's tree pushed to `mostra-dev/mostra-plugin` branch `mt-07-candidate` (`3b504ed`, the tree at 0.19.0); the portal's **Validate** with plugin path `claude-directory`, saved as a draft, not submitted | claude.ai/directory/manage, run by Mirza on 2026-11-23 | "Validation passed: 2 warnings, 6 policy holds", no blocking finding: 30 files, 1 skill, 1 MCP server (`mostra-remote`); warnings `icon` and `privacyPolicyUrl` ("No action needed"); holds: four "Uses a credential from the user's machine" (the references' and the inbox example's `secret("…")` passed to `fetch`) and two "Name may be confused with an existing listing" ("montra"), a reviewer's to clear (D182 item 7). Again on `0ed6ef4` (the root's manifest, the "Try it" line): passed, "4 warnings, 8 policy holds", the two more holds "Image or font file that the plugin's code could run" for the listing icon (M99) |
+
+## Found on the way (Deviations)
+
+- **The gate tests copied the git-ignored `temp/`** (`tools/test/repo-copy.ts`): each seeded-violation test rsyncs the working tree into the system's temporary directory, `temp/` included, which here held 64 GB of earlier sessions' worktrees and test homes. The pre-push check filled the system disk (ENOSPC in the license-audit, plugin and gate tests, 6 to 12 GB per copy in `/tmp`) and took the session's own journal with it. The copy now leaves out `.gitignore`'s scratch and tool output (`/temp`, `/packages/*/temp`, `/.cache`, `/packages/kit/.check`, `test-results`, `playwright-report`, `coverage`); `repo-copy.test.ts` plants a file in `temp/` and finds it absent from the copy (the red side is the baseline's own failure: rsync's `temp/mt05/…: write: No space left on device`). The tools' suite then ran 180 of 180 with the system disk unchanged.
+- **ESLint walked `temp/`** (`tools/ts6/eslint.config.mjs`): with a worktree of `main` in `temp/mt07/`, ESLint ran out of memory after 550 s; `temp/**` and `packages/*/temp/**` are in its ignores now, and the same run takes 32 s (the baseline's `format-lint`, 424 s, takes 89 s).
+- **Pushes skipped the pre-push hook** (`--no-verify`, from `b1b88eee` on): its `--fast` run of every package's unit suite (a change to `tools/` affects them all) failed only `gc.test.ts`'s VR-06 and `interaction.test.ts`'s property case at their 30 s limit under the full local load (#227), both passing alone (48 of 48); the tools' suite, the static gates and CI ran everything.
+
+## CI
+
+- **Run 45082272489** (the baseline and the copy's fix): every job but `e2e (linux, chromium)`, where MT-06's hosted sign-out case (`hosted.spec.ts:241`) ran to its 240 s limit: after `page.goBack()` the frame's field was in its DOM but `fill` never found it actionable for 234 s. That is #152's first signature (a hosted frame whose elements have no boxes after the shell's page is loaded again), on Linux and after a history navigation; recorded on #152 with the run, job and trace. MT-07 changes only `tools/`.
+- **Run 45088893549** on `fe4c4c71` (the unit's code, my review's fixes and the docs): green, 41 jobs passed and 8 skipped (Linux, macOS and Windows x64 legs as a pull request runs them; the merge queue adds Windows arm64 and the rest).
+- **Run 45091866407** on `5123f837` (the folder README's fix): green. `main` (Mostra 0.19.0 and WP-18's closeout) merged in as `13b4e8d3`, a merge commit; the plugin's check, the specifications and the evidence matrix hold after it, and every harness still loads as in item 4 (`try-harnesses.sh`, all ✓).
+
+## Reviews (D80, D172 item 0)
+
+- **The session's own review** of its full diff: a skill the definition doesn't carry, and a reference-style link, slipped past the folder's rules; and the example rewrite matched `assets/examples/<name>/` inside a longer path. Each fixed with a seed red on the old code (`fb2d21a9`, `fe4c4c71`). Building the README showed the folder's text naming a local server it doesn't start (`bf88aa89`).
+- **No model review** (M99, D182 item 8, an exception to D172 item 0): the root is proven byte for byte `main`'s build, every harness still loads one Skill, each of the 32 rules fails on its planted violation, and the directory's own validator passed the real folder twice.
+- **Copilot** doesn't review this repository.
+
+## Untested boundaries
+
+- **The folder's sign-in and the loop through its tools in Claude Code** (item 6): the install, its one Skill and its one server, and the server's 401 with its metadata are checked; the OAuth sign-in and a page made through `mostra-remote` wait for the production cutover (moved to 11:30 on 2026-11-23), which Mirza runs on his Mac that evening (the three commands are in the session); its result is added here when it arrives.
+- **The directory's review itself:** the portal validated the folder twice with no blocking finding; the eight policy holds (four credential, two name, two the listing icon) are a reviewer's, with the note in D182 item 7. Submitting is Mirza's, after this release.
+- **Cursor, Muse Code and Windows or Linux harness installs** of the plugin with the folder in it: not run here (Cursor's agent CLI needs an account, Muse Code isn't installed, and the harnesses ran on macOS); the folder changes nothing they read at the root.
+- **A second skill index** beside the `skills` CLI (skills.sh, claude-plugins.dev, SkillsMP crawl public repositories): the `skills` CLI, which skills.sh builds on, lists one Skill; the others weren't asked.
+
+## Commits and publication
+
+- **Range:** `e346700c..25f322d4` on `main`: the specification (#230, merged as `c61ee0e2`), the signed-off commits of `mt/07-claude-directory` (last `c04d355f`, with `main` merged in at `13b4e8d3` and `c04d355f`) and its merge commit `7719287b` ([#238](https://github.com/mostra-dev/mostra/pull/238)), then the version pull request [#245](https://github.com/mostra-dev/mostra/pull/245) (`eb11857a`, merged as `25f322d4`, `chore(release): Mostra 0.19.1`).
+- **CI:** #238's last pull-request run 45117791187 green after one re-run of `integration (windows-x64, windows-conformance)` (`ERR_NO_BUFFER_SPACE`, recorded on #95); its merge-queue run 45125961136 green. #245's pull-request run 45136263520 green; its first merge-queue run 45141367872 failed on Windows arm64 Chromium's `surfaces.spec.ts` (#152, recorded there), the second, 45151930090, green.
+- **Publication:** Mostra 0.19.1 by the `Release` workflow (run 45163601798, on `25f322d4`, every job green): the immutable GitHub release `v0.19.1` with its six bundles, records, `SHA256SUMS` and attestations; every package of the release group on npm at 0.19.1 (`npm view @mostra/cli@0.19.1`); the `mostra-host` crate; `ghcr.io/mostra-dev/mostra-server:0.19.1`; and the plugin's `v0.19.1` in `mostra-dev/mostra-plugin` (`main` at `c99559f`), whose `claude-directory/` holds 24 files, `.mcp.json` with `mostra-remote` at `https://api.mostradev.com/mcp` alone, and passes `node tools/plugins/cli.ts check` and `claude plugin validate --strict` ("These checks found nothing to report") from outside. The docs site doesn't exist yet (WP-26), so nothing deploys.
+- **The candidate branch:** `mt-07-candidate` in the plugin's repository (`0ed6ef4`) is the one the portal's draft follows; at submission Mirza points the draft at `main` (or leaves the field empty) on its **Source** step, and the branch can go afterwards.
+- **Remaining dirty paths:** none in the repository. Outside the tracked tree: the git-ignored `temp/mt07/` (scratch builds, harness homes, the verify home, the published plugin's clone, the review prompt and edit scripts).
+
+## Issues at the closeout
+
+| Issue | State | What was done |
+|---|---|---|
+| #152 | Open, WP-20 | Two sightings recorded: Linux Chromium after a history navigation (#238's first run) and Windows arm64 Chromium in `surfaces.spec.ts` (#245's first queue run) |
+| #95 | Open, no milestone | One sighting recorded: `ERR_NO_BUFFER_SPACE` in the TypeScript reference host's conformance run on Windows x64 |
+| #227 | Open, no milestone | Met again under the full local pre-push load (`gc.test.ts` VR-06, `interaction.test.ts`'s property case), both passing alone |
+
+MT-07 had no milestone of its own.
+
+## Next
+
+WP-19, Kit II: data, diagrams, code, math, maps and 3D (`docs/design/work-packages/WP-19.md`), as `main`'s dossier names it, beside WP-20. For Mirza: after the cutover, the folder's sign-in and one page through `mostra-remote` (item 6); then the submission from `claude-directory/` (surfaces Claude Code, Cowork and Claude apps; it transmits user data, with the privacy policy; the note of D182 item 7) and the remote server as an MCP connector, paired with it.

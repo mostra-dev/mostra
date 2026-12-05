@@ -44,12 +44,39 @@ export interface RemoteMcpFeature {
    * one from a plugin that connects to a remote server, and OpenAI's shows it.
    */
   readonly privacyPolicyUrl?: string;
+  /**
+   * Whether the hosted service at `url` is in beta: until its paid plans are generally available
+   * (WP-26). The one switch for the label: the registry's listing (`tools/registry/check.ts`) and
+   * every place the docs site names the hosted service, its sidebar among them (the list in
+   * `tools/test/registry.test.ts`), say "beta" exactly while it is on, so taking it off lists
+   * every place the label comes off.
+   */
+  readonly beta: boolean;
+}
+
+/**
+ * A second build of the plugin for Claude's plugin directory (MT-07): the folder
+ * `claude-directory/` beside the full plugin in the same repository, holding the Skill (its
+ * examples as Markdown) and the remote MCP server and nothing the directory refuses from an
+ * organization that isn't verified (no local server, only Markdown, text, JSON, YAML and images).
+ * The plugin's root stays byte for byte as it is without it.
+ */
+export interface ClaudeDirectoryFeature {
+  readonly enabled: boolean;
+  readonly owner: "MT-07";
+  /**
+   * The folder Skill's `compatibility` field, which names both ways in: a shell that runs `mostra`,
+   * or Mostra's tools from a connector, the only way in on the Claude apps. The repository's Skill
+   * keeps its own.
+   */
+  readonly compatibility: string;
 }
 
 /** The plugin's features. */
 export interface PluginFeatures {
   readonly localMcp: LocalMcpFeature;
   readonly remoteMcp: RemoteMcpFeature;
+  readonly claudeDirectory: ClaudeDirectoryFeature;
 }
 
 /** Everything a harness or directory shows about the plugin. */
@@ -95,8 +122,8 @@ export const PLUGIN: PluginDefinition = {
   longDescription:
     "Mostra is the agent artifact runtime. Your agent writes an ordinary React page (questions, a choice between options, a plan to approve, a report, a dashboard), checks it in a headless browser, and publishes it on your machine behind a private link. People answer in the page; their answers are saved as they type and come back to the agent as results.",
   author: { name: "Mostra", url: "https://github.com/mostra-dev" },
-  homepage: "https://github.com/mostra-dev/mostra",
-  documentationUrl: "https://github.com/mostra-dev/mostra/blob/main/skills/mostra/SKILL.md",
+  homepage: "https://docs.mostradev.com",
+  documentationUrl: "https://docs.mostradev.com/guide",
   supportUrl: "https://github.com/mostra-dev/mostra/issues",
   repository: "https://github.com/mostra-dev/mostra-plugin",
   repositorySlug: "mostra-dev/mostra-plugin",
@@ -125,6 +152,13 @@ export const PLUGIN: PluginDefinition = {
       owner: "WP-30",
       url: "https://api.mostradev.com/mcp",
       privacyPolicyUrl: "https://mostradev.com/privacy",
+      beta: true,
+    },
+    claudeDirectory: {
+      enabled: true,
+      owner: "MT-07",
+      compatibility:
+        "Needs a shell that runs `mostra` (or `npx` with Node.js 22.19 or later) on macOS, Linux or Windows, x64 or arm64, or Mostra's tools from a connector (`artifact_create` and the rest), which is the only way in on the Claude apps.",
     },
   },
 };

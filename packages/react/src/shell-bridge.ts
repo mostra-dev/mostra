@@ -16,11 +16,14 @@ import {
   mostraReady,
   OPEN_LINK_SCHEMES,
   type UiInitializeResult,
+  uiHostContextChanged,
   uiInitialize,
   uiInitialized,
   uiOpenLink,
   type Viewer,
 } from "@mostra/protocol";
+import { inlineOpenLink } from "./runtime/inline-sink.ts";
+import { applyHostContext } from "./runtime/mcp-theme.ts";
 
 /**
  * The version this page's build belongs to: its `<meta name="mostra-version">`, which Mostra's
@@ -96,8 +99,16 @@ export function listenShell(listener: ShellListener): () => void {
 export function connectShell(): Promise<ShellConnection | undefined> {
   connecting ??= (async () => {
     if (typeof window === "undefined" || window.parent === window) return undefined;
+    // A static export and an MCP App have no shell: their frame's host isn't Mostra's, and asking
+    // for a session would only meet its policy (D111, D175).
+    const target = document
+      .querySelector('meta[name="mostra-target"]')
+      ?.getAttribute("content")
+      ?.trim();
+    if (target === "static" || target === "mcp-app") return undefined;
     let session: FrameSession;
     try {
+      bootMark("session-asked");
       const response = await fetch("/_mostra/session", {
         credentials: "same-origin",
         cache: "no-store",
@@ -105,6 +116,7 @@ export function connectShell(): Promise<ShellConnection | undefined> {
       });
       if (!response.ok) return undefined;
       session = (await response.json()) as FrameSession;
+      bootMark("session-read");
     } catch {
       return undefined;
     }
@@ -128,6 +140,7 @@ export function connectShell(): Promise<ShellConnection | undefined> {
     });
     let host: UiInitializeResult;
     try {
+      bootMark("initialize-sent");
       host = await bridge.call(
         uiInitialize,
         {
@@ -142,6 +155,18 @@ export function connectShell(): Promise<ShellConnection | undefined> {
       bridge.close();
       throw error;
     }
+    bootMark("initialized");
+    // The shell is the page's host (D181 item 5): its light or dark, and a host's look where the
+    // page's theme stack names "host", as an MCP Apps host's context is applied.
+    let context: Record<string, unknown> = { ...host.hostContext };
+    applyHostContext(context);
+    listeners.add({
+      notification: (message, params) => {
+        if (message !== uiHostContextChanged) return;
+        context = { ...context, ...(params as Record<string, unknown>) };
+        applyHostContext(context);
+      },
+    });
     bridge.notify(uiInitialized, {});
     return {
       shellOrigin,
@@ -181,14 +206,43 @@ function isViewer(value: unknown): value is Viewer {
 /** How long one attempt at the shell's handshake may take. */
 const HANDSHAKE_TIMEOUT_MS = 10_000;
 
+/** The errors the page raised since this module loaded: uncaught, and unhandled rejections. */
+let pageErrors = 0;
+if (typeof window !== "undefined") {
+  window.addEventListener("error", () => {
+    pageErrors += 1;
+  });
+  window.addEventListener("unhandledrejection", () => {
+    pageErrors += 1;
+  });
+}
+
 /**
- * Tells the shell the page has rendered (`mostra/ready`), after the next frame paints. The
- * client runtime calls it right after mounting the page.
+ * Whether this document was laid out as if its frame weren't shown: a window with a size whose
+ * root has no box at all, which Chromium has done to a cross-origin frame whose embedding page was
+ * loading again under load (#152). The shell then enters the frame again.
+ */
+function unpainted(): boolean {
+  if (window.innerWidth === 0 || window.innerHeight === 0) return false;
+  const root = document.documentElement.getBoundingClientRect();
+  return root.width === 0 && root.height === 0;
+}
+
+/**
+ * Tells the shell the page has rendered (`mostra/ready`), after the next frame paints, with how
+ * many errors it raised by then (`errors`, for an operator's performance report, #167), and
+ * `painted: false` when its document has no layout (#152). The client runtime calls it right after
+ * mounting the page.
  */
 export function reportReady(): void {
   void connectShell().then((connection) => {
     if (!connection) return;
-    requestAnimationFrame(() => connection.bridge.notify(mostraReady, {}));
+    requestAnimationFrame(() =>
+      connection.bridge.notify(mostraReady, {
+        errors: Math.min(pageErrors, 10_000),
+        ...(unpainted() ? { painted: false } : {}),
+      }),
+    );
   });
 }
 
@@ -199,6 +253,9 @@ export function reportReady(): void {
  * when the URL was handed to the browser.
  */
 export async function openLink(url: string): Promise<boolean> {
+  // Inline in an MCP Apps host, the host opens it (MCP Apps' own `ui/open-link`, D175).
+  const inline = inlineOpenLink();
+  if (inline !== undefined) return inline(url);
   const connection = await connectShell();
   if (connection) {
     try {
@@ -217,4 +274,20 @@ export async function openLink(url: string): Promise<boolean> {
   if (!OPEN_LINK_SCHEMES.includes(parsed.protocol)) return false;
   window.open(parsed.href, "_blank", "noopener,noreferrer");
   return true;
+}
+
+/**
+ * The client runtime's start, step by step, in the browser's performance timeline:
+ * `mostra:client:<step>` marks (its session asked for and read, `ui/initialize` sent and
+ * answered, the journal opening and open, the store started). A person's tools and Mostra's tests
+ * read them (`performance.getEntriesByType("mark")`), so a page that stalls names the step it
+ * stalled after (#95: in Firefox on Windows a frame once read its session and sent nothing more).
+ * Nothing is shown or sent.
+ */
+export function bootMark(step: string): void {
+  try {
+    globalThis.performance?.mark(`mostra:client:${step}`);
+  } catch {
+    // A browser without the User Timing API: nothing to mark.
+  }
 }
