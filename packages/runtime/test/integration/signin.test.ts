@@ -189,6 +189,7 @@ describe("identity providers and a page's sign-in (HY-08)", () => {
             id: "corp",
             kind: "oidc",
             label: "Corp",
+            button: "Log in with your Corp account",
             issuer: oidc.origin,
             clientId: "mostra",
             clientSecretFile: join(secrets, "oidc"),
@@ -238,6 +239,20 @@ describe("identity providers and a page's sign-in (HY-08)", () => {
     }
     return reply;
   };
+
+  it("shows a configured provider's own words on its button, and no line about passwords (CP-07's request 19)", async () => {
+    const page = (await new ApiBrowser(port, `api.localhost:${port}`).ask("GET", "/signin")).body;
+    const device = (await new ApiBrowser(port, `api.localhost:${port}`).ask("GET", "/device")).body;
+    for (const body of [page, device]) {
+      if (!body.includes("/signin/corp/start")) continue;
+      expect(body).toContain("<span>Log in with your Corp account</span>");
+      expect(body).not.toContain("Continue with Corp");
+      expect(body).toContain("<span>Continue with GitHub</span>");
+    }
+    expect(page + device).toContain("/signin/corp/start");
+    expect(page).not.toMatch(/password/i);
+    expect(device).not.toMatch(/password/i);
+  });
 
   it("signs in through OpenID Connect with PKCE and checked ID token claims, and refuses forged ones", async () => {
     forge = "none";

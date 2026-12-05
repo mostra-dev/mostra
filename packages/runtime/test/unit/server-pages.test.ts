@@ -109,3 +109,23 @@ describe("the server's own pages (D171)", () => {
     expect(other).toContain("Something else went wrong");
   });
 });
+
+describe("the sign-in page's buttons (CP-07's request 19)", () => {
+  const server = serverPages(undefined, { appearanceAction: "/_mostra/appearance" });
+  const pages = createApiPages(server, server.name);
+  it("reads a provider's own words exactly, else 'Continue with' its label, and says nothing of passwords", () => {
+    const page = pages.signIn(
+      { path: "/device" },
+      [
+        { id: "email", label: "email", button: "Log in with email" },
+        { id: "github", label: "GitHub" },
+      ],
+      "/device",
+    );
+    expect(page).toContain("<span>Log in with email</span>");
+    expect(page).not.toContain("Continue with email");
+    expect(page).toContain("<span>Continue with GitHub</span>");
+    expect(page).toContain("/signin/email/start?next=%2Fdevice");
+    expect(page).not.toMatch(/password/i);
+  });
+});

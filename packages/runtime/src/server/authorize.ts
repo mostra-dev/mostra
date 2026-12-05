@@ -37,7 +37,7 @@ import { type ServerPages, themePageCsp } from "../gateway/index.ts";
 import type { Ledger } from "../ledger/index.ts";
 import type { Log } from "../log.ts";
 import { type Authorization, canonicalResource, hashSecret } from "./auth.ts";
-import { verifierLabel } from "./config.ts";
+import { buttonWords, verifierLabel } from "./config.ts";
 import { type Clients, type OAuthClient, redirectAllowed } from "./oauth-clients.ts";
 import type { Operator } from "./operator.ts";
 import {
@@ -377,7 +377,15 @@ export function createAuthorize(options: AuthorizeOptions): Authorize {
       200,
       pages.signIn(
         at(response),
-        list.map((provider) => ({ id: provider.id, label: provider.label })),
+        list.map((provider) => {
+          // An operator's words for its button, when the page can show them (MT-09).
+          const button = buttonWords(provider.button);
+          return {
+            id: provider.id,
+            label: provider.label,
+            ...(button !== undefined ? { button } : {}),
+          };
+        }),
         next,
         message,
         signed,

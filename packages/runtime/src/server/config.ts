@@ -76,6 +76,8 @@ export interface IdentityProviderConfig {
   readonly id: string;
   readonly kind: "development" | "oidc" | "github";
   readonly label?: string | undefined;
+  /** Its sign-in button's own words, in place of "Continue with" and its label (MT-09). */
+  readonly button?: string | undefined;
   readonly issuer?: string | undefined;
   readonly clientId?: string | undefined;
   readonly clientSecretFile?: string | undefined;
@@ -94,6 +96,15 @@ export interface IdentityProviderConfig {
 export function configuredVerifier(provider: IdentityProviderConfig): string | undefined {
   if (provider.kind === "development") return undefined;
   return verifierLabel(provider.label ?? (provider.kind === "github" ? "GitHub" : provider.id));
+}
+
+/**
+ * A provider's button words as the sign-in page may show them (CP-07's request 19, MT-09): the
+ * same rule as a verifier's label, 1 to 64 characters with no control, format or separator
+ * characters; anything else is no words, and the button reads "Continue with" and the label.
+ */
+export function buttonWords(text: unknown): string | undefined {
+  return verifierLabel(text);
 }
 
 /**
@@ -217,6 +228,12 @@ const Config: z.ZodType<RemoteServerConfig> & { readonly shape: Record<string, u
           id: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
           kind: z.enum(["development", "oidc", "github"]),
           label: z.string().min(1).optional(),
+          button: z
+            .string()
+            .refine((text) => buttonWords(text) !== undefined, {
+              message: "must be 1 to 64 characters with no control or format characters",
+            })
+            .optional(),
           issuer: z.string().optional(),
           clientId: z.string().optional(),
           clientSecretFile: z.string().optional(),

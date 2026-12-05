@@ -940,6 +940,25 @@ describe("operator ports (HO-09)", () => {
     );
     expect(hung.status).toBe(503);
     expect(Date.now() - started).toBeLessThan(10_000);
+    // A provider's own words for its button (CP-07's request 19): exactly them, linking to its
+    // start; one without reads "Continue with" its label; words the page can't show aren't used.
+    // No line about passwords on the sign-in page or the device page.
+    await operator.set({
+      providers: [
+        { id: "email", label: "email", button: "Log in with email", behaviour: "ok" },
+        { id: "acme", label: "Acme SSO", behaviour: "ok" },
+        { id: "odd", label: "Odd", button: "x".repeat(65), behaviour: "ok" },
+      ],
+    });
+    const words = await page();
+    expect(words).toMatch(
+      /href="\/signin\/email\/start\?next=[^"]*"[^>]*>(?:<[^>]+>)*\s*Log in with email\s*</,
+    );
+    expect(words).not.toContain("Continue with email");
+    expect(words).toContain("Continue with Acme SSO");
+    expect(words).toContain("Continue with Odd");
+    expect(words).not.toContain("x".repeat(65));
+    expect(words).not.toMatch(/password/i);
     // Turned off, it's gone at once.
     await operator.set({ providers: [] });
     expect(await page()).not.toContain("Acme SSO");
