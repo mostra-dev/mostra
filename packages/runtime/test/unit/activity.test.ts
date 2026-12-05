@@ -7,6 +7,8 @@ describe("how long a hosted home works (MT-09, #251)", () => {
     clock.mark(1_000, 10_000);
     // A window that ends before the span does takes only its own part.
     expect(clock.take(0, 5_000)).toBe(4_000);
+    // A window taken again (a flush after a stop) takes nothing twice.
+    expect(clock.take(0, 5_000)).toBe(0);
     // More work extends the span; the next window takes the rest.
     clock.mark(8_000, 10_000);
     expect(clock.take(5_000, 60_000)).toBe(13_000);
