@@ -7,6 +7,7 @@
  * home are serialized, so a home never has two writers in one process, and a request that meets a
  * home being closed waits for the close and opens it again (FAILURE_MODEL §11.2).
  */
+
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -20,6 +21,7 @@ import {
 } from "../ledger/index.ts";
 import type { Environment, Log } from "../log.ts";
 import { networkFilesystem, ownedDirectory } from "../platform/index.ts";
+import { ActivityClock } from "./activity.ts";
 import { SERVER_MIGRATIONS } from "./directory.ts";
 
 /** An open hosted home: its ledger, its lock, and whatever the server assembled over them. */
@@ -45,6 +47,8 @@ export interface HomeAssembler<T> {
   disassemble(assembled: T): Promise<void>;
   /** Whether a home is in use now: a connection, a stream, a poll, a pending delivery, a waiting run. */
   busy(assembled: T): boolean;
+  /** Whether a home serves an open page now, which counts as its work (#251). */
+  serving?(assembled: T): boolean;
   /** The home's incarnation now: a hosted home rotates it when its owner shows it was restored. */
   incarnation?(assembled: T): string;
 }
@@ -57,8 +61,14 @@ export interface DataDirectory<T> {
   home(id: string): Promise<OpenedHome<T>>;
   /** The homes open now. */
   open(): readonly string[];
-  /** Notes that a home was used now, so it isn't closed while used. */
+  /** Notes that a home was used now, so it isn't closed while used, and that it worked (#251). */
   touch(id: string): void;
+  /**
+   * Each home's active milliseconds between `from` and `to` not taken before (#251): from work
+   * until its idle window passes, and while it serves an open page; a home closed since is
+   * reported until its time is taken.
+   */
+  takeActive(from: number, to: number): readonly { readonly home: string; readonly ms: number }[];
   /**
    * Closes a home now, if open, and holds it closed until `undrain` (`ServerHandle.drainHome`):
    * every request for it meanwhile is refused with `MOSTRA_REMOTE_HOME_MOVING`, so two data
@@ -181,8 +191,19 @@ export async function openDataDirectory<T>(
     incarnation?: () => string;
     lastUsed: number;
     closing?: Promise<void>;
+    opened?: OpenedHome<T>;
   }
   const entries = new Map<string, Entry>();
+  /** How long each home worked, kept past its close until taken (#251). */
+  const activity = new Map<string, ActivityClock>();
+  const worked = (id: string, at = Date.now()): void => {
+    let clock = activity.get(id);
+    if (!clock) {
+      clock = new ActivityClock();
+      activity.set(id, clock);
+    }
+    clock.mark(at, idleCloseMs);
+  };
   /** `--restored`'s homes not opened since this server started. */
   const restores = new Set(options.restored ?? []);
 
@@ -383,10 +404,18 @@ export async function openDataDirectory<T>(
         }
         if (entry) {
           entry.lastUsed = Date.now();
+          worked(id, entry.lastUsed);
           return entry.opening;
         }
         const fresh: Entry = { opening: openHome(id), lastUsed: Date.now() };
+        worked(id, fresh.lastUsed);
         entries.set(id, fresh);
+        fresh.opening.then(
+          (opened) => {
+            fresh.opened = opened;
+          },
+          () => undefined,
+        );
         fresh.opening.catch(() => {
           if (entries.get(id) === fresh) entries.delete(id);
         });
@@ -396,7 +425,24 @@ export async function openDataDirectory<T>(
     open: () => [...entries.keys()],
     touch(id) {
       const entry = entries.get(id);
-      if (entry) entry.lastUsed = Date.now();
+      if (!entry) return;
+      entry.lastUsed = Date.now();
+      worked(id, entry.lastUsed);
+    },
+    takeActive(from, to) {
+      // A home serving an open page works for as long as it does.
+      for (const [id, entry] of entries) {
+        if (entry.opened && !entry.closing && options.assembler.serving?.(entry.opened.assembled)) {
+          worked(id, Math.min(Date.now(), to));
+        }
+      }
+      const taken: { home: string; ms: number }[] = [];
+      for (const [id, clock] of activity) {
+        const ms = clock.take(from, to);
+        if (ms > 0) taken.push({ home: id, ms });
+        if (!entries.has(id) && clock.spent(to)) activity.delete(id);
+      }
+      return taken;
     },
     async closeHome(id) {
       const entry = entries.get(id);

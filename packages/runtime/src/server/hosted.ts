@@ -182,6 +182,8 @@ export interface HostedHome {
   ): () => void;
   /** Whether a binding is open, a stream or poll is served, or a delivery waits. */
   busy(): boolean;
+  /** Whether it serves an open page now: a stream or a long poll a page holds (#251). */
+  serving(): boolean;
   /**
    * Serves a request the server's front routed here by its exact `Host` (INTERFACES §18.4): the
    * shell on a user-content domain's apex (`/a/<routeId>…`), or a route's frames on its label.
@@ -1643,6 +1645,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
         .at(-1)?.session;
     },
     busy: () => protocol.connections > 0 || bus.activeViews() > 0 || relay.busy(),
+    serving: () => bus.activeViews() > 0,
     serve,
     async stop() {
       feed?.stop();

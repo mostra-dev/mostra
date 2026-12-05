@@ -273,6 +273,7 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
     disassemble: (home) => home.stop(),
     incarnation: (home) => home.incarnation(),
     busy: (home) => home.busy(),
+    serving: (home) => home.serving(),
   };
   const data: DataDirectory<HostedHome> = await openDataDirectory({
     dir: options.data,
@@ -351,7 +352,11 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
       Number(options.env["MOSTRA_TEST_METER_WINDOW_MS"]) > 0
         ? Number(options.env["MOSTRA_TEST_METER_WINDOW_MS"])
         : (config.metering?.windowSeconds ?? DEFAULT_WINDOW_SECONDS) * 1000,
-    activeHomes: () => data.open().map((home) => ({ home, account: ownerOf(home).account })),
+    // Time a home worked, never time its owner was only connected (#251).
+    activeMs: (from, to) =>
+      data
+        .takeActive(from, to)
+        .map(({ home, ms }) => ({ home, account: ownerOf(home).account, ms })),
     // `bytes.held` (MT-03): each home's running total, sent when it changed, and all in a snapshot.
     held: heldLevels(data.directory),
     ...(Number(options.env["MOSTRA_TEST_HELD_SNAPSHOT_MS"]) > 0
