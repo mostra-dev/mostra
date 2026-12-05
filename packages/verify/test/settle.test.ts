@@ -8,18 +8,24 @@ import type { NetworkWatch } from "../src/network.ts";
 import { settle } from "../src/observe.ts";
 
 /** A frame whose page waits on server work until `clearAt`, its document quiet all along. */
-function scripted(clearAt: number): { frame: Frame; cleared: () => number | undefined } {
+function scripted(clearAt: number): {
+  frame: Frame;
+  cleared: () => number | undefined;
+  lastBusy: () => number | undefined;
+} {
   let cleared: number | undefined;
+  let lastBusy: number | undefined;
   const frame = {
     async evaluate(fn: unknown): Promise<unknown> {
       // The first evaluation installs the mutation watch; the rest read the page's state.
       if (typeof fn === "function" && fn.length === 0) return undefined;
       const pending = Date.now() < clearAt ? 1 : 0;
+      if (pending === 1) lastBusy = Date.now();
       if (pending === 0 && cleared === undefined) cleared = Date.now();
       return { quiet: 60_000, pending };
     },
   } as unknown as Frame;
-  return { frame, cleared: () => cleared };
+  return { frame, cleared: () => cleared, lastBusy: () => lastBusy };
 }
 
 const network = { inflight: () => 0 } as unknown as NetworkWatch;
@@ -31,7 +37,8 @@ describe("settle (D138, MT-08)", () => {
     const returned = Date.now();
     expect(settled).toBe(true);
     expect(page.cleared()).toBeDefined();
-    expect(returned - (page.cleared() as number)).toBeGreaterThanOrEqual(150);
+    // 200 ms after the page last showed server work, whatever the clock's or timers' grain.
+    expect(returned - (page.lastBusy() as number)).toBeGreaterThanOrEqual(200);
   });
 
   it("still returns soon for a page that waited on nothing", async () => {
