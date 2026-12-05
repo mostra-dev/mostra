@@ -214,6 +214,38 @@ function sameDeclaration(a: Registration, b: Registration): boolean {
   );
 }
 
+/**
+ * The declaration a field mounted several times goes by: its first mount's label and options,
+ * and every mount's rules, so a later mount's `required`, `sensitive` or validation message is
+ * never dropped (MT-09, the review of #341): required when any mount requires it, sensitive when
+ * any mount says so, and the first message any mount gives.
+ */
+function combined(mounts: Iterable<Registration>, initial: unknown): Registration {
+  let first: Registration | undefined;
+  let required = false;
+  let sensitive = false;
+  let error: string | undefined;
+  for (const mount of mounts) {
+    first ??= mount;
+    if (mount.required) required = true;
+    if (mount.sensitive) sensitive = true;
+    if (error === undefined && mount.error !== undefined) error = mount.error;
+  }
+  const {
+    required: _required,
+    sensitive: _sensitive,
+    error: _error,
+    ...rest
+  } = first as Registration;
+  return {
+    ...rest,
+    initial,
+    ...(required ? { required: true } : {}),
+    ...(sensitive ? { sensitive: true } : {}),
+    ...(error !== undefined ? { error } : {}),
+  };
+}
+
 /** Whether a required field's value counts as missing. */
 export function isEmpty(value: unknown): boolean {
   return (
@@ -261,19 +293,19 @@ export class Store {
   /** Mutations waiting for the network, in order. */
   readonly #queue: MutationEntry[] = [];
 
+  /** Stops hearing where the journal keeps edits (MT-09, #222). */
+  #stopJournalPlace: (() => void) | undefined;
+
   // Mounted fields.
   /**
-   * The mounted fields, each with every mount that declared it: one ID used twice is
-   * one shared value, whose registration is its first mount's, so two mounts that declare it
-   * differently (another label, options of their own) never take turns overwriting it.
+   * The mounted fields, each with every mount that declared it: one ID used twice is one shared
+   * value. Its label and options are its first mount's, so two mounts that declare it differently
+   * never take turns overwriting it; its rules are every mount's (see {@link combined}).
    */
-  #stopJournalPlace: (() => void) | undefined;
   readonly #registrations = new Map<
     FieldKey,
     { registration: Registration; readonly mounts: Map<object, Registration> }
   >();
-  /** The latest mount registered without a handle of its own, per field (`@mostra/react/form`). */
-  readonly #unnamedMounts = new Map<FieldKey, object>();
   /** Fields whose two declarations disagree, already said on the console. */
   readonly #misdeclared = new Set<FieldKey>();
   /** Who hears each mount and unmount: `verify`'s field probe. */
@@ -490,7 +522,7 @@ export class Store {
     this.#changed(touched);
     if (first) {
       this.#openChannel();
-      void this.#recoverJournal().finally(() => {
+      void this.#recoverInTurn().finally(() => {
         this.#markReady();
         // Edits made before the first snapshot waited for it.
         if (this.#pending.size > 0) this.#schedule();
@@ -499,7 +531,7 @@ export class Store {
       // in it is replayed then, as it would have been at the start.
       void this.#options.journal.durableLater?.then((durable) => {
         if (!durable) return;
-        void this.#recoverJournal().finally(() => {
+        void this.#recoverInTurn().finally(() => {
           if (this.#pending.size > 0) this.#schedule();
         });
       });
@@ -729,10 +761,10 @@ export class Store {
     if (existing) {
       this.#checkSameDeclaration(key, existing.registration, registration);
       existing.mounts.set(mount, registration);
+      existing.registration = combined(existing.mounts.values(), existing.registration.initial);
     } else {
       this.#registrations.set(key, { registration, mounts: new Map([[mount, registration]]) });
     }
-    if (named === undefined) this.#unnamedMounts.set(key, mount);
     for (const observer of this.#mountObservers) observer(registration, true);
     this.#changed([key]);
     let released = false;
@@ -743,10 +775,8 @@ export class Store {
         for (const observer of this.#mountObservers) observer(registration, false);
       }
       if (!entry?.mounts.delete(mount)) return;
-      if (this.#unnamedMounts.get(key) === mount) this.#unnamedMounts.delete(key);
-      const first = entry.mounts.values().next();
-      if (first.done) this.#registrations.delete(key);
-      else entry.registration = { ...first.value, initial: entry.registration.initial };
+      if (entry.mounts.size === 0) this.#registrations.delete(key);
+      else entry.registration = combined(entry.mounts.values(), entry.registration.initial);
       this.#changed([key]);
     };
   }
@@ -797,19 +827,21 @@ export class Store {
   }
 
   /**
-   * Updates a mounted field's options or validation message: the declaration of `mount` (the one
-   * registered without a handle when absent). The field's registration follows its first mount, so
-   * a second mount's own label or options change nothing anyone reads, and two mounts never take
-   * turns changing it, which looped a page that used one ID twice.
+   * Updates a mounted field's options or validation message: the declaration of `mount`, the handle
+   * it was registered with (without one, the field's only mount). The field goes by its first
+   * mount's label and options and every mount's rules ({@link combined}), so a second mount's own
+   * label or options change nothing anyone reads, and two mounts never take turns changing it,
+   * which looped a page that used one ID twice.
    */
   updateRegistration(registration: Registration, mount?: object): void {
     const key = fieldKey(registration.scope, registration.id);
     const entry = this.#registrations.get(key);
-    const handle = mount ?? this.#unnamedMounts.get(key);
-    if (!entry || handle === undefined || !entry.mounts.has(handle)) return;
+    if (!entry) return;
+    const handle =
+      mount ?? (entry.mounts.size === 1 ? entry.mounts.keys().next().value : undefined);
+    if (handle === undefined || !entry.mounts.has(handle)) return;
     entry.mounts.set(handle, registration);
-    const first = entry.mounts.values().next().value as Registration;
-    const next = { ...first, initial: entry.registration.initial };
+    const next = combined(entry.mounts.values(), entry.registration.initial);
     if (sameDeclaration(entry.registration, next)) return;
     entry.registration = next;
     this.#changed([key]);
@@ -1314,6 +1346,17 @@ export class Store {
    * Replays what earlier pages left: this tab's entries (none on a fresh load) and those of tabs
    * that are gone, mutations first in their order, then pending edits.
    */
+  #recoverInTurn(): Promise<void> {
+    // One recovery at a time (the review of #341): a second one, after the browser's store opened
+    // late, reads the journal only once the first has adopted what it found, so nothing a gone tab
+    // left is adopted, queued or promoted twice, with or without Web Locks.
+    this.#recovering = this.#recovering.then(() => this.#recoverJournal());
+    return this.#recovering;
+  }
+
+  /** The recovery in progress, which the next one waits for. */
+  #recovering: Promise<void> = Promise.resolve();
+
   #recoverJournal(): Promise<void> {
     const exclusive = this.#options.exclusive ?? (<T>(fn: () => Promise<T>) => fn());
     return exclusive(() => this.#adoptJournal()).catch(() => undefined);
@@ -1453,11 +1496,6 @@ export class Store {
   }
 
   /**
-   * Gets the draft ready for a submit: writes the initial values of mounted viewer
-   * fields the gateway never stored, saves everything, waits until the event stream reached the
-   * page's own last save, and reports what still blocks.
-   */
-  /**
    * Adds a check that runs before every submit, either channel's: an adapter whose library
    * validates on its own schedule (react-hook-form validates on submit by default) runs its
    * validation here and updates its registrations, so the blockers are current. Returns the
@@ -1468,6 +1506,11 @@ export class Store {
     return () => this.#beforeSubmit.delete(check);
   }
 
+  /**
+   * Gets the draft ready for a submit: writes the initial values of mounted viewer
+   * fields the gateway never stored, saves everything, waits until the event stream reached the
+   * page's own last save, and reports what still blocks.
+   */
   async prepareSubmit(): Promise<{
     readonly revision: number;
     readonly unsaved: boolean;

@@ -172,7 +172,7 @@ describe("comments inside tabs and other hidden parts (MT-09, #250)", () => {
     const question = page.panel().querySelectorAll("fieldset")[2] as Element;
     const anchor = describeAnchor(question, undefined, []);
     expect(anchor.context).toEqual({ kind: "tab", label: "Round 1", index: 1 });
-    expect(anchor.stable).toEqual({ kind: "field", id: "t1.q3", tag: "fieldset" });
+    expect(anchor.stable).toEqual({ kind: "field", id: "t1.q3", tag: "fieldset", up: 2 });
     const css = anchor.selectors?.find((selector) => selector.type === "CssSelector");
     expect(css?.type === "CssSelector" ? css.value : "").not.toContain("base-ui");
     expect(resolveAnchor(document, anchor, []).element).toBe(question);
@@ -245,6 +245,62 @@ describe("comments inside tabs and other hidden parts (MT-09, #250)", () => {
     const named = describeAnchor(line, undefined, []);
     expect(named.context).toEqual({ kind: "named", label: "Appendix" });
     expect(resolveAnchor(document, named, []).layer).toBe("none");
+  });
+});
+
+describe("the page's own names for a place, after the review of #341 (MT-09)", () => {
+  it("find again the option commented on, never the group's first (finding 1)", () => {
+    document.body.innerHTML = `
+      <fieldset><legend>Which day?</legend>
+        <label><input type="radio" name="day" value="tue"> Tuesday</label>
+        <label><input type="radio" name="day" value="wed"> Wednesday</label>
+        <label><input type="radio" name="day" value="thu"> Thursday</label>
+      </fieldset>`;
+    const wednesday = document.querySelectorAll("input")[1] as Element;
+    const anchor = describeAnchor(wednesday, undefined, []);
+    expect(anchor.stable).toEqual({ kind: "field", id: "day", value: "wed", index: 1 });
+    // The page's structure changes, so the CSS path finds nothing: the field's own name still does.
+    const moved: ReviewAnchor = { ...anchor, selectors: [{ type: "CssSelector", value: "#gone" }] };
+    expect(resolveAnchor(document, moved, []).element).toBe(wednesday);
+    // The option is gone: no place, never another option.
+    wednesday.closest("label")?.remove();
+    expect(resolveAnchor(document, moved, []).layer).toBe("none");
+  });
+
+  it("find again the element commented on around a field, never a larger one (finding 2)", () => {
+    document.body.innerHTML = `
+      <div class="page"><div class="card"><div class="question">
+        <p>How was the week?</p><input name="week" />
+      </div></div></div>`;
+    const question = document.querySelector(".question") as Element;
+    const anchor = describeAnchor(question, undefined, []);
+    expect(anchor.stable).toEqual({ kind: "field", id: "week", tag: "div", up: 1 });
+    expect(resolveAnchor(document, anchor, []).element).toBe(question);
+    const card = document.querySelector(".card") as Element;
+    const cardAnchor = describeAnchor(card, undefined, []);
+    expect(cardAnchor.stable).toEqual({ kind: "field", id: "week", tag: "div", up: 2 });
+    expect(resolveAnchor(document, cardAnchor, []).element).toBe(card);
+    // Without its path, the field's own name still names the question, not the page around it.
+    const moved: ReviewAnchor = { ...anchor, selectors: [] };
+    expect(resolveAnchor(document, moved, []).element).toBe(question);
+  });
+
+  it("keep a closed details' own summary where it is shown (finding 8)", () => {
+    document.body.innerHTML = `
+      <main><details><summary>Older rounds</summary><p>Kept.</p></details></main>`;
+    const summary = document.querySelector("summary") as Element;
+    const details = document.querySelector("details") as Element;
+    for (const element of [summary, details]) {
+      const anchor = describeAnchor(element, undefined, []);
+      expect(anchor.context).toBeUndefined();
+      expect(resolveAnchor(document, anchor, []).element).toBe(element);
+    }
+    // Inside an enclosing tab, its context is that tab's.
+    document.body.innerHTML = `
+      <div role="tablist"><button role="tab" id="t1">Round 1</button></div>
+      <div role="tabpanel" aria-labelledby="t1"><details><summary>Notes</summary></details></div>`;
+    const inTab = describeAnchor(document.querySelector("summary") as Element, undefined, []);
+    expect(inTab.context).toEqual({ kind: "tab", label: "Round 1", index: 0 });
   });
 });
 

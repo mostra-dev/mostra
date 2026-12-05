@@ -2799,12 +2799,6 @@ async function verifyDocument(
 }
 
 /**
- * Finds the shell's built files: `MOSTRA_SHELL_DIR`, else `shell/dist` beside the runtime package,
- * as the runtime bundle and this repository lay them out. `undefined` when they're missing: the
- * instance still starts, artifact frames are still served, and the shell's pages answer
- * `MOSTRA_ENV_SHELL_MISSING`.
- */
-/**
  * Answers a request for one of the shell's own built files (`/_mostra/shell/assets/*`): a remote
  * server's front serves them on every user-content domain's apex before any hosted home is
  * known, since they are the same for every route (INTERFACES §18.4).
@@ -2830,6 +2824,12 @@ function servedShellFile(path: string): boolean {
   return path.startsWith("/assets/") && !path.endsWith(".map");
 }
 
+/**
+ * Finds the shell's built files: `MOSTRA_SHELL_DIR`, else `shell/dist` beside the runtime package,
+ * as the runtime bundle and this repository lay them out. `undefined` when they're missing: the
+ * instance still starts, artifact frames are still served, and the shell's pages answer
+ * `MOSTRA_ENV_SHELL_MISSING`.
+ */
 export function locateShell(env: Environment): string | undefined {
   const dir = env["MOSTRA_SHELL_DIR"] ?? resolve(runtimeRoot(), "..", "shell", "dist");
   return existsSync(join(dir, "index.html")) ? dir : undefined;

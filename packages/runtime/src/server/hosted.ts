@@ -216,11 +216,11 @@ export interface HostedHomeOptions {
   readonly domains: { readonly active: string; readonly spares: readonly string[] };
   /** The shell's built files. */
   readonly shellDir: string | undefined;
-  /** The relay's server settings (`relay` in the configuration, D165 item 4). */
   /** The test fault points (`MOSTRA_TEST_FAULTS`); none by default. */
   readonly faults?: Faults;
   /** How often a session's activity is written at most (tests shorten it; an hour by default). */
   readonly sessionTouchMs?: number | undefined;
+  /** The relay's server settings (`relay` in the configuration, D165 item 4). */
   readonly relay?: {
     readonly waitingRunsPerArtifact?: number | undefined;
     readonly drainPerSecond?: number | undefined;
@@ -853,10 +853,6 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
     },
   });
 
-  /**
-   * A view for metering, under the viewer's monthly pseudonymous key (D167): the account for a
-   * signed-in viewer, the viewer for a link minted with one, the route's key for anyone else.
-   */
   /** A page view's performance report (#167): its load time's bucket, and its errors. */
   const performed = (input: {
     readonly artifactId: string;
@@ -885,6 +881,10 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       );
     }
   };
+  /**
+   * A view for metering, under the viewer's monthly pseudonymous key (D167): the account for a
+   * signed-in viewer, the viewer for a link minted with one, the route's key for anyone else.
+   */
   const metered = (artifactId: string, viewerId: string): void => {
     const meter = options.services?.meter;
     if (!meter?.on) return;

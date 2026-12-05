@@ -15,6 +15,7 @@ import {
   type SubmissionPolicy,
 } from "@mostra/protocol";
 import type { Ledger, LedgerDb } from "../ledger/index.ts";
+import type { Log } from "../log.ts";
 import type { MethodHandler } from "../protocol-server/index.ts";
 import { storedPolicy } from "./policy.ts";
 
@@ -92,6 +93,8 @@ export interface AudienceOptions {
   readonly ledger: Ledger;
   readonly homePolicy: () => SubmissionPolicy | undefined;
   readonly resolve: (ref: ArtifactRef) => string;
+  /** Where a warning that couldn't be worked out is logged; the method's result stands. */
+  readonly log?: Log;
 }
 
 /**
@@ -122,23 +125,28 @@ export function withAudienceWarnings(
       definition: entry.definition,
       handle: async (params, session) => {
         const result = (await entry.handle(params, session)) as Record<string, unknown>;
-        let artifactId: string | undefined;
+        // The method has done its work: a warning that can't be worked out (an unreadable home
+        // setting, a ledger read that fails) is logged, and the result goes back as it is
+        // (the review of #341).
         try {
+          let artifactId: string | undefined;
           if (method === "artifact/publish") {
             artifactId = result["artifactId"] as string | undefined;
           } else {
             const ref = REACHING[method]?.(params as Record<string, unknown>);
             if (ref !== undefined) artifactId = options.resolve(ref);
           }
-        } catch {
+          if (artifactId === undefined) return result;
+          const id = artifactId;
+          const policy = options.homePolicy();
+          const warning = options.ledger.read((db) => oneAnswerShared(db, id, policy));
+          if (warning === undefined) return result;
+          const earlier = (result["warnings"] as readonly Diagnostic[] | undefined) ?? [];
+          return { ...result, warnings: [...earlier, warning] };
+        } catch (error) {
+          options.log?.warn("audience.warning_failed", { method, error });
           return result;
         }
-        if (artifactId === undefined) return result;
-        const id = artifactId;
-        const warning = options.ledger.read((db) => oneAnswerShared(db, id, options.homePolicy()));
-        if (warning === undefined) return result;
-        const earlier = (result["warnings"] as readonly Diagnostic[] | undefined) ?? [];
-        return { ...result, warnings: [...earlier, warning] };
       },
     };
   });

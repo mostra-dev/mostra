@@ -148,3 +148,59 @@ describe("a store whose journal opens after the page started (MT-09, #222)", () 
     }
   });
 });
+
+describe("a store's recovery when its journal opens before its first snapshot (the review of #341)", () => {
+  it("adopts what a closed tab left once, though the open and the snapshot race, without Web Locks", async () => {
+    const name = `mostra-test-${Math.random()}`;
+    const viewerId = "vwr_01J00000000000000000000000";
+    const viewId = "vw_01J00000000000000000000000";
+    const earlier = (await IndexedDbJournal.open(name)) as IndexedDbJournal;
+    // Two closed tabs each left an unsent edit of one field, and one a mutation it had sent.
+    await earlier.putPending({ ...pending("note", "older", "closed-a"), viewerId, viewId, at: 1 });
+    await earlier.putPending({ ...pending("note", "newer", "closed-b"), viewerId, viewId, at: 2 });
+    await earlier.promote(
+      { ...mutation("other", "sent once", 1), tab: "closed-a", viewerId, viewId },
+      [],
+    );
+    // The browser's store opens at once, as it does on a normal load: before the first snapshot.
+    const journal = new DeferredJournal(IndexedDbJournal.open(name), 10_000);
+    const gateway = new FakeGateway();
+    const view: ViewContext = {
+      artifactId: "art_01J00000000000000000000000",
+      viewId,
+      version: { id: "ver_00000000000000000000000000", number: 1 },
+      latest: { id: "ver_00000000000000000000000000", number: 1 },
+      policy: { policy: "once", scope: "per-viewer" },
+      submitChannels: ["shell", "artifact"],
+      controls: ["submit"],
+      target: "live",
+    };
+    await journal.durableLater;
+    const store = new Store({
+      mode: "live",
+      transport: gateway.transport(),
+      journal,
+      view,
+      tab: "this-tab",
+      goneTabs: async (tabs) => new Set(tabs),
+    });
+    try {
+      store.start();
+      await store.whenReady();
+      const sent = (value: string): number =>
+        gateway.received.filter((request) => request.ops.some((op) => op.value === value)).length;
+      // The older edit goes first as a mutation of its own, the newer one after it (and meets it
+      // as a conflict, as two tabs' edits of one field do); each is sent, then nothing more.
+      await vi.waitFor(() => expect(sent("newer")).toBeGreaterThan(0));
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      expect(sent("sent once")).toBe(1);
+      expect(sent("older")).toBe(1);
+      expect(sent("newer")).toBe(1);
+      expect(new Set(gateway.received.map((request) => request.mutationId)).size).toBe(
+        gateway.received.length,
+      );
+    } finally {
+      store.stop();
+    }
+  });
+});

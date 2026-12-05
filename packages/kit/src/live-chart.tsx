@@ -242,7 +242,6 @@ const EMPTY: readonly LivePoint[] = [];
 const windowOf = (window: number | undefined): number =>
   Math.max(1, Math.min(MAX_WINDOW, Math.floor(window ?? DEFAULT_WINDOW)));
 
-/** A chart of a live source's values, read in append mode. */
 /**
  * Where the new points of `list` begin, given the list the chart drew last (`held`), or `undefined`
  * when `list` isn't `held` with points appended (and the oldest dropped past the window), so the

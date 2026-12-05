@@ -461,7 +461,8 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
     log,
     operator,
     meter,
-    home: async (id) => (await data.home(id)).assembled,
+    // An MCP call is the account's own work (#251).
+    home: async (id) => (await data.home(id, true)).assembled,
     ensureHome: (accountId) => (auth as Authorization).ensureHome(accountId),
     // D160: the operator's answer for the chat host, else the configuration's, else an app.
     render: createRender({
@@ -633,7 +634,8 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
       return undefined;
     }
     try {
-      const opened = await data.home(homeId);
+      // A page's request is the home's work (#251).
+      const opened = await data.home(homeId, true);
       // Requests and the bytes they sent count against the home's owner (metering, §18.6): one
       // HTTP/1.1 connection answers one request at a time, so its written bytes are this one's.
       if (meter?.on) {

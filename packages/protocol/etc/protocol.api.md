@@ -3704,7 +3704,10 @@ export interface ResultComment {
         readonly stable?: {
             readonly kind: "field" | "anchor";
             readonly id: string;
+            readonly value?: string;
+            readonly index?: number;
             readonly tag?: string;
+            readonly up?: number;
         };
         readonly context?: {
             readonly kind: "tab" | "details" | "named";
@@ -3904,7 +3907,10 @@ export interface ReviewAnchor {
     readonly stable?: {
         readonly kind: "field" | "anchor";
         readonly id: string;
+        readonly value?: string;
+        readonly index?: number;
         readonly tag?: string;
+        readonly up?: number;
     };
     readonly time?: number;
     readonly viewport?: {

@@ -1152,6 +1152,7 @@ async function assemble(home: OwnedHome, options: StartInstanceOptions): Promise
         ledger: home.ledger,
         homePolicy: () => readHomeSettings(home.path).submission,
         resolve: (ref) => registry.get(canonicalRef(ref)).id,
+        log,
       },
       [
         ...artifactMethods({

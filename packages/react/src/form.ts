@@ -195,7 +195,9 @@ export function useForm<TFieldValues extends FieldValues = FieldValues>(
   // removed, is released, so it neither blocks a submit nor has its default written. A field inside a field array registers its array: its own rules run in
   // react-hook-form, whose errors block the submit.
   const rules = useRef(new Map<string, boolean>());
-  const mounted = useRef(new Map<string, { release: () => void; signature: string }>());
+  const mounted = useRef(
+    new Map<string, { release: () => void; signature: string; readonly mount: object }>(),
+  );
   // Bumped when a field is released: the render that follows lets its registration go.
   const [, setReleased] = useState(0);
   const release = useCallback((name: string): void => {
@@ -283,11 +285,18 @@ export function useForm<TFieldValues extends FieldValues = FieldValues>(
         const signature = JSON.stringify([label, required, sensitiveNames.has(leaf), message]);
         const current = mounted.current.get(fieldId);
         if (!current) {
-          mounted.current.set(fieldId, { release: store.register(registration), signature });
-          if (message !== undefined) store.updateRegistration(registration);
+          // This form's own handle for the field, so its updates reach its own declaration even
+          // when another form or hook mounts the same ID (the review of #341).
+          const mount = {};
+          mounted.current.set(fieldId, {
+            release: store.register(registration, mount),
+            signature,
+            mount,
+          });
+          if (message !== undefined) store.updateRegistration(registration, mount);
         } else if (current.signature !== signature) {
           current.signature = signature;
-          store.updateRegistration(registration);
+          store.updateRegistration(registration, current.mount);
         }
       }
       for (const [fieldId, entry] of mounted.current) {

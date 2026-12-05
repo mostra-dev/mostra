@@ -112,10 +112,6 @@ const shellMarks =
     }));
   };
 /**
- * How long after its deadline a render is abandoned: its browser context is closed, which ends a
- * page that blocks its own main thread without touching other runs' pages (Opus review finding 5).
- */
-/**
  * The verify browser's own switches (MT-09, #106). On macOS a browser on an external disk is
  * behind the system's privacy control for removable volumes: its separate GPU process can't read
  * the browser's own files there (`icudtl.dat`), exits at its start, and after six tries Chromium
@@ -126,6 +122,10 @@ const shellMarks =
  */
 const BROWSER_ARGS: readonly string[] = process.platform === "darwin" ? ["--in-process-gpu"] : [];
 
+/**
+ * How long after its deadline a render is abandoned: its browser context is closed, which ends a
+ * page that blocks its own main thread without touching other runs' pages (Opus review finding 5).
+ */
 const RENDER_ABANDON_MS = 1_000;
 /** The time the smoke test leaves before the run's deadline, for the regression stage after it. */
 const SMOKE_RESERVE_MS = 5_000;

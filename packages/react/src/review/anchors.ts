@@ -236,45 +236,82 @@ function fieldIdsIn(element: Element): Set<string> {
   return ids;
 }
 
+/** Every control of a field in the document, in document order. */
+function controlsOf(doc: Document, id: string): Element[] {
+  return [
+    ...doc.querySelectorAll(`[data-mostra-field=${literal(id)}], [name=${literal(id)}]`),
+  ].filter((control) => fieldIdOf(control) === id);
+}
+
+/** The most parents a container is recorded above its field's first control. */
+const STABLE_UP_MAX = 64;
+
 /**
  * What names `element` in the page's own terms: a `data-mostra-anchor` on it, the field it is bound
- * to, or the one field every control inside it is bound to (a question around its options).
+ * to (with its own value and place when the field has several controls, a radio group's options),
+ * or the one field every control inside it is bound to (a question around its options), with how
+ * far above that field's first control it stands.
  */
 export function stableOf(element: Element): ReviewAnchor["stable"] {
   const anchorId = element.getAttribute("data-mostra-anchor");
   if (anchorId) return { kind: "anchor", id: anchorId.slice(0, 256) };
+  const doc = element.ownerDocument;
   const own = fieldIdOf(element);
-  if (own) return { kind: "field", id: own.slice(0, 256) };
+  if (own) {
+    if (own.length > 256) return undefined;
+    const controls = controlsOf(doc, own);
+    if (controls.length <= 1) return { kind: "field", id: own };
+    const index = controls.indexOf(element);
+    const value = element.getAttribute("value");
+    return {
+      kind: "field",
+      id: own,
+      ...(value !== null && value.length <= 256 ? { value } : {}),
+      ...(index >= 0 && index <= 1000 ? { index } : {}),
+    };
+  }
   const ids = fieldIdsIn(element);
   if (ids.size !== 1) return undefined;
   const [id] = ids as unknown as [string];
-  if (!/^[a-z][a-z0-9-]{0,63}$/.test(element.localName)) return undefined;
-  return { kind: "field", id: id.slice(0, 256), tag: element.localName };
+  if (id.length > 256 || !/^[a-z][a-z0-9-]{0,63}$/.test(element.localName)) return undefined;
+  // The element must stand above the field's first control, so it is found again from there.
+  const first = controlsOf(doc, id)[0];
+  if (!first || !element.contains(first) || first === element) return undefined;
+  let up = 0;
+  for (let at: Element | null = first; at && at !== element; at = at.parentElement) up += 1;
+  if (up < 1 || up > STABLE_UP_MAX) return undefined;
+  return { kind: "field", id, tag: element.localName, up };
 }
 
-/** The element a `stable` layer names now: the same element, found from its field's control. */
+/**
+ * The element a `stable` layer names now, exactly: the option with its value (else at its place),
+ * or the element `up` parents above the field's first control, of the same tag and holding only
+ * that field. Anything else is no match, never a neighbour or a larger element.
+ */
 function findStable(doc: Document, stable: NonNullable<ReviewAnchor["stable"]>): Element | null {
   if (stable.kind === "anchor") {
     return doc.querySelector(`[data-mostra-anchor=${literal(stable.id)}]`);
   }
-  const controls = [
-    ...doc.querySelectorAll(
-      `[data-mostra-field=${literal(stable.id)}], [name=${literal(stable.id)}]`,
-    ),
-  ].filter((control) => fieldIdOf(control) === stable.id);
-  const control = controls[0];
-  if (!control) return null;
-  if (stable.tag === undefined) return control;
-  // The outermost element of that tag around the control whose controls are all this field's:
-  // the question around its options, not the form around every question.
-  let found: Element | null = null;
-  for (let at = control.parentElement; at; at = at.parentElement) {
-    if (at.localName !== stable.tag) continue;
+  const controls = controlsOf(doc, stable.id);
+  if (stable.tag !== undefined) {
+    if (stable.up === undefined) return null;
+    let at: Element | null = controls[0] ?? null;
+    for (let step = 0; at && step < stable.up; step += 1) at = at.parentElement;
+    if (!at || at.localName !== stable.tag) return null;
     const ids = fieldIdsIn(at);
-    if (ids.size === 1 && ids.has(stable.id)) found = at;
-    else break;
+    return ids.size === 1 && ids.has(stable.id) ? at : null;
   }
-  return found;
+  if (stable.value !== undefined) {
+    const matching = controls.filter((control) => control.getAttribute("value") === stable.value);
+    if (matching.length === 1) return matching[0] as Element;
+    if (matching.length > 1 && stable.index !== undefined) {
+      const atIndex = controls[stable.index];
+      return atIndex && matching.includes(atIndex) ? atIndex : null;
+    }
+    return null;
+  }
+  if (stable.index !== undefined) return controls[stable.index] ?? null;
+  return controls.length === 1 ? (controls[0] as Element) : null;
 }
 
 /** The text of an element, for a container's label. */
@@ -298,9 +335,20 @@ function tabIndex(tab: Element): number {
   return list ? [...list.querySelectorAll('[role="tab"]')].indexOf(tab) : 0;
 }
 
-/** The hidden container `element` is in: the nearest tab panel, `details` or named container. */
+/**
+ * The hidden container `element` is in: the nearest tab panel, `details` or named container. A
+ * `details` element and its own `summary` are shown while the `details` is closed, so they belong
+ * to the container around that `details`, never to it.
+ */
 export function contextOf(element: Element): ReviewAnchor["context"] {
-  const container = element.closest('[role="tabpanel"], details, [data-mostra-context]');
+  const selector = '[role="tabpanel"], details, [data-mostra-context]';
+  let container = element.closest(selector);
+  while (
+    container?.localName === "details" &&
+    (container === element || element.closest("summary")?.parentElement === container)
+  ) {
+    container = container.parentElement?.closest(selector) ?? null;
+  }
   if (!container) return undefined;
   if (container.getAttribute("role") === "tabpanel") {
     const tab = tabOf(container);

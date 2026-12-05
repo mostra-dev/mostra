@@ -22,7 +22,6 @@ export { ControlsPolicy, SubmitChannel, TrustedControl } from "./view.ts";
 
 // ── Viewers and actors ────────────────────────────────────────────────────────────────────
 
-/** How Mostra knows a viewer (DATA_MODEL §3 `viewer.kind`). */
 /**
  * How Mostra knows a viewer: `account` and `anonymous` are hosted links' (a signed-in person, and
  * one per browser who isn't signed in, D165 item 8).
@@ -649,7 +648,10 @@ export interface ResultComment {
     readonly stable?: {
       readonly kind: "field" | "anchor";
       readonly id: string;
+      readonly value?: string;
+      readonly index?: number;
       readonly tag?: string;
+      readonly up?: number;
     };
     /** The tab or other hidden part of the page the target was in (MT-09, #250). */
     readonly context?: {
@@ -829,7 +831,10 @@ export const ResultComment: z.ZodType<ResultComment> = z
         .object({
           kind: z.enum(["field", "anchor"]),
           id: z.string(),
+          value: z.string().exactOptional(),
+          index: z.int().exactOptional(),
           tag: z.string().exactOptional(),
+          up: z.int().exactOptional(),
         })
         .exactOptional(),
       context: z
