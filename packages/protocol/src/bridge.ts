@@ -993,9 +993,19 @@ export function connectBridge(options: BridgeOptions): Bridge {
       timed(event);
       return;
     }
-    // It waits behind what already waits, so the peer's messages are read in the order sent.
-    const classified = classifyMessage(event.data);
-    const method = classified.kind === "notification" ? classified.message.method : undefined;
+    // It waits behind what already waits, so the peer's messages are read in the order sent. A
+    // waiting message is only looked at, never parsed: under a flood this runs for every message
+    // the budget holds back, so it costs nothing that grows with the message (it is screened when
+    // it is read).
+    const data = event.data as { readonly method?: unknown } | null;
+    const method =
+      typeof data === "object" &&
+      data !== null &&
+      !Array.isArray(data) &&
+      typeof data.method === "string" &&
+      !("id" in data)
+        ? data.method
+        : undefined;
     if (method !== undefined) {
       const earlier = held.findIndex((waiting) => waiting.method === method);
       if (earlier !== -1) held.splice(earlier, 1);

@@ -278,6 +278,7 @@ describe("the shell's budget for what its frame sends (MT-08, AJ-51)", () => {
     const deliver = (data: unknown): void => shellWindow.deliver(data, frameWindow, ARTIFACT);
     return {
       bridge,
+      deliver,
       seen,
       rejected,
       ready: (n: number) => deliver({ jsonrpc: "2.0", method: "mostra/ready", params: { n } }),
@@ -321,6 +322,26 @@ describe("the shell's budget for what its frame sends (MT-08, AJ-51)", () => {
       'mostra/page{"path":"/b"}',
     ]);
     expect(shell.waiting()).toBe(0);
+  });
+
+  it("reads nothing of a message it holds back but its method, however large the message", () => {
+    const shell = budgeted(10);
+    let reads = 0;
+    const heavy = () => ({
+      jsonrpc: "2.0",
+      method: "mostra/ready",
+      get params() {
+        reads += 1;
+        return {};
+      },
+    });
+    for (let n = 0; n < 25; n += 1) shell.deliver(heavy());
+    const read = reads;
+    expect(shell.seen).toHaveLength(25);
+    for (let n = 0; n < 1000; n += 1) shell.deliver(heavy());
+    expect(reads).toBe(read);
+    shell.tick(1000);
+    expect(shell.seen).toHaveLength(26);
   });
 
   it("keeps every request waiting, up to its bound, and spreads them over the seconds", () => {

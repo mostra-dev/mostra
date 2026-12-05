@@ -118,6 +118,7 @@ MT-08 owns no requirement (D152): one row per advisory finding, each closed thro
 ## Deviations
 
 - `bindingFrameBytes` defaults to 32 MiB, not M118's 16 (D189 item 11).
+- Two size budgets rise (D189 item 13): `@mostra/protocol`'s whole entry to 78 kB and `@mostra/react`'s without zod to 50 kB.
 - A commit pushed with its hooks skipped (`1756aa44`, subject type `wip`) is a recorded exception in `tools/commits/cli.ts`: history is append-only.
 - `pin-project-lite` moved off its yanked 0.2.17, as MT-09 does, so `cargo-deny` passes on this branch alone.
 - Mediums and lows filed rather than fixed: #327 to #333 on "After the first release"; AJ-47 and the sixth advisory stay in their private advisories until the release, then are filed.

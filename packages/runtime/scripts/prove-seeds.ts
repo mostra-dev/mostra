@@ -10970,6 +10970,15 @@ const SEEDS: readonly Seed[] = [
     check: ["test/bridge.test.ts", "-t", "in a later second"],
     cwd: "../protocol",
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-51: the shell parses every message it holds back",
+    file: "../protocol/src/bridge.ts",
+    from: '      typeof data.method === "string" &&',
+    to: '      typeof data.method === "string" && JSON.stringify(data) !== "" &&',
+    check: ["test/bridge.test.ts", "-t", "reads nothing of a message"],
+    cwd: "../protocol",
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");
