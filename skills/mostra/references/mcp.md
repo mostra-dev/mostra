@@ -59,7 +59,7 @@ Where the chat app shows apps (Claude, ChatGPT, VS Code and others), `artifact_o
 Three things to know when a page will be shown inline:
 - Inside the chat, a page loads nothing from other sites: put its images and data in the artifact (`public/`, or imported files), which travel with it.
 - A plain server call stops after 45 seconds there. Work that takes longer belongs in an action run (`useAction`), which keeps going and reports its progress.
-- A link made for one person (`artifact_open` with `viewer`) isn't shown inline, since it would act as that person: hand it to them.
+- A link made for one person (`artifact_open` with `viewer`) shows inline as a card with their link to copy, never as their page, which would act as them: hand it to them. The card's "Show the page here" opens the page as you see it.
 
 ## Through a Mostra server in a chat app
 

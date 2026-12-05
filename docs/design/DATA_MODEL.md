@@ -264,7 +264,7 @@ The plan update of 2026-10-16 added stored data for the remote server and teams.
 - **WP-17** (D175, as built): migration 18 widens `session.mode` with `app`, the app channel's sessions (item 4), and adds `remote_missing.hosted_cursor` and `remote_missing.envelope_json` (#139, item 9). A home keeps the MCP App pages it made under `cache/mcp-app/<versionId>/<exporter key>/` (`index.html`, `mcp-app.json`), a cache it can make again; a hosted home keeps the page it makes of each version beside its ledger as `pages/<versionId>.json` (`{ html, meta }`), written once and removed with the artifact (item 8).
 - **WP-20** (D121, as built, D183): migration 20 adds `thread` and `comment` (§3) and the review events (§4), the mention event `review.mentioned` among them (CO-06); a hosted home keeps its comments' crops in its own `blobs/`, rendered by the owner instance, which keeps a copy in its own.
 - **WP-33 to WP-35** (D170): homes an organization owns, in §7.6.
-- **MT-08** (D189, as built): ledger migration 21 adds `remote_link.authoring` (`full`, `browser` or `off`, default `off`, set only by the instance) and `remote_link.via` (`device` or `key`), `authoring_dir(dir PRIMARY KEY, link_id, at)` (on a hosted home: which owner link allocated each authoring directory, so later requests naming it go there; at most 10,000, the oldest dropped), and `tally_shown(artifact_id, field_id, counts_json, total, PRIMARY KEY(artifact_id, field_id))` (§7.4). Directory migration 8 adds `instance_link.authoring` (the mode the owner last told, NULL for an owner older than MT-08), `token.lookup` with a partial index (a device code's user code, digested, so it is found by index) and `identity.handle` (the handle the provider verified, written only with a verifier).
+- **MT-08** (D189, as built): ledger migration 22 (21 is MT-09's) adds `remote_link.authoring` (`full`, `browser` or `off`, default `off`, set only by the instance) and `remote_link.via` (`device` or `key`), `authoring_dir(dir PRIMARY KEY, link_id, at)` (on a hosted home: which owner link allocated each authoring directory, so later requests naming it go there; at most 10,000, the oldest dropped), and `tally_shown(artifact_id, field_id, counts_json, total, PRIMARY KEY(artifact_id, field_id))` (§7.4). Directory migration 8 adds `instance_link.authoring` (the mode the owner last told, NULL for an owner older than MT-08), `token.lookup` with a partial index (a device code's user code, digested, so it is found by index) and `identity.handle` (the handle the provider verified, written only with a verifier).
 
 ### 7.1 A remote server's data directory
 
@@ -366,6 +366,8 @@ link_domain(token_id PK FK, domain)                -- the user-content domain a 
                                                     -- as built (WP-29, D166 item 15) the token's own
                                                     -- shell_origin records it, so no table is added
 ```
+
+As built (MT-09, D190 item 4; the home ledger's migration 21, written only in hosted homes): `state_handback(artifact_id PK FK, revision, at)`, an artifact whose shared state its hosted copy handed back to the owner when its share stopped (`hosted/release`). While the row exists the hosted copy takes no shared-state write; a share's seed (`hosted/push`'s `state`) removes it. In an owner's home, a `hosted_artifact` row with `stopped_at` unset makes the home take no shared-state write of its own, and `share stop`'s hand-back sets `stopped_at` in the transaction that takes the state home.
 
 As built (WP-30, D167 item 9; the home ledger's migration 14): `quarantine` is keyed by `(artifact_id, version_id)`, `version_id` empty for the whole route, since a hosted home's route is its artifact (the route ID lives in the directory); `artifact_pause` references `artifact`; `operator_cursor(id PK CHECK(id = 1), cursor)` is how far the home's events were turned into operator events. Migration 15 keys `artifact_pause` by `(artifact_id, by)`: an owner's pause and an operator's are rows of their own, so neither one's resume lifts the other's, and the artifact takes answers again once no row is left (D167 item 23).
 
@@ -491,7 +493,7 @@ A route with `adopting_json` takes no push and sends no delivery or run until th
 
 **A hosted home's ledger.** No migration. `delivery_terminal` refuses a change of a delivery's `port_owner` (`ledger/migrations.ts:338-343`), and it stays: adoption rewrites no delivery, because a hosted home's outbox sends each pending delivery to its artifact's owner link as the route names it then (4.5). A delivery's `port_owner` on a hosted home is therefore the link that owned the route when the submission was committed. The adoption commit updates `relay_run.owner_link_id` and `relay_seq` of never-sent runs, which no trigger guards. The new events are rows of the existing `event` table.
 
-**The owner's ledger, migration 21 (WP-34; 18 is WP-17's, D175, 19 WP-18's, D181, and 20 WP-20's, D183).** `remote_link` is rebuilt with a local key, and its children reference the key.
+**The owner's ledger, migration 23 (WP-34; 18 is WP-17's, D175, 19 WP-18's, D181, 20 WP-20's, D183, 21 MT-09's, D190, and 22 MT-08's, D189).** `remote_link` is rebuilt with a local key, and its children reference the key.
 
 ```sql
 remote_link(id PK,                       -- local: rl_ + ULID

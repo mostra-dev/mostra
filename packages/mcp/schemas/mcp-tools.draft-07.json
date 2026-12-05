@@ -451,7 +451,7 @@
           ]
         },
         "viewer": {
-          "description": "A new link for one person: their own draft and, under once per-viewer, their own submission.",
+          "description": "A link for one person, who becomes an expected respondent: their own draft and, under once per-viewer, their own submission. The same ref again gives their link again.",
           "type": "object",
           "properties": {
             "ref": {

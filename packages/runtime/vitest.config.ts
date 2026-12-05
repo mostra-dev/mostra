@@ -108,6 +108,10 @@ const KIT_PARTS = "test/integration/kit-parts.test.ts";
 // they run in `conformance`, the lightest group (171 s on macOS, 174 s on Linux).
 const KIT_LIBRARIES = "test/integration/kit-libraries.test.ts";
 const CORE_OVERFLOW = ["test/integration/deps.test.ts"];
+// MT-09: what verify makes of a page's error events (#288), two renders, about 30 s on macOS, in
+// the lightest group: macOS `verify` reached its 10 minutes with it inside `verify.test.ts` (CI run
+// 47226995962), and on Windows `windows-verify` holds `verify.test.ts` near its 14.
+const PAGE_ERRORS = "test/integration/page-errors.test.ts";
 export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: string[] }> = {
   core: {
     include: ["test/integration/**/*.test.ts"],
@@ -121,9 +125,10 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
       ...CORE_OVERFLOW,
       KIT_PARTS,
       KIT_LIBRARIES,
+      PAGE_ERRORS,
     ],
   },
-  kit: { include: [KIT_LIBRARIES], exclude: [] },
+  kit: { include: [KIT_LIBRARIES, PAGE_ERRORS], exclude: [] },
   extensions: { include: [...EXTENSIONS, ...CORE_OVERFLOW, AUTHORING], exclude: [DEMOS] },
   remote: { include: [...REMOTE_HOSTING, HEARTBEAT, DEMOS], exclude: [] },
   // `mostra dev`'s suite (66 to 106 s) runs beside remote-access's, the lightest group (350 s):
@@ -220,7 +225,7 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
   "windows-verify": { include: ["test/integration/verify.test.ts"], exclude: [] },
   // WP-18: the kit through verify, a suite of its own, in the lighter of the verify groups.
   "windows-verify-failures": { include: [VERIFY_FAILURES, KIT_PARTS], exclude: [] },
-  "windows-kit": { include: [KIT_LIBRARIES], exclude: [] },
+  "windows-kit": { include: [KIT_LIBRARIES, PAGE_ERRORS], exclude: [] },
   "windows-extensions": {
     include: [...EXTENSIONS.filter((file) => file !== DEMOS), DEV, ANONYMOUS_VOLUME],
     exclude: [],

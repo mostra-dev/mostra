@@ -10677,6 +10677,8 @@ pub struct HostedPushParams {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub request_id: ::std::option::Option<HostedPushParamsRequestId>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub state: ::std::option::Option<HostedPushParamsState>,
     pub version: VersionPush,
 }
 ///`HostedPushParamsRequestId`
@@ -10732,6 +10734,12 @@ impl<'de> ::serde::Deserialize<'de> for HostedPushParamsRequestId {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
     }
+}
+///`HostedPushParamsState`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct HostedPushParamsState {
+    pub fields: ::std::collections::BTreeMap<::std::string::String, FieldState>,
+    pub revision: DocumentRevision,
 }
 ///A push's state: the client files the server still lacks, or the hosted version.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -10806,6 +10814,141 @@ impl<'de> ::serde::Deserialize<'de> for HostedPushResultFilesItem {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
     }
+}
+///`HostedReleaseParams`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct HostedReleaseParams {
+    #[serde(rename = "artifactId")]
+    pub artifact_id: ArtifactId,
+    #[serde(
+        rename = "requestId",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub request_id: ::std::option::Option<HostedReleaseParamsRequestId>,
+    #[serde(rename = "tokenId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub token_id: ::std::option::Option<HostedReleaseParamsTokenId>,
+}
+///`HostedReleaseParamsRequestId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct HostedReleaseParamsRequestId(::std::string::String);
+impl ::std::ops::Deref for HostedReleaseParamsRequestId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<HostedReleaseParamsRequestId> for ::std::string::String {
+    fn from(value: HostedReleaseParamsRequestId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for HostedReleaseParamsRequestId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for HostedReleaseParamsRequestId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for HostedReleaseParamsRequestId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for HostedReleaseParamsRequestId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`HostedReleaseParamsTokenId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct HostedReleaseParamsTokenId(::std::string::String);
+impl ::std::ops::Deref for HostedReleaseParamsTokenId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<HostedReleaseParamsTokenId> for ::std::string::String {
+    fn from(value: HostedReleaseParamsTokenId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for HostedReleaseParamsTokenId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for HostedReleaseParamsTokenId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for HostedReleaseParamsTokenId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for HostedReleaseParamsTokenId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`HostedReleaseResult`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct HostedReleaseResult {
+    pub state: HostedReleaseResultState,
+}
+///`HostedReleaseResultState`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct HostedReleaseResultState {
+    pub fields: ::std::collections::BTreeMap<::std::string::String, FieldState>,
+    pub revision: DocumentRevision,
 }
 ///An artifact's hosted route: its rte_ ID and random label.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -11206,6 +11349,11 @@ pub struct InstanceStatusResult {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub idle_exit_at: ::std::option::Option<::std::string::String>,
+    #[serde(
+        rename = "idleExits",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub idle_exits: ::std::option::Option<bool>,
     pub instance: InstanceInfo,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub links: ::std::vec::Vec<RemoteLink>,
@@ -23350,6 +23498,8 @@ pub struct ShareStartParams {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub server: ::std::option::Option<ShareStartParamsServer>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub state: ::std::option::Option<ShareStartParamsState>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub ttl: ::std::option::Option<Duration>,
     pub via: ShareVia,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -23463,6 +23613,44 @@ impl<'de> ::serde::Deserialize<'de> for ShareStartParamsServer {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+///`ShareStartParamsState`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ShareStartParamsState {
+    #[serde(rename = "carry")]
+    Carry,
+    #[serde(rename = "hosted")]
+    Hosted,
+    /// A value a newer Mostra sends that this release doesn't know; it
+    /// serializes back unchanged.
+    #[serde(untagged)]
+    Unknown(::std::string::String),
+}
+impl ::std::convert::TryFrom<&str> for ShareStartParamsState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ShareStartParamsState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
     }
 }
 ///The share that started, with its capability URL.
@@ -30291,6 +30479,36 @@ impl ::std::str::FromStr for ShareMode {
             match value {
                 "cookie" => Self::Cookie,
                 "worker" => Self::Worker,
+                other => Self::Unknown(other.to_string()),
+            },
+        )
+    }
+}
+impl ShareStartParamsState {
+    /// The value as it travels on the wire.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Carry => "carry",
+            Self::Hosted => "hosted",
+            Self::Unknown(value) => value.as_str(),
+        }
+    }
+}
+impl ::std::fmt::Display for ShareStartParamsState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+impl ::std::str::FromStr for ShareStartParamsState {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        Ok(
+            match value {
+                "carry" => Self::Carry,
+                "hosted" => Self::Hosted,
                 other => Self::Unknown(other.to_string()),
             },
         )

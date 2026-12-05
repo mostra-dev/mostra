@@ -88,6 +88,17 @@ export interface McpAppHandles {
    * inline, where it would act as them (R02 finding 2).
    */
   readonly personal?: boolean;
+  /**
+   * Whom a `personal` link is for, as `artifact_open` named them (#318): the loader's card says
+   * whose link it is, never opening it.
+   */
+  readonly person?: { readonly ref: string; readonly name?: string };
+  /**
+   * With a `personal` link: the owner's own link to the same page (the artifact's default link),
+   * which the loader opens when the owner asks to see the page (#318). Absent when the link names
+   * a version, or the default link can't be read.
+   */
+  readonly preview?: string;
 }
 
 /** The Zod schema of the `McpAppHandles` type. */
@@ -97,6 +108,13 @@ export const McpAppHandles: z.ZodType<McpAppHandles> = z.looseObject({
   version: z.int().min(1),
   url: z.string().min(1).max(8192),
   personal: z.boolean().exactOptional(),
+  person: z
+    .looseObject({
+      ref: z.string().min(1).max(256),
+      name: z.string().min(1).max(200).exactOptional(),
+    })
+    .exactOptional(),
+  preview: z.string().min(1).max(8192).exactOptional(),
 }) as z.ZodType<McpAppHandles>;
 
 /** The secret of a capability link: its fragment's `t` (D97). */

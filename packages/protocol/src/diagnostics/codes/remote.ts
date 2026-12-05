@@ -23,6 +23,8 @@ export const remoteDiagnosticCodes = [
   "MOSTRA_REMOTE_AUTHORING_OFF",
   "MOSTRA_REMOTE_PAGE_RUNS_CODE",
   "MOSTRA_REMOTE_STORAGE_FULL",
+  "MOSTRA_REMOTE_STATE_ELSEWHERE",
+  "MOSTRA_REMOTE_STATE_NOT_CARRIED",
   // gen:codes
 ] as const;
 
@@ -227,6 +229,28 @@ export const remoteDiagnostics: AreaCatalog<RemoteDiagnosticCode> = {
       explanation:
         "A remote server bounds what its viewers' answers may hold (MT-08): the drafts of one hosted page (`bounds.draftBytesPerArtifact`, 256 MiB by default) and everything one hosted home's ledger holds (`bounds.ledgerBytesPerHome`, 2 GiB). Past either, a write that would keep more (a field, a signal, a submission, a run, a comment) is refused with 507 before anything is kept. Nothing already kept is lost, and the page keeps what was typed in its own journal.",
       fix: "The page's owner removes answers or pages they no longer need, or the server's operator raises the limit the message names (`bounds` in the server's configuration).",
+    },
+  },
+  MOSTRA_REMOTE_STATE_ELSEWHERE: {
+    severity: "error",
+    phase: "host",
+    title: "This shared state lives in another home",
+    hint: "Change the shared state where it lives now: on the hosted page while the artifact is shared, in its own home after the share stopped.",
+    docs: {
+      explanation:
+        "An artifact's shared state (its fields with `scope: \"artifact\"`) lives in one home at a time. While the artifact is shared to a Mostra server it lives in the hosted copy: `mostra state`, server code and the hosted pages change it there, and its owner's own local pages can't. When the share stops, the hosted copy hands it back to the owner's home, and from then on the hosted copy takes no shared-state change: a page still open there is told so, and nothing it sends is kept silently.",
+      fix: "While shared, change the state through `mostra state set <artifact> <field> <value>` or the hosted link's page. After `mostra share stop <artifact>`, change it in the owner's home (the same command, or a local link); share the artifact again to carry it back to the server.",
+    },
+  },
+  MOSTRA_REMOTE_STATE_NOT_CARRIED: {
+    severity: "error",
+    phase: "host",
+    title: "The shared state couldn't be carried to the server",
+    hint: "Read the message: update the server, or share with --keep-hosted-state to keep what the hosted copy already holds.",
+    docs: {
+      explanation:
+        "`mostra share <artifact> --cloud` takes the artifact's shared state (its fields with `scope: \"artifact\"` and their revision) to the hosted copy, so every viewer and `mostra state get` see the same values before and after. When that can't happen, the share is refused and nothing changes: no empty copy starts, and the values in this home stay as they are. It happens when the server is older than this release and can't take the state, or when the hosted copy already holds newer shared state than this home, which it never handed back (a home restored from an older backup, for example).",
+      fix: "Update the Mostra server, then share again. To keep the hosted copy's own state instead of this home's, share with `mostra share <artifact> --cloud --keep-hosted-state`; the hosted copy's state then comes back here when the share stops, in place of this home's.",
     },
   },
   // gen:entries

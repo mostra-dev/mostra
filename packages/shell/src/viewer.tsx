@@ -67,6 +67,7 @@ import {
   FromPage,
   HostedFooter,
   Interstitial,
+  PageLoading,
   PausedNotice,
   SenderLine,
   StatusIndicator,
@@ -115,6 +116,7 @@ import {
   DEV_WORDS,
   FRAME_WORDS,
   HOSTED_WORDS,
+  LOADING_WORDS,
   ORPHAN_WORDS,
   SERVER_WORDS,
   STATUS_WORDS,
@@ -139,6 +141,9 @@ const CATCH_UP_MS = 5_000;
 
 /** How many times a page whose frame came up without a layout enters it again (#152). */
 const REPAINT_LIMIT = 2;
+
+/** How long after a page greets the shell its loading sign may stay without the page's ready (#289). */
+const OPENING_MAX_MS = 15_000;
 
 /** How many times within {@link REENTRY_WINDOW_MS} the frame is loaded again at its version. */
 const REENTRY_LIMIT = 3;
@@ -893,6 +898,16 @@ export function ViewerPage(props: {
   const [surfaces, setSurfaces] = useState<readonly ReviewSurface[]>([]);
   // The view whose page reported `mostra/ready`: a new view waits for its own.
   const [pageReady, setPageReady] = useState<string | undefined>();
+  // A page that greeted the shell and still hasn't said it rendered after this long (one that
+  // threw while mounting) shows what it has: the loading sign never covers a page for good.
+  const [openedLongView, setOpenedLongView] = useState<string | undefined>();
+  const openedLong = openedLongView === ticket.viewId;
+  useEffect(() => {
+    if (frameKind !== "runtime") return;
+    const view = ticket.viewId;
+    const timer = setTimeout(() => setOpenedLongView(view), OPENING_MAX_MS);
+    return () => clearTimeout(timer);
+  }, [frameKind, ticket.viewId]);
   const review = useReview({
     apiBase: target.apiBase,
     csrf: session.csrf,
@@ -1222,6 +1237,11 @@ export function ViewerPage(props: {
   const staleNote =
     standing?.stale === true ? DELIVERY_WORDS.stale(state.latest.number) : undefined;
   const showsStatus = frameKind !== "legacy";
+  // The page is opening (#289): until it says it is ready, the frame is covered with a quiet
+  // loading sign, never over a page that can't say so (a version built before WP-07), a problem the
+  // viewer is told, or a page that greeted long ago and never said it rendered.
+  const opening =
+    pageReady !== ticket.viewId && frameKind !== "legacy" && problem === undefined && !openedLong;
 
   return (
     <div className="mostra-page" data-mostra-folded={folded ? "" : undefined}>
@@ -1423,6 +1443,7 @@ export function ViewerPage(props: {
             onBridge={onBridge}
             onLoaded={onFrameLoaded}
           />
+          {opening && <PageLoading label={LOADING_WORDS.page} />}
           {reviews && <ReviewLayer review={review} page={state.page} />}
         </div>
         {reviews && review.panel && (

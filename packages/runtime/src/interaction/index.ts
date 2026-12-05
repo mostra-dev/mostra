@@ -165,7 +165,7 @@ import { waitFor } from "./wait.ts";
 
 export { createEphemeralBus, type EphemeralBus } from "./ephemeral.ts";
 export { appendEvent, compactEvents, redactEvents } from "./events.ts";
-export { seedAnswers } from "./fields.ts";
+export { readState, replaceState, type StateSnapshot, seedAnswers } from "./fields.ts";
 export {
   followEvents,
   forgetHostedOrder,

@@ -27,6 +27,7 @@ import {
   type HostedPushResult,
   type HostedRoute,
   hostedPushMethod,
+  hostedReleaseMethod,
   hostedSubmissionMethod,
   type InstanceInfo,
   type JsonRpcParams,
@@ -61,7 +62,10 @@ import {
   createEphemeralBus,
   createInteraction,
   type Interaction,
+  readState,
+  replaceState,
   reviewBytes,
+  type StateSnapshot,
 } from "../interaction/index.ts";
 import type { Ledger, LedgerDb } from "../ledger/index.ts";
 import { createLive, liveMethods } from "../live/index.ts";
@@ -1092,6 +1096,84 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
     return link !== undefined && session.attributes["linkId"] === link ? link : undefined;
   };
 
+  /**
+   * A share's seed (MT-09, #232): the hosted copy's shared state becomes the owner's, at its
+   * revision, unless the hosted copy holds a newer revision it never handed back, which the share
+   * refuses (`MOSTRA_REMOTE_STATE_NOT_CARRIED`) rather than overwrite. Clears a hand-back, so the
+   * hosted copy takes shared-state writes again.
+   */
+  const seedState = (artifactId: string, state: NonNullable<HostedPushParams["state"]>): void => {
+    ledger.write((db) => {
+      const held = db.get<{ revision: number }>(
+        "SELECT revision FROM document WHERE artifact_id = ? AND scope = 'artifact'",
+        artifactId,
+      );
+      const handedBack =
+        db.get("SELECT 1 FROM state_handback WHERE artifact_id = ?", artifactId) !== undefined;
+      if (!handedBack && held !== undefined && held.revision > Number(state.revision)) {
+        throw refuse(
+          "MOSTRA_REMOTE_STATE_NOT_CARRIED",
+          `The hosted copy holds newer shared state (revision ${held.revision}) than the owner's home (revision ${state.revision}), which it never handed back; nothing was changed.`,
+        );
+      }
+      replaceState(db, artifactId, state, { kind: "host" });
+      db.run("DELETE FROM state_handback WHERE artifact_id = ?", artifactId);
+    });
+    log.info("server.state_seeded", { home: id, artifactId, revision: state.revision });
+  };
+
+  /**
+   * `hosted/release` (MT-09, #232): the owner ends its share here. In one transaction the share's
+   * link is revoked, the shared state read and marked handed back, so a write that commits before
+   * it is in what the owner takes home, and one after it is refused, never kept and lost.
+   */
+  const release = (
+    params: { readonly artifactId: string; readonly tokenId?: string },
+    session: Session,
+  ): { state: StateSnapshot } => {
+    const link = ownerBindingOf(session);
+    const owner = directory.read(
+      (db) =>
+        db.get<{ owner_link_id: string }>(
+          "SELECT owner_link_id FROM artifact_route WHERE home_id = ? AND artifact_id = ?",
+          id,
+          params.artifactId,
+        )?.owner_link_id,
+    );
+    if (link === undefined || owner === undefined || owner !== link) {
+      throw refuse(
+        "MOSTRA_REMOTE_NOT_OWNER_INSTANCE",
+        "Only the artifact's owner instance ends its share and takes its shared state home.",
+      );
+    }
+    const state = ledger.write((db) => {
+      if (params.tokenId !== undefined) {
+        const token = db.get<{ artifact_id: string }>(
+          "SELECT artifact_id FROM token WHERE id = ?",
+          params.tokenId,
+        );
+        if (token !== undefined && token.artifact_id === params.artifactId) {
+          capabilities.revoke(params.tokenId, db);
+        }
+      }
+      const current = readState(db, params.artifactId);
+      db.run(
+        `INSERT INTO state_handback (artifact_id, revision, at) VALUES (?, ?, ?)
+           ON CONFLICT (artifact_id) DO UPDATE SET revision = excluded.revision, at = excluded.at`,
+        params.artifactId,
+        Number(current.revision),
+        new Date().toISOString(),
+      );
+      return current;
+    });
+    log.info("server.state_released", {
+      home: id,
+      artifactId: params.artifactId,
+      revision: state.revision,
+    });
+    return { state };
+  };
+
   const push = async (params: HostedPushParams, session: Session): Promise<HostedPushResult> => {
     const link = ownerBindingOf(session);
     if (link === undefined) {
@@ -1173,6 +1255,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       const known = registry
         .get({ artifactId: params.artifactId })
         .versions.find((v) => v.id === version.versionId);
+      if (params.state !== undefined) seedState(params.artifactId, params.state);
       return {
         status: "complete",
         versionId: version.versionId,
@@ -1342,6 +1425,9 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
         },
       );
     }
+    // The share's shared state, in place before the push answers complete: the owner mints no
+    // link before then, so no viewer ever sees the hosted copy without it (MT-09, #232).
+    if (params.state !== undefined) seedState(params.artifactId, params.state);
     return { status: "complete", versionId: version.versionId, number: committed.version, route };
   };
 
@@ -1453,6 +1539,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       handler(artifactListMethod, (params) => ({ artifacts: registry.list(params.filter ?? {}) })),
       handler(artifactGetMethod, (params) => registry.get(canonicalRef(params.artifact))),
       handler(hostedPushMethod, (params, session) => push(params, session)),
+      handler(hostedReleaseMethod, (params, session) => release(params, session)),
       // A version's MCP App (D175 item 8), made here; chat hosts read it.
       handler(appPageMethod, (params) => appPages.page(params.versionId)),
       // A relayed verify's stages (#157): from an owner instance's binding, for a token a remote

@@ -83,6 +83,8 @@ const STATUS: Readonly<Record<string, number>> = {
   MOSTRA_REVIEW_ID_REUSED: 409,
   MOSTRA_REVIEW_ANCHOR_TOO_LARGE: 413,
   MOSTRA_REVIEW_TOO_MANY: 409,
+  // Shared state that lives in another home now: hosted, or handed back (MT-09, #232).
+  MOSTRA_REMOTE_STATE_ELSEWHERE: 409,
 };
 
 /** The largest review request: a comment's text, its mentions and an anchor of 32 KiB. */

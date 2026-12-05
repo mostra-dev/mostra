@@ -251,6 +251,76 @@ describe("mostra mcp", () => {
     expect(guide.text).toContain("Read through Mostra's MCP server");
   });
 
+  it("names each person a link is made for, and waits for every one of them (#183, #318)", async () => {
+    const at = home();
+    const client = await stdioClient(at);
+    const created = JSON.parse(
+      (await call(client, "artifact_create", { title: "Offsite" })).text,
+    ) as { artifactId: string; dir: string };
+    await call(client, "artifact_write", {
+      dir: created.dir,
+      files: [
+        {
+          path: "index.tsx",
+          content: PAGE(created.artifactId).replace(
+            '{ policy: "once" }',
+            '{ policy: "once", scope: "per-viewer" }',
+          ),
+        },
+      ],
+    });
+    await call(client, "artifact_publish", { dir: created.dir });
+    // Nobody is expected yet: a wait for everyone is refused at once, never left to hang.
+    const early = await call(client, "artifact_wait", {
+      artifact: created.artifactId,
+      until: "submitted:all",
+      timeoutSeconds: 1,
+    });
+    expect(early.result.isError).toBe(true);
+    expect(JSON.parse(early.text)).toMatchObject({ error: { code: "MOSTRA_TEAM_ROSTER_EMPTY" } });
+    const open = async (ref: string, name: string) => {
+      const opened = await call(client, "artifact_open", {
+        artifact: created.artifactId,
+        viewer: { ref, name },
+      });
+      const texts = (opened.result.content as { text?: string }[]).map((block) => block.text);
+      expect(texts.some((text) => text?.startsWith(`This link is ${name}'s own`))).toBe(true);
+      // The test home's links are on this computer's own address, and the model hears so.
+      expect(texts.some((text) => text?.includes("only on this computer"))).toBe(true);
+      return (JSON.parse(opened.text) as { url: string }).url;
+    };
+    const ana = await open("ana", "Ana");
+    const ben = await open("ben", "Ben");
+    expect(ana).not.toBe(ben);
+    // Asking again for Ana gives her link again, and adds nobody.
+    expect(await open("ana", "Ana")).toBe(ana);
+    const roster = JSON.parse(
+      (await cli(["roster", "get", created.artifactId, "--json"], { env: at.env })).stdout,
+    ) as { result: { respondents: { ref: string; name?: string }[] } };
+    expect(roster.result.respondents.map((entry) => [entry.ref, entry.name])).toEqual([
+      ["ana", "Ana"],
+      ["ben", "Ben"],
+    ]);
+    const waiting = call(client, "artifact_wait", {
+      artifact: created.artifactId,
+      until: "submitted:all",
+      timeoutSeconds: 50,
+    });
+    expect((await (await new Viewer().open(ana)).answerAndSubmit({ name: "Ana" })).status).toBe(
+      200,
+    );
+    expect((await (await new Viewer().open(ben)).answerAndSubmit({ name: "Ben" })).status).toBe(
+      200,
+    );
+    const done = JSON.parse((await waiting).text) as {
+      status: string;
+      event: { type: string; payload: { submissions: unknown[] } };
+    };
+    expect(done.status).toBe("satisfied");
+    expect(done.event.type).toBe("roster.completed");
+    expect(done.event.payload.submissions).toHaveLength(2);
+  });
+
   it("serves shared state and live values to an agent", async () => {
     const at = home();
     const client = await stdioClient(at);

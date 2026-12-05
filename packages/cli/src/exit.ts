@@ -89,6 +89,7 @@ const BY_CODE: Readonly<Record<string, ExitCode>> = {
   MOSTRA_PUBLISH_ID_CONFLICT: EXIT.failure,
   MOSTRA_HOME_INTEGRITY: EXIT.failure,
   MOSTRA_HOME_NOT_ALWAYS_ON: EXIT.ok,
+  MOSTRA_SHARE_LINKS_LOCAL: EXIT.ok,
   MOSTRA_VERIFY_CRASHED: EXIT.environment,
   // `--accept-license` given something that isn't a license: the command line.
   MOSTRA_LICENSE_ACCEPT_INVALID: EXIT.usage,

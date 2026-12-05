@@ -47,7 +47,7 @@ export type Moment = {
 export interface RecordedEntry {
     readonly codes: readonly string[];
     readonly dropped?: true;
-    readonly kind: "error" | "warn" | "uncaught" | "rejection" | "caught";
+    readonly kind: "error" | "warn" | "uncaught" | "rejection" | "caught" | "notice";
     readonly seq: number;
     readonly text: string;
 }

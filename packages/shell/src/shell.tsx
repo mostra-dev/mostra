@@ -18,6 +18,7 @@ import {
   signInFinish,
 } from "./api.ts";
 import { bootMark } from "./boot-marks.ts";
+import { PageLoading } from "./chrome.tsx";
 import {
   clearSignedOut,
   enterRoute,
@@ -29,6 +30,7 @@ import {
 import { type Credential, credentialFrom, parseTarget, type ShellTarget } from "./location.ts";
 import { describeLink, explain, prefersOffered } from "./messages.ts";
 import { mark, ViewerPage } from "./viewer.tsx";
+import { LOADING_WORDS } from "./words.ts";
 
 /**
  * What the shell exposes on `<html>` for people's tools and Mostra's tests: `data-shell` is
@@ -215,7 +217,13 @@ export function Shell(): ReactElement {
     void open().then(show);
     return () => window.removeEventListener("pageshow", restored);
   }, []);
-  if (state.kind === "loading") return <main className="mostra-shell" aria-busy="true" />;
+  if (state.kind === "loading") {
+    return (
+      <main className="mostra-shell" aria-busy="true">
+        <PageLoading label={LOADING_WORDS.page} />
+      </main>
+    );
+  }
   if (state.kind === "choosing") {
     const { target, token, conflict } = state;
     const choose = (session: Promise<ShellSession>): void => {

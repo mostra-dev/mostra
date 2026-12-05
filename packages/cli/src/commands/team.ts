@@ -14,7 +14,7 @@ import {
 import { type CommandDef, defineCommand } from "../command.ts";
 import { EXIT } from "../exit.ts";
 import { usage } from "../parse.ts";
-import { arg, artifactRef, flag, jsonInput } from "./shared.ts";
+import { arg, artifactRef, flag, jsonInput, localLinksWarning } from "./shared.ts";
 
 /** One line per respondent and the round's tally: what `roster get` prints. */
 export function rosterText(roster: Roster): string {
@@ -147,9 +147,19 @@ export const rosterAddCommand: CommandDef = defineCommand({
     });
     const width = Math.max(0, ...result.links.map((entry) => entry.ref.length));
     const links = result.links.map((entry) => `${entry.ref.padEnd(width)}  ${entry.link.url}\n`);
+    // Links on this computer's own address reach nobody else (#287), and stop when Mostra idles
+    // out (#297): said beside them, never "send".
+    const local = await localLinksWarning(
+      context,
+      result.links.map((entry) => entry.link.url),
+    );
+    if (local) context.warn(local);
+    const send = local
+      ? `${local.message} To reach people elsewhere: mostra share ${arg(context, "artifact")} --cloud --respondent ${result.links.map((entry) => entry.ref).join(",")}.`
+      : "Send each person their own link.";
     return {
       result,
-      human: `${links.join("")}Send each person their own link. Wait for everyone with: mostra wait ${arg(context, "artifact")} --until submitted:all\n`,
+      human: `${links.join("")}${send} Wait for everyone with: mostra wait ${arg(context, "artifact")} --until submitted:all\n`,
     };
   },
 });

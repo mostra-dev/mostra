@@ -175,6 +175,11 @@ export const FRAME_WORDS = {
     "This browser didn't let the page start here: it needs service workers, which private windows and some settings turn off. Open the link in a normal window, or ask for a tailnet or Funnel link.",
 } as const;
 
+/** The page while it opens (#289): shown over the frame until the page says it is ready. */
+export const LOADING_WORDS = {
+  page: "Opening the page…",
+} as const;
+
 /** The "Not carried over" panel (D42). */
 export const ORPHAN_WORDS = {
   title: "Not carried over",

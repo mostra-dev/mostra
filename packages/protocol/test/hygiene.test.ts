@@ -10,6 +10,8 @@ import {
   Duration,
   durationMs,
   hostMethods,
+  isLoopbackHost,
+  isLoopbackUrl,
   normalizeScopes,
   PublishReceipt,
   type RequestFacts,
@@ -231,6 +233,26 @@ describe("request hygiene (HY-01)", () => {
     }
     expect(safePath("/assets/index-Ab12.js?x=1")).toBe("/assets/index-Ab12.js");
     expect(safePath("/caf%C3%A9/")).toBe("/café/");
+  });
+});
+
+describe("this computer's own addresses (MT-09, #287)", () => {
+  it("names localhost, its subdomains, 127.0.0.0/8 and [::1], and nothing else", () => {
+    for (const host of ["localhost", "art.localhost", "127.0.0.1", "127.1.2.3", "[::1]"]) {
+      expect(isLoopbackHost(host), host).toBe(true);
+    }
+    for (const host of [
+      "example.com",
+      "localhost.example",
+      "127.example.com",
+      "10.0.0.1",
+      "[::2]",
+    ]) {
+      expect(isLoopbackHost(host), host).toBe(false);
+    }
+    expect(isLoopbackUrl("http://127.0.0.1:20001/a/art_X#t=s")).toBe(true);
+    expect(isLoopbackUrl("https://content.example/a/rte_X#t=s")).toBe(false);
+    expect(isLoopbackUrl("not a url")).toBe(false);
   });
 });
 
