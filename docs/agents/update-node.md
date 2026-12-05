@@ -14,7 +14,9 @@ change of its own). Two pins move together: the Node.js every runtime bundle shi
    refuses a signature that doesn't verify and a list missing an archive. A new release key means
    moving `RELEASE_KEYS_COMMIT` in the tool, a reviewed change. Record the signing key it prints.
 3. **Move `.node-version`** to the same version. Renovate opens this one on its own (#83); the
-   bundle's pin it doesn't know.
+   bundle's pin it doesn't know. RT-01's seed in `packages/runtime/scripts/prove-seeds.ts`
+   ("development moves to another Node.js than the bundle ships") names the version it replaces:
+   move its `from` too, or the boundaries job's anchor check fails (#179).
 4. **A new LTS line** also moves the runtime's and the root's `engines` and the churn guidance
    (D48), and needs its own decision. `reproduce-on-linux.md` reads `.node-version` itself.
 5. **Add a changeset** for `@mostra/runtime` naming the bundle's Node.js version: users get it with
