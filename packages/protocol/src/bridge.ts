@@ -777,11 +777,11 @@ export type BridgeRejection =
 export const BRIDGE_SHELL_BUDGET_MS = 250;
 
 /**
- * How many of the peer's messages wait for a later second, at most. Every notification the peer
- * sends says what is so now (its fields, its readiness, its page, where its anchors are), so a
- * waiting one is replaced by its method's next; requests each wait. Past this, a request is dropped.
+ * How many of the peer's messages wait for a later second, at most, unread; past it, the peer's
+ * newest are dropped (`over-budget`). A page's ordinary traffic never waits this long: the shell
+ * reads a second's worth of it in a few milliseconds; only a page that floods the bridge meets it.
  */
-export const BRIDGE_HELD_MAX = 256;
+export const BRIDGE_HELD_MAX = 128;
 
 /** Options for {@link connectBridge}. */
 export interface BridgeOptions {
@@ -812,8 +812,8 @@ export interface BridgeOptions {
   /**
    * The most milliseconds of each second this end spends reading and answering the peer's
    * messages (MT-08): {@link BRIDGE_SHELL_BUDGET_MS} on the shell's side by default, none on a
-   * page's. Past it, the peer's messages wait for a later second, a notification replaced by the
-   * next of its method, up to {@link BRIDGE_HELD_MAX} (past it, `over-budget`).
+   * page's. Past it, the peer's messages wait, unread and in order, for a later second, up to
+   * {@link BRIDGE_HELD_MAX} (past it, `over-budget`).
    */
   readonly budgetMs?: number;
   /** A monotonic clock in milliseconds, for tests; `performance.now()` by default. */
@@ -930,7 +930,7 @@ export function connectBridge(options: BridgeOptions): Bridge {
   let second = Number.NEGATIVE_INFINITY;
   let spent = 0;
   /** The peer's messages waiting for a later second, oldest first. */
-  const held: { readonly event: BridgeEvent; readonly method: string | undefined }[] = [];
+  const held: BridgeEvent[] = [];
   let cancelDrain: (() => void) | undefined;
   /** Whether this second's budget has room, starting a new second when one has passed. */
   const room = (at: number): boolean => {
@@ -972,10 +972,10 @@ export function connectBridge(options: BridgeOptions): Bridge {
         cancelDrain = schedule(drain, Math.max(1, second + 1000 - at));
         return;
       }
-      const next = held.shift() as (typeof held)[number];
+      const next = held.shift() as BridgeEvent;
       // A message of a window that is no longer the peer (the frame reloaded) is dropped.
-      if (next.event.source !== options.peer()) options.onRejected?.("wrong-source", next.event);
-      else timed(next.event);
+      if (next.source !== options.peer()) options.onRejected?.("wrong-source", next);
+      else timed(next);
     }
   };
   const listener = (event: BridgeEvent): void => {
@@ -994,27 +994,13 @@ export function connectBridge(options: BridgeOptions): Bridge {
       return;
     }
     // It waits behind what already waits, so the peer's messages are read in the order sent. A
-    // waiting message is only looked at, never parsed: under a flood this runs for every message
-    // the budget holds back, so it costs nothing that grows with the message (it is screened when
-    // it is read).
-    const data = event.data as { readonly method?: unknown } | null;
-    const method =
-      typeof data === "object" &&
-      data !== null &&
-      !Array.isArray(data) &&
-      typeof data.method === "string" &&
-      !("id" in data)
-        ? data.method
-        : undefined;
-    if (method !== undefined) {
-      const earlier = held.findIndex((waiting) => waiting.method === method);
-      if (earlier !== -1) held.splice(earlier, 1);
-    }
+    // waiting message isn't looked at until it is read: a browser builds a message's data only when
+    // it is first read, and under a flood this runs for every message the budget holds back.
     if (held.length >= BRIDGE_HELD_MAX) {
       options.onRejected?.("over-budget", event);
       return;
     }
-    held.push({ event, method });
+    held.push(event);
     if (cancelDrain === undefined) drain();
   };
   options.receiver.addEventListener("message", listener);

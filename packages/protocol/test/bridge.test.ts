@@ -279,6 +279,11 @@ describe("the shell's budget for what its frame sends (MT-08, AJ-51)", () => {
     return {
       bridge,
       deliver,
+      frameWindow,
+      /** Delivers an event as the browser builds it, `data` read only when asked for. */
+      raw: (event: BridgeEvent) => {
+        for (const listener of shellWindow.listeners) listener(event);
+      },
       seen,
       rejected,
       ready: (n: number) => deliver({ jsonrpc: "2.0", method: "mostra/ready", params: { n } }),
@@ -304,51 +309,50 @@ describe("the shell's budget for what its frame sends (MT-08, AJ-51)", () => {
     };
   };
 
-  it("reads the frame's messages past the second's budget in a later second, in order, the latest of each notification", () => {
+  it("reads the frame's messages past the second's budget in later seconds, every one, in order", () => {
     const shell = budgeted(10);
-    for (let n = 0; n < 100; n += 1) shell.ready(n);
+    for (let n = 0; n < 40; n += 1) shell.ready(n);
     shell.page("/a");
     shell.open(1);
-    shell.page("/b");
     // 250 ms of a second at 10 ms a message: 25 read now, nothing dropped, the rest waits.
     expect(shell.seen).toHaveLength(25);
     expect(shell.rejected).toEqual([]);
     expect(shell.waiting()).toBe(1);
     shell.tick(1000);
-    // The latest readiness, the request, then the latest page: each read once, in the order sent.
+    // The next second reads the 17 that waited, in the order they were sent.
     expect(shell.seen.slice(25)).toEqual([
-      'mostra/ready{"n":99}',
+      ...Array.from({ length: 15 }, (_, n) => `mostra/ready{"n":${String(25 + n)}}`),
+      'mostra/page{"path":"/a"}',
       'ui/open-link{"url":"https://example.com/1"}',
-      'mostra/page{"path":"/b"}',
     ]);
     expect(shell.waiting()).toBe(0);
   });
 
-  it("reads nothing of a message it holds back but its method, however large the message", () => {
+  it("reads nothing of a message it holds back, however large the message", () => {
     const shell = budgeted(10);
     let reads = 0;
-    const heavy = () => ({
-      jsonrpc: "2.0",
-      method: "mostra/ready",
-      get params() {
+    // A browser builds a message's data when `data` is first read (VERIFIED_FACTS, MT-08).
+    const event = (n: number) => ({
+      source: shell.frameWindow,
+      origin: ARTIFACT,
+      get data() {
         reads += 1;
-        return {};
+        return { jsonrpc: "2.0", method: "mostra/ready", params: { n } };
       },
     });
-    for (let n = 0; n < 25; n += 1) shell.deliver(heavy());
+    for (let n = 0; n < 25; n += 1) shell.raw(event(n));
     const read = reads;
     expect(shell.seen).toHaveLength(25);
-    for (let n = 0; n < 1000; n += 1) shell.deliver(heavy());
+    for (let n = 25; n < 25 + BRIDGE_HELD_MAX; n += 1) shell.raw(event(n));
     expect(reads).toBe(read);
     shell.tick(1000);
-    expect(shell.seen).toHaveLength(26);
+    expect(shell.seen).toHaveLength(50);
   });
 
-  it("keeps every request waiting, up to its bound, and spreads them over the seconds", () => {
+  it("drops the frame's newest past the line's bound, and only then", () => {
     const shell = budgeted(10);
     for (let id = 1; id <= 25 + BRIDGE_HELD_MAX + 9; id += 1) shell.open(id);
     expect(shell.seen).toHaveLength(25);
-    // Past the line's bound a request is dropped, and only then.
     expect(shell.rejected).toEqual(Array.from({ length: 9 }, () => "over-budget"));
     shell.tick(1000);
     expect(shell.seen).toHaveLength(50);
