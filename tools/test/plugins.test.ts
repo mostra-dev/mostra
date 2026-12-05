@@ -264,6 +264,7 @@ describe("the harness plugins (AX-10)", () => {
           owner: "WP-30",
           url: "https://mcp.example.com/mcp",
           privacyPolicyUrl: "https://example.com/privacy",
+          beta: false,
         },
         claudeDirectory: PLUGIN.features.claudeDirectory,
       },
@@ -341,7 +342,7 @@ describe("the harness plugins (AX-10)", () => {
       ...PLUGIN,
       features: {
         localMcp: { ...PLUGIN.features.localMcp, enabled: false },
-        remoteMcp: { enabled: false, owner: "WP-30" },
+        remoteMcp: { enabled: false, owner: "WP-30", beta: false },
         claudeDirectory: PLUGIN.features.claudeDirectory,
       },
     });
@@ -352,7 +353,10 @@ describe("the harness plugins (AX-10)", () => {
       buildPlugin(
         {
           ...PLUGIN,
-          features: { ...PLUGIN.features, remoteMcp: { enabled: true, owner: "WP-30" } },
+          features: {
+            ...PLUGIN.features,
+            remoteMcp: { enabled: true, owner: "WP-30", beta: false },
+          },
         },
         input(repository()),
       ),

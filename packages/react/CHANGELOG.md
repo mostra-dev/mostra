@@ -1,5 +1,27 @@
 # @mostra/react
 
+## 0.23.1
+
+### Patch Changes
+
+- Updated dependencies [[`2cc4049`](https://github.com/mostra-dev/mostra/commit/2cc4049eae374faa893c8cd3a516a654bb72c538), [`676583b`](https://github.com/mostra-dev/mostra/commit/676583b0d5ec1da0501257a7d9850e42a0ee0bc8), [`f602154`](https://github.com/mostra-dev/mostra/commit/f6021540785fae73a0f35b706c18a71e390b4156), [`d232ecd`](https://github.com/mostra-dev/mostra/commit/d232ecdc62c63519092dea902aefc76d5356775c)]:
+  - @mostra/protocol@0.23.1
+
+## 0.23.0
+
+### Patch Changes
+
+- Updated dependencies [[`923577c`](https://github.com/mostra-dev/mostra/commit/923577c4a66de6992f6950e0b440b2eab5b67d8c)]:
+  - @mostra/protocol@0.23.0
+
+## 0.22.0
+
+### Patch Changes
+
+- [#255](https://github.com/mostra-dev/mostra/pull/255) [`25aa8ed`](https://github.com/mostra-dev/mostra/commit/25aa8ed8c33f58f5c1c016fca75ce6b363d54e84) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The kit draws data that keeps arriving: `@mostra/kit/live-chart` (`LiveChart`, uPlot over a live source in append mode or the page's own points, in the theme's series colours) and `@mostra/kit/tokens` (`useTokens`, the page's theme as resolved colours a canvas library can take, kept current with its light or dark). A live source in append mode costs the page constant time per value. A slow device keeps up with a fast live source: applying a burst of values gives the page's event loop turns, the page renews its interest in its sources 20 seconds after each read even while it takes in a burst, and a ring it already holds is renewed by its newest value alone instead of being read again whole. The runtime stores a producer's burst of values in a few transactions rather than one for each value, so a burst no longer holds the instance up on a slow disk. A kit module's on-demand libraries install with the artifact at the versions the kit pins.
+- Updated dependencies []:
+  - @mostra/protocol@0.22.0
+
 ## 0.21.0
 
 ### Minor Changes

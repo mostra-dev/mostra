@@ -245,6 +245,9 @@ export const ARTIFACT_MANIFEST_KEYS: readonly (keyof ArtifactManifest)[];
 export const ARTIFACT_PROGRESS = "artifact/progress";
 
 // @public
+export const ARTIFACT_TEMPLATES: readonly ["date-poll", "panel", "proposal", "questionnaire", "review", "inbox", "dashboard", "tasks", "demo", "custom"];
+
+// @public
 export const artifactCreateMethod: MethodDefinition<ArtifactCreateParams, ArtifactCreateResult>;
 
 // @public
@@ -473,6 +476,9 @@ export interface ArtifactSummary {
 
 // @public
 export const ArtifactSummary: z.ZodType<ArtifactSummary>;
+
+// @public
+export type ArtifactTemplate = (typeof ARTIFACT_TEMPLATES)[number];
 
 // @public
 export const artifactVerifyMethod: MethodDefinition<ArtifactVerifyParams, ArtifactVerifyResult>;
@@ -1876,6 +1882,7 @@ export const hostedPushMethod: MethodDefinition<HostedPushParams, HostedPushResu
 export interface HostedPushParams {
     readonly artifactId: string;
     readonly requestId?: string;
+    readonly state?: StateGetResult;
     readonly version: VersionPush;
 }
 
@@ -1890,6 +1897,21 @@ export type HostedPushResult = {
     readonly files: readonly string[];
     readonly route: HostedRoute;
 };
+
+// @public
+export const hostedReleaseMethod: MethodDefinition<HostedReleaseParams, HostedReleaseResult>;
+
+// @public
+export interface HostedReleaseParams {
+    readonly artifactId: string;
+    readonly requestId?: string;
+    readonly tokenId?: string;
+}
+
+// @public
+export interface HostedReleaseResult {
+    readonly state: StateGetResult;
+}
 
 // @public
 export interface HostedRoute {
@@ -2027,6 +2049,7 @@ export interface InstanceStatusResult {
     readonly deliveries?: readonly DeliveryCounts[];
     readonly gateway?: GatewayStatus;
     readonly idleExitAt?: string;
+    readonly idleExits?: boolean;
     readonly instance: InstanceInfo;
     readonly links?: readonly RemoteLink[];
     readonly processes: readonly ChildProcessStatus[];
@@ -2047,6 +2070,12 @@ export function isFinalRunStatus(status: RunStatus): boolean;
 
 // @public
 export function isJsonContentType(value: string | undefined): boolean;
+
+// @public
+export function isLoopbackHost(hostname: string): boolean;
+
+// @public
+export function isLoopbackUrl(url: string): boolean;
 
 // @public
 export function isWindowsBundle(platform: BundlePlatform): boolean;
@@ -2330,7 +2359,12 @@ export const MCP_APPS_PROTOCOL_VERSION = "2026-01-26";
 // @public
 export interface McpAppHandles {
     readonly artifactId: string;
+    readonly person?: {
+        readonly ref: string;
+        readonly name?: string;
+    };
     readonly personal?: boolean;
+    readonly preview?: string;
     readonly url: string;
     readonly version: number;
     readonly versionId: string;
@@ -3346,7 +3380,7 @@ export const RelayViewer: z.ZodType<RelayViewer>;
 export type RemoteDiagnosticCode = (typeof remoteDiagnosticCodes)[number];
 
 // @public
-export const remoteDiagnosticCodes: readonly ["MOSTRA_REMOTE_CONFIG_INVALID", "MOSTRA_REMOTE_LOGIN_FAILED", "MOSTRA_REMOTE_UNREACHABLE", "MOSTRA_REMOTE_OWNER_OFFLINE", "MOSTRA_REMOTE_QUEUE_FULL", "MOSTRA_REMOTE_NOT_OWNER_INSTANCE", "MOSTRA_REMOTE_SIGN_IN_REQUIRED", "MOSTRA_REMOTE_RATE_LIMITED", "MOSTRA_REMOTE_PAUSED_BY_OPERATOR", "MOSTRA_REMOTE_LIMIT_REACHED", "MOSTRA_REMOTE_OPERATOR_UNAVAILABLE", "MOSTRA_REMOTE_NO_INSTANCE", "MOSTRA_REMOTE_UNDER_REVIEW", "MOSTRA_REMOTE_HOME_SUSPENDED", "MOSTRA_REMOTE_HOME_MOVING"];
+export const remoteDiagnosticCodes: readonly ["MOSTRA_REMOTE_CONFIG_INVALID", "MOSTRA_REMOTE_LOGIN_FAILED", "MOSTRA_REMOTE_UNREACHABLE", "MOSTRA_REMOTE_OWNER_OFFLINE", "MOSTRA_REMOTE_QUEUE_FULL", "MOSTRA_REMOTE_NOT_OWNER_INSTANCE", "MOSTRA_REMOTE_SIGN_IN_REQUIRED", "MOSTRA_REMOTE_RATE_LIMITED", "MOSTRA_REMOTE_PAUSED_BY_OPERATOR", "MOSTRA_REMOTE_LIMIT_REACHED", "MOSTRA_REMOTE_OPERATOR_UNAVAILABLE", "MOSTRA_REMOTE_NO_INSTANCE", "MOSTRA_REMOTE_UNDER_REVIEW", "MOSTRA_REMOTE_HOME_SUSPENDED", "MOSTRA_REMOTE_HOME_MOVING", "MOSTRA_REMOTE_STATE_ELSEWHERE", "MOSTRA_REMOTE_STATE_NOT_CARRIED"];
 
 // @public
 export class RemoteError extends Error {
@@ -4489,7 +4523,7 @@ export const Share: z.ZodType<Share>;
 export type ShareDiagnosticCode = (typeof shareDiagnosticCodes)[number];
 
 // @public
-export const shareDiagnosticCodes: readonly ["MOSTRA_SHARE_TOOL_MISSING", "MOSTRA_SHARE_TOOL_NOT_READY", "MOSTRA_SHARE_NOT_ENABLED", "MOSTRA_SHARE_PORTS_EXHAUSTED", "MOSTRA_SHARE_TUNNEL_FAILED", "MOSTRA_SHARE_NOT_FOUND", "MOSTRA_SHARE_TTL_INVALID"];
+export const shareDiagnosticCodes: readonly ["MOSTRA_SHARE_TOOL_MISSING", "MOSTRA_SHARE_TOOL_NOT_READY", "MOSTRA_SHARE_NOT_ENABLED", "MOSTRA_SHARE_PORTS_EXHAUSTED", "MOSTRA_SHARE_TUNNEL_FAILED", "MOSTRA_SHARE_NOT_FOUND", "MOSTRA_SHARE_TTL_INVALID", "MOSTRA_SHARE_LINKS_LOCAL"];
 
 // @public
 export type ShareId = Id<"shr">;
@@ -4521,6 +4555,7 @@ export interface ShareStartParams {
     readonly respondents?: readonly RespondentSpec[];
     readonly scopes?: readonly CapabilityScope[];
     readonly server?: string;
+    readonly state?: "carry" | "hosted";
     readonly ttl?: Duration;
     readonly via: ShareVia;
     readonly viewer?: ViewerSpec;
@@ -4787,7 +4822,7 @@ export const targetDiagnosticCodes: readonly ["MOSTRA_TARGET_UNAVAILABLE", "MOST
 export type TeamDiagnosticCode = (typeof teamDiagnosticCodes)[number];
 
 // @public
-export const teamDiagnosticCodes: readonly ["MOSTRA_TEAM_ROSTER_POLICY", "MOSTRA_TEAM_ROSTER_TOO_LARGE", "MOSTRA_TEAM_PRESENCE_RATE_LIMITED"];
+export const teamDiagnosticCodes: readonly ["MOSTRA_TEAM_ROSTER_POLICY", "MOSTRA_TEAM_ROSTER_TOO_LARGE", "MOSTRA_TEAM_PRESENCE_RATE_LIMITED", "MOSTRA_TEAM_ROSTER_EMPTY"];
 
 // @public
 export interface TeamSettings {

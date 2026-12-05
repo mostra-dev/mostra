@@ -407,7 +407,7 @@
           "maxLength": 200
         },
         "template": {
-          "description": "A template to start from (none by default).",
+          "description": "A template to start from, which passes verify as it is: date-poll, panel, proposal, questionnaire, review, inbox, dashboard, tasks, demo, custom. docs_search \"templates\" says what each is for. Without one, a minimal page.",
           "type": "string",
           "minLength": 1
         }
@@ -451,7 +451,7 @@
           ]
         },
         "viewer": {
-          "description": "A new link for one person: their own draft and, under once per-viewer, their own submission.",
+          "description": "A link for one person, who becomes an expected respondent: their own draft and, under once per-viewer, their own submission. The same ref again gives their link again.",
           "type": "object",
           "properties": {
             "ref": {

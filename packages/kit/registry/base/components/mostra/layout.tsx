@@ -66,7 +66,9 @@ export function Page({
       {(title !== undefined || description !== undefined || meta !== undefined) && (
         <PageHeader title={title} description={description} meta={meta} />
       )}
-      <InsidePage.Provider value={true}>{children}</InsidePage.Provider>
+      {/* A part titles itself as a section only under the page's own title (#242): in a page
+          with no title, a questionnaire's title is the page's one h1. */}
+      <InsidePage.Provider value={title !== undefined}>{children}</InsidePage.Provider>
     </main>
   );
 }

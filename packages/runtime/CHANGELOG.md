@@ -1,5 +1,55 @@
 # @mostra/runtime
 
+## 0.23.1
+
+### Patch Changes
+
+- [#321](https://github.com/mostra-dev/mostra/pull/321) [`8b6edc5`](https://github.com/mostra-dev/mostra/commit/8b6edc540d8046fde3dc735067bd9911c9adcf00) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - `mostra verify` names an error event that carries no error object by its message and place, instead of reporting "null" ([#288](https://github.com/mostra-dev/mostra/issues/288)), and takes the browser's own "ResizeObserver loop completed with undelivered notifications" notice as a hint (`MOSTRA_CONSOLE_WARNING`), since it breaks nothing, so a page that scales an element to its container passes.
+
+- [#321](https://github.com/mostra-dev/mostra/pull/321) [`e782eaf`](https://github.com/mostra-dev/mostra/commit/e782eafe8370b43b1517dcb62319804d7346bfb8) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - A page that opens slowly (a cold first load) shows "Opening the page…" with a quiet spinner over its frame within the first second, in the shell's light or dark, until the page says it is ready, instead of a blank white frame ([#289](https://github.com/mostra-dev/mostra/issues/289)).
+
+- [#321](https://github.com/mostra-dev/mostra/pull/321) [`676583b`](https://github.com/mostra-dev/mostra/commit/676583b0d5ec1da0501257a7d9850e42a0ee0bc8) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - After the review of the launch blockers: `share --cloud --keep-hosted-state` takes up hosting where a share was stopped, keeping the hosted copy's state; a share whose link the server refuses changes nothing; `share stop <artifact>` stops its shares even when a server it was hosted on can't be reached, keeping the state there until a later stop; a share left unfinished by a stopped process no longer holds the home's writes. `artifact_open` with `viewer` and `open: true` opens a hosted artifact's personal link. A person's link is reused only while it lives as long as asked (`roster add --ttl`, `artifact_open`). `instance/status` reports `idleExits`, and `@mostra/protocol` exports `isLoopbackHost` and `isLoopbackUrl`, the one rule for this computer's own addresses.
+
+- [#321](https://github.com/mostra-dev/mostra/pull/321) [`f602154`](https://github.com/mostra-dev/mostra/commit/f6021540785fae73a0f35b706c18a71e390b4156) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - `mostra share --cloud` now carries the artifact's shared state (its fields with `scope: "artifact"` and their revision) to the hosted copy, so `mostra state get` and every viewer see the same values before and after the share, and `mostra share stop` brings the hosted state back into the home, with nothing written meanwhile lost ([#232](https://github.com/mostra-dev/mostra/issues/232)). While an artifact is shared, its shared state changes only on the hosted copy: its owner's own local pages are told it lives there (`MOSTRA_REMOTE_STATE_ELSEWHERE`), and a hosted page left open after the share stopped is told its changes aren't kept. When the state can't be carried (a server older than this release, or a hosted copy holding newer state it never handed back), the share is refused with `MOSTRA_REMOTE_STATE_NOT_CARRIED` and nothing changes; `--keep-hosted-state` keeps what the hosted copy holds. A share whose link expired keeps the state on the server until `mostra share stop`. Shares made before this release started their hosted copy empty: their state is whatever the hosted copy holds, and stopping them brings that home. Server operators: this release adds ledger migration 21 and the `hosted/release` method; update the server before the owners who share to it.
+
+- [#321](https://github.com/mostra-dev/mostra/pull/321) [`d232ecd`](https://github.com/mostra-dev/mostra/commit/d232ecdc62c63519092dea902aefc76d5356775c) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - A link `artifact_open` makes for one person (`viewer`) now names them as an expected respondent, through the roster, so a page's respondent tracker shows them and `artifact_wait` with `until: "submitted:all"` returns once everyone you made a link for has submitted ([#183](https://github.com/mostra-dev/mostra/issues/183)). Asking again for the same person gives their link again. In a chat app, the inline view of such a link is a card saying whose link it is, with the link to copy and a button that shows the page as you see it, instead of a refusal ([#318](https://github.com/mostra-dev/mostra/issues/318)); the tool's answer says whose the link is and, for a link on this computer's own address, that it opens only here. `wait --until submitted:all` on an artifact with nobody expected is refused at once with `MOSTRA_TEAM_ROSTER_EMPTY`, naming `submitted:<N>`, instead of waiting until it times out.
+- Updated dependencies [[`2cc4049`](https://github.com/mostra-dev/mostra/commit/2cc4049eae374faa893c8cd3a516a654bb72c538), [`676583b`](https://github.com/mostra-dev/mostra/commit/676583b0d5ec1da0501257a7d9850e42a0ee0bc8), [`f602154`](https://github.com/mostra-dev/mostra/commit/f6021540785fae73a0f35b706c18a71e390b4156), [`d232ecd`](https://github.com/mostra-dev/mostra/commit/d232ecdc62c63519092dea902aefc76d5356775c)]:
+  - @mostra/protocol@0.23.1
+  - @mostra/mcp@0.23.1
+  - @mostra/plugin-mcp-app@0.23.1
+  - @mostra/themes@0.23.1
+
+## 0.23.0
+
+### Minor Changes
+
+- [#266](https://github.com/mostra-dev/mostra/pull/266) [`923577c`](https://github.com/mostra-dev/mostra/commit/923577c4a66de6992f6950e0b440b2eab5b67d8c) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - `mostra new <dir> --template <name>` starts a page from one of ten templates, each of which passes `mostra verify` as it is: `date-poll`, `panel`, `proposal`, `questionnaire`, `review`, `inbox`, `dashboard`, `tasks`, `demo` and `custom`. The `AGENTS.md` it writes carries the template's own notes, `mostra docs templates` lists them and what each is for, and `artifact_create` takes the same names (`ARTIFACT_TEMPLATES` in `@mostra/protocol`). Diagnostics now link to the docs site at `https://docs.mostradev.com` (`DEFAULT_DOCS_BASE`); links earlier releases made keep working. `@mostra/cli` names its MCP Registry entry (`mcpName`: `com.mostradev/mostra`). The conformance kit adds `longlived.dashboard` and `longlived.tasks`, the long-lived scenarios of a dashboard kept open all week and a team's board.
+
+### Patch Changes
+
+- Updated dependencies [[`923577c`](https://github.com/mostra-dev/mostra/commit/923577c4a66de6992f6950e0b440b2eab5b67d8c)]:
+  - @mostra/protocol@0.23.0
+  - @mostra/mcp@0.23.0
+  - @mostra/plugin-mcp-app@0.23.0
+  - @mostra/themes@0.23.0
+
+## 0.22.0
+
+### Minor Changes
+
+- [#255](https://github.com/mostra-dev/mostra/pull/255) [`0ec0391`](https://github.com/mostra-dev/mostra/commit/0ec0391726c91a17a4b78be8ad2b3a2519dacf93) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The kit wraps every library of its default set, each a module that reads the page's theme and takes `className`: `@mostra/kit/charts` (bar, line, area and donut charts on Recharts), `/echarts`, `/data-table` (TanStack Table 9), `/mermaid`, `/flow` (React Flow 13), `/code` (Shiki, and a CodeMirror editor that saves as a field), `/math` (KaTeX), and, installed on demand at the kit's pins, `/map` (MapLibre and deck.gl on a world outline that needs no tile server), `/scene` (react-three-fiber) and `/whiteboard` (Excalidraw, saved as a field). `@mostra/kit/team` shows who is here, their cursors, who has answered and who changed a shared field, from the team hooks. A questionnaire inside a `Page` titles itself as a section, and a lone button in a `Page` keeps its own width ([#242](https://github.com/mostra-dev/mostra/issues/242)). Verify reads the editor's and the whiteboard's fields, type-checks a kit module's on-demand libraries against the installed ones, and leaves an input inside `data-mostra-transient` (a table's search) unjudged.
+
+- [#255](https://github.com/mostra-dev/mostra/pull/255) [`25aa8ed`](https://github.com/mostra-dev/mostra/commit/25aa8ed8c33f58f5c1c016fca75ce6b363d54e84) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The kit draws data that keeps arriving: `@mostra/kit/live-chart` (`LiveChart`, uPlot over a live source in append mode or the page's own points, in the theme's series colours) and `@mostra/kit/tokens` (`useTokens`, the page's theme as resolved colours a canvas library can take, kept current with its light or dark). A live source in append mode costs the page constant time per value. A slow device keeps up with a fast live source: applying a burst of values gives the page's event loop turns, the page renews its interest in its sources 20 seconds after each read even while it takes in a burst, and a ring it already holds is renewed by its newest value alone instead of being read again whole. The runtime stores a producer's burst of values in a few transactions rather than one for each value, so a burst no longer holds the instance up on a slow disk. A kit module's on-demand libraries install with the artifact at the versions the kit pins.
+
+### Patch Changes
+
+- [#255](https://github.com/mostra-dev/mostra/pull/255) [`6d988da`](https://github.com/mostra-dev/mostra/commit/6d988dafd12b02f7b66fcae2ed18cf786e9e31da) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - `mostra add` of an item of shadcn's `base-nova` or `radix-nova` style, by URL or through a `components.json` that names the style, now writes it as shadcn's own CLI does: its icon placeholders become the icons of the library `components.json` names (lucide by default), and its style markers become their classes ([#219](https://github.com/mostra-dev/mostra/issues/219)).
+- Updated dependencies []:
+  - @mostra/mcp@0.22.0
+  - @mostra/protocol@0.22.0
+  - @mostra/themes@0.22.0
+  - @mostra/plugin-mcp-app@0.22.0
+
 ## 0.21.0
 
 ### Minor Changes

@@ -1,0 +1,25 @@
+- main:
+  - region "Come and see what we made this winter":
+    - paragraph: Fieldnote studio · open evening
+    - heading "Come and see what we made this winter" [level=1]
+    - term: When
+    - definition: Thu 12 March, 18:30
+    - term: Where
+    - definition: Hallstraße 4, Berlin
+    - term: Bring
+    - definition: Anyone curious
+  - region "Your reply":
+    - heading "Your reply" [level=2]
+    - paragraph: Thursday 12 March, from 18:30 at the studio. Tell us if you're coming so we get the food right.
+    - group "Are you coming?":
+      - text: Are you coming?
+      - radio "Yes"
+      - text: "Yes"
+      - radio "Maybe"
+      - text: Maybe
+      - radio "Can't"
+      - text: Can't
+    - text: Your name
+    - textbox "Your name"
+    - text: Anything about food we should know?
+    - textbox "Anything about food we should know?"

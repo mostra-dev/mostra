@@ -526,4 +526,32 @@ test.describe("a questionnaire and a button inside a Page (#242)", () => {
       }
     });
   }
+
+  // A page with no title of its own: the questionnaire's title is its one h1 (WP-26's templates
+  // and the Skill's decision example are written so), never a section's under no page title.
+  test("in a Page with no title, the questionnaire's title is the page's h1", async ({
+    page,
+  }, info) => {
+    test.setTimeout(180_000);
+    const client = await Client.connect(run.socket);
+    try {
+      const own = await publishOwn(client, run.home, info, { fixture: "kit-page" });
+      await republish(client, own, (text) =>
+        text.replace(
+          '<Page title="Quarterly review" description="Three questions, then send the summary.">',
+          "<Page>",
+        ),
+      );
+      const frame = await openInShell(
+        page,
+        await linkFor(client, own.artifactId, viewerName(info)),
+      );
+      await expect(frame.locator("[data-slot='questionnaire-header'] h1")).toHaveText(
+        "Your answers",
+      );
+      await expect(frame.locator("h1")).toHaveCount(1);
+    } finally {
+      client.close();
+    }
+  });
 });

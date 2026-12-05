@@ -230,6 +230,8 @@ export class ServerClient {
   #readAt: number | undefined;
   /** When applying live values last gave the event loop a turn (`performance.now()`). */
   #turnAt = 0;
+  /** When the page last finished applying a live value (`performance.now()`). */
+  #appliedAt = Number.NEGATIVE_INFINITY;
   #liveRefresh = new Set<string>();
   #notifyScheduled = false;
   /** Plain calls whose value hasn't arrived yet. */
@@ -707,7 +709,10 @@ export class ServerClient {
     const next = tracked.applying
       .then(() => this.#yieldIfBusy())
       .then(() => apply(tracked))
-      .catch(() => {});
+      .catch(() => {})
+      .then(() => {
+        this.#appliedAt = performance.now();
+      });
     tracked.applying = next;
     return next;
   }
@@ -722,6 +727,13 @@ export class ServerClient {
    */
   async #yieldIfBusy(): Promise<void> {
     const now = performance.now();
+    // Applying that follows a pause is a fresh run, never held up: only a run applying back to
+    // back for `TURN_MS` gives the loop a turn (a first value after a quiet spell waited a turn
+    // too, and a test's 10 ms passed before it showed, PR #268's queue run 46190342060).
+    if (now - this.#appliedAt > 1) {
+      this.#turnAt = now;
+      return;
+    }
     if (now - this.#turnAt < TURN_MS) return;
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 0);

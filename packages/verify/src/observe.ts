@@ -132,7 +132,14 @@ export function judge(
       );
       continue;
     }
-    if (entry.kind === "warn") {
+    if (entry.kind === "notice") {
+      findings.push(
+        createDiagnostic("MOSTRA_CONSOLE_WARNING", {
+          message: `The browser noted ${momentText(moment)}, about its own work: ${text}`,
+          location,
+        }),
+      );
+    } else if (entry.kind === "warn") {
       findings.push(
         createDiagnostic("MOSTRA_CONSOLE_WARNING", {
           message: `The page logged a warning ${momentText(moment)}: ${text}`,

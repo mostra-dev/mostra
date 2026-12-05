@@ -9,7 +9,7 @@ Commands: `add`, `daemon`, `demo`, `dev`, `docs`, `doctor`, `export`, `gc`, `hos
 ## mostra new
 
 ```text
-Create an artifact in an empty directory, with a generated ID.
+Create an artifact in an empty directory, with a generated ID, or from a template.
 
 Usage:
   mostra new <dir> [flags]
@@ -18,8 +18,8 @@ Arguments:
   <dir>                        The directory to create it in; it must be empty or not exist.
 
 Flags:
-  --title <text>               The artifact's title. Default: the directory's name.
-  --template <family>          Start from a template (templates arrive in a later release).
+  --title <text>               The artifact's title. Default: the directory's name, or the template's own.
+  --template <name>            Start from a template that passes verify as it is: date-poll, panel, proposal, questionnaire, review, inbox, dashboard, tasks, demo, custom (mostra docs templates says what each is for).
   --request-id <id>            Make a retry return the first attempt's result.
 
 Global flags:
@@ -39,7 +39,7 @@ Exit codes:
   4  timeout (--timeout passed)
 
 Example:
-  mostra new ./sidebar-review --title 'Sidebar review'
+  mostra new ./offsite --template date-poll --title 'Team offsite: pick a date'
 ```
 
 ## mostra dev
@@ -213,6 +213,7 @@ Flags:
   --viewer <ref>               The person the link is for, by your own stable key for them; without it, each link is a viewer of its own.
   --viewer-name <name>         The display name of --viewer.
   --respondent <ref,…>         With --cloud, the people you expect answers from, by your own key for each: each gets a personal link (mostra roster).
+  --keep-hosted-state          With --cloud, keep the shared state the hosted copy already holds instead of carrying this home's there.
   --request-id <id>            Make a retried share return the same share instead of opening another.
 
 Global flags:

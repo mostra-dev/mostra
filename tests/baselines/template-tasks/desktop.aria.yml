@@ -1,0 +1,31 @@
+- main:
+  - 'heading "Launch week: who does what" [level=1]'
+  - paragraph: The team's tasks for the launch on 9 March. Add, take and move tasks; everyone sees each change with who made it, and I post my own updates here too.
+  - textbox "New task":
+    - /placeholder: Add a task…
+  - button "Add"
+  - list:
+    - 'listitem "Send the press kit to the 12 outlets: Doing"':
+      - paragraph: Send the press kit to the 12 outlets
+      - text: Priya
+      - button "Mark done"
+      - button "Not started"
+    - 'listitem "Final check of the pricing page: To do"':
+      - paragraph: Final check of the pricing page
+      - button "Take it"
+      - button "Start"
+      - button "Mark done"
+    - 'listitem "Cut the 60-second launch video: Doing"':
+      - paragraph: Cut the 60-second launch video
+      - text: Tomás
+      - button "Mark done"
+      - button "Not started"
+    - 'listitem "Write the support FAQ: Done"':
+      - paragraph: Write the support FAQ
+      - text: Lena
+      - button "Reopen"
+    - 'listitem "Set up the status page: To do"':
+      - paragraph: Set up the status page
+      - button "Take it"
+      - button "Start"
+      - button "Mark done"

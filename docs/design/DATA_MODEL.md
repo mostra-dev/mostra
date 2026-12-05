@@ -366,6 +366,8 @@ link_domain(token_id PK FK, domain)                -- the user-content domain a 
                                                     -- shell_origin records it, so no table is added
 ```
 
+As built (MT-09, D190 item 4; the home ledger's migration 21, written only in hosted homes): `state_handback(artifact_id PK FK, revision, at)`, an artifact whose shared state its hosted copy handed back to the owner when its share stopped (`hosted/release`). While the row exists the hosted copy takes no shared-state write; a share's seed (`hosted/push`'s `state`) removes it. In an owner's home, a `hosted_artifact` row with `stopped_at` unset makes the home take no shared-state write of its own, and `share stop`'s hand-back sets `stopped_at` in the transaction that takes the state home.
+
 As built (WP-30, D167 item 9; the home ledger's migration 14): `quarantine` is keyed by `(artifact_id, version_id)`, `version_id` empty for the whole route, since a hosted home's route is its artifact (the route ID lives in the directory); `artifact_pause` references `artifact`; `operator_cursor(id PK CHECK(id = 1), cursor)` is how far the home's events were turned into operator events. Migration 15 keys `artifact_pause` by `(artifact_id, by)`: an owner's pause and an operator's are rows of their own, so neither one's resume lifts the other's, and the artifact takes answers again once no row is left (D167 item 23).
 
 ### 7.3 The owner's instance

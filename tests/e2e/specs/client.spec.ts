@@ -18,6 +18,7 @@ import {
   republish,
   results,
   saved,
+  shellReady,
   viewerName,
   watchTyping,
 } from "../support/client.ts";
@@ -78,6 +79,86 @@ async function valueElsewhere(
     await context.close();
   }
 }
+
+test.describe("a page that opens slowly (#289)", () => {
+  test("shows a loading sign over the frame within a second, and takes it away once the page is ready", async ({
+    page,
+  }, info) => {
+    const client = await Client.connect(run.socket);
+    try {
+      const own = await publishOwn(client, run.home, info);
+      const url = await linkFor(client, own.artifactId, viewerName(info));
+      // The page's own scripts arrive late, as on a cold first load; the shell's don't.
+      await page.route(
+        (address) => address.pathname.startsWith("/assets/") && address.pathname.endsWith(".js"),
+        async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, 4000));
+          await route.continue();
+        },
+      );
+      // When the shell's page first shows the sign, from the navigation's start, in its own clock.
+      await page.addInitScript(() => {
+        const scope = window as unknown as { __loadingAt?: number };
+        new MutationObserver((_changes, observer) => {
+          if (document.querySelector("[data-mostra-loading]")) {
+            scope.__loadingAt = performance.now();
+            observer.disconnect();
+          }
+        }).observe(document, { childList: true, subtree: true });
+      });
+      await gotoShell(page, url);
+      const loading = page.locator("[data-mostra-loading]");
+      await expect(loading).toHaveText("Opening the page…");
+      // Shown from the first paint: the shell's document carries the sign itself, before any of
+      // its scripts run, and it fades in within 300 ms (120 ms, then 180 ms). The time it took here
+      // is recorded, since a runner's speed decides it as much as the shell.
+      const served = await (await page.request.get(url.split("#")[0] as string)).text();
+      expect(served).toContain("data-mostra-loading");
+      // Read from the sign the page holds now (the shell replaces the document's own one).
+      await expect
+        .poll(() =>
+          loading.evaluate((element) => {
+            const style = getComputedStyle(element);
+            const sum =
+              Number.parseFloat(style.animationDelay) + Number.parseFloat(style.animationDuration);
+            return Number.isFinite(sum) ? sum : Number.POSITIVE_INFINITY;
+          }),
+        )
+        .toBeLessThanOrEqual(0.3);
+      const { at, arrived } = await page.evaluate(() => ({
+        at: (window as unknown as { __loadingAt?: number }).__loadingAt,
+        arrived: (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming)
+          .responseStart,
+      }));
+      expect(at).toBeDefined();
+      info.annotations.push({
+        type: "timing",
+        description: `the sign was in the page ${Math.round(at as number)} ms after the navigation began; the document arrived at ${Math.round(arrived)} ms`,
+      });
+      await expect
+        .poll(() => loading.evaluate((element) => Number(getComputedStyle(element).opacity)))
+        .toBe(1);
+      // The sign as a person sees it, light and dark, for the pictures (MOSTRA_E2E_SCREENS).
+      const screens = process.env["MOSTRA_E2E_SCREENS"];
+      if (screens !== undefined) {
+        for (const mode of ["light", "dark"] as const) {
+          await page.emulateMedia({ colorScheme: mode });
+          // The chrome eases between light and dark: the picture is taken once it has.
+          await page.waitForTimeout(600);
+          await page.screenshot({
+            path: join(screens, `${info.project.name}-${mode}-loading.png`),
+          });
+        }
+      }
+      await expect(page.locator("html")).not.toHaveAttribute("data-shell", "ready");
+      await shellReady(page);
+      await expect(loading).toHaveCount(0);
+      await expect(page.frameLocator("iframe.mostra-frame").getByTestId("name")).toBeVisible();
+    } finally {
+      client.close();
+    }
+  });
+});
 
 test.describe("a frame whose first handshake fails (Claude review finding 4)", () => {
   test("connects when it can, saving to Mostra, and the shell says Connecting until then", async ({

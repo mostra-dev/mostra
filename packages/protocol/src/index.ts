@@ -259,6 +259,8 @@ export {
   checkRequest,
   headerValue,
   isJsonContentType,
+  isLoopbackHost,
+  isLoopbackUrl,
   type Refusal,
   type RequestFacts,
   type RequestIntent,
@@ -403,8 +405,10 @@ export {
   appRequestMethod,
 } from "./methods/app/request.ts";
 export {
+  ARTIFACT_TEMPLATES,
   type ArtifactCreateParams,
   type ArtifactCreateResult,
+  type ArtifactTemplate,
   artifactCreateMethod,
 } from "./methods/artifact/create.ts";
 export {
@@ -508,6 +512,11 @@ export {
   type ListingEntry,
   VersionPush,
 } from "./methods/hosted/push.ts";
+export {
+  type HostedReleaseParams,
+  type HostedReleaseResult,
+  hostedReleaseMethod,
+} from "./methods/hosted/release.ts";
 export {
   type HostedSubmissionParams,
   type HostedSubmissionResult,

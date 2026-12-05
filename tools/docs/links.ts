@@ -29,7 +29,14 @@ export function brokenLinks(
 function main(): void {
   const files = (git(["ls-files", "--cached", "--others", "--exclude-standard", "*.md"]) ?? "")
     .split("\n")
-    .filter((file) => file && !file.startsWith("docs/research/") && existsSync(fromRoot(file)));
+    .filter(
+      (file) =>
+        file &&
+        !file.startsWith("docs/research/") &&
+        // The docs site's pages link by address on the site; its build checks each one.
+        !file.startsWith("apps/docs/src/content/") &&
+        existsSync(fromRoot(file)),
+    );
   const problems = files.flatMap((file) =>
     brokenLinks(file, readFileSync(fromRoot(file), "utf8"), (path) => existsSync(fromRoot(path))),
   );

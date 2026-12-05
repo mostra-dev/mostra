@@ -49,6 +49,12 @@ no reference shows, and on a `mostra …` a reference shows that doesn't parse. 
 `verify` in CI. A feature the plugin carries later (its MCP servers) is a flag in
 `tools/plugins/definition.ts` that its package turns on.
 
+`templates/` holds what `mostra new --template <name>` writes ([add-template.md](docs/agents/add-template.md));
+every template and Skill example is rendered by CI's `examples` job against the baselines in
+`tests/baselines/` ([update-baselines.md](docs/agents/update-baselines.md)). The docs site,
+`apps/docs/`, is built from the references, the Skill, the templates and the gallery; production
+deploys from the release workflow, built from the release's tag (D187).
+
 ## Invariants and their owners
 
 These hold in every change ([PRODUCT, Rule strengths](docs/design/PRODUCT.md#rule-strengths)).

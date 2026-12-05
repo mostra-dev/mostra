@@ -8,6 +8,7 @@ import { readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   ARTIFACT_PROGRESS,
+  ARTIFACT_TEMPLATES,
   applyFixes,
   artifactCreateMethod,
   artifactExportMethod,
@@ -32,25 +33,25 @@ import {
 } from "../command.ts";
 import { EXIT } from "../exit.ts";
 import { usage } from "../parse.ts";
-import { arg, artifactRef, flag, sourceRef } from "./shared.ts";
+import { arg, artifactRef, flag, localLinksWarning, sourceRef } from "./shared.ts";
 
 /** `mostra new <dir>`. */
 export const newCommand: CommandDef = defineCommand({
   path: ["new"],
-  summary: "Create an artifact in an empty directory, with a generated ID.",
+  summary: "Create an artifact in an empty directory, with a generated ID, or from a template.",
   args: [{ name: "dir", summary: "The directory to create it in; it must be empty or not exist." }],
   flags: [
     {
       name: "title",
       kind: "string",
       value: "<text>",
-      summary: "The artifact's title. Default: the directory's name.",
+      summary: "The artifact's title. Default: the directory's name, or the template's own.",
     },
     {
       name: "template",
       kind: "string",
-      value: "<family>",
-      summary: "Start from a template (templates arrive in a later release).",
+      value: "<name>",
+      summary: `Start from a template that passes verify as it is: ${ARTIFACT_TEMPLATES.join(", ")} (mostra docs templates says what each is for).`,
     },
     {
       name: "request-id",
@@ -61,7 +62,7 @@ export const newCommand: CommandDef = defineCommand({
   ],
   output: { type: "ArtifactCreateResult", topic: "cli" },
   exits: [EXIT.failure],
-  example: "new ./sidebar-review --title 'Sidebar review'",
+  example: "new ./offsite --template date-poll --title 'Team offsite: pick a date'",
   async run(context) {
     const title = flag(context, "title");
     const template = flag(context, "template");
@@ -295,6 +296,11 @@ export const publishCommand: CommandDef = defineCommand({
       ...(requestId !== undefined ? { requestId } : {}),
     });
     context.record({ event: "publish.done", fields: { reused: receipt.reused, forced: force } });
+    // The link is this computer's own, and answers only while Mostra runs here (#287, #297).
+    if (receipt.url !== undefined) {
+      const local = await localLinksWarning(context, [receipt.url]);
+      if (local) context.warn(local);
+    }
     const forced =
       receipt.forcedDiagnostics !== undefined && receipt.forcedDiagnostics.length > 0
         ? `Forced past: ${receipt.forcedDiagnostics.join(", ")}\n`
