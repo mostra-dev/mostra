@@ -130,7 +130,9 @@ thread(id PK, artifact_id FK, version_id FK, view_id, viewer_id FK, anchor_json,
        crop_source NULL, crop_error NULL, crop_at NULL, CHECK((crop_state = 'captured') = (crop_blob IS NOT NULL)))
                                                     -- triggers: the crop is set once (pending to captured or
                                                     -- failed, never back); the anchor, view, viewer, version and
-                                                    -- creation never change; a thread is never deleted
+                                                    -- creation never change; a thread is never deleted;
+                                                    -- anchor_json is a ReviewAnchor, from MT-09 with
+                                                    -- `stable` and `context` (D190 item 9)
 comment(id PK, thread_id FK, author_viewer_id FK, text, mentions_json NULL, at, edited_at NULL)
                                                     -- written once, never deleted (triggers); mentions_json the
                                                     -- viewers a comment mentions (CO-06)
