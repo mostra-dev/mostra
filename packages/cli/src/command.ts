@@ -131,6 +131,11 @@ export interface CommandDef {
   readonly exits: readonly number[];
   /** One example invocation, without `mostra`. */
   readonly example: string;
+  /**
+   * What an agent using the command needs to know before it does (MT-09): printed under its
+   * usage, so an agent that reads `--help` and nothing else still meets it.
+   */
+  readonly notes?: readonly string[];
   /** It reads stdin, so telemetry's question is never asked before it (D140 item 11). */
   readonly readsStdin?: boolean | ((flags: CommandContext["flags"]) => boolean);
   /** It never reaches an instance (`docs`, `telemetry`): no `instance` in its envelope. */

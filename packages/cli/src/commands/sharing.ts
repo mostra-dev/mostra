@@ -144,6 +144,9 @@ export const shareCommand: CommandDef = defineCommand({
   output: { type: "ShareStartResult", topic: "cli" },
   exits: [EXIT.failure, EXIT.environment],
   example: "share ./sidebar-review --cloud",
+  notes: [
+    'A page several people answer takes one answer from each with submission: { policy: "once", scope: "per-viewer" } in its defineArtifact, or rounds with { policy: "epochs" }; under once for the whole page, the first answer closes it for everyone.',
+  ],
   async run(context) {
     const artifact = artifactRef(arg(context, "artifact"), context.cwd);
     const tailnet = context.flags["tailnet"] === true;
