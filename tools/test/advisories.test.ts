@@ -13,6 +13,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import {
   describeFindings,
   type Explanation,
+  explainedGhsas,
   findingsOf,
   judgeExplanations,
   parseExplanations,
@@ -26,6 +27,50 @@ const entry = (fields: Partial<Explanation>): Explanation => ({
   reason: "Only the repository's own tooling runs it, on its own files.",
   line: 1,
   ...fields,
+});
+
+describe("the advisories dependency review allows (the review of #334)", () => {
+  it("are the GHSA IDs the policy reads, in every form it accepts, and none when it refuses", () => {
+    const text = [
+      "# a comment",
+      "[[IgnoredVulns]]",
+      'id = "GHSA-aaaa-bbbb-cccc"',
+      "effectiveUntil = 2027-03-01",
+      'reason = "One."',
+      "",
+      "[[IgnoredVulns]]",
+      'id="GHSA-dddd-eeee-ffff" # written tightly, with a comment',
+      "effectiveUntil=2027-03-01",
+      'reason="Two."',
+      "",
+      "[[IgnoredVulns]]",
+      'id = "RUSTSEC-2026-0001"',
+      "effectiveUntil = 2027-03-01",
+      'reason = "A crate: dependency review knows no RUSTSEC ID."',
+    ].join("\n");
+    expect(explainedGhsas(text)).toEqual({
+      ids: ["GHSA-aaaa-bbbb-cccc", "GHSA-dddd-eeee-ffff"],
+      problems: [],
+    });
+    const refused = explainedGhsas(`${text}\n[[PackageOverrides]]\nname = "x"\n`);
+    expect(refused.ids).toEqual([]);
+    expect(refused.problems.length).toBeGreaterThan(0);
+  });
+
+  it("prints them for the job, and fails when the file breaks the policy", () => {
+    const run = (file: string) =>
+      spawnSync(process.execPath, [fromRoot("tools/advisories/explained.ts"), file], {
+        encoding: "utf8",
+      });
+    const file = join(mkdtempSync(join(tmpdir(), "mostra-explained-")), "osv-scanner.toml");
+    writeFileSync(
+      file,
+      '[[IgnoredVulns]]\nid="GHSA-aaaa-bbbb-cccc"\neffectiveUntil=2027-03-01\nreason="x"\n',
+    );
+    expect(run(file)).toMatchObject({ status: 0, stdout: "GHSA-aaaa-bbbb-cccc" });
+    writeFileSync(file, "[[PackageOverrides]]\n");
+    expect(run(file)).toMatchObject({ status: 1, stdout: "" });
+  });
 });
 
 describe("osv-scanner.toml's explanations", () => {

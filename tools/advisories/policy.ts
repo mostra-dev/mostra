@@ -113,6 +113,21 @@ export function parseExplanations(text: string): {
   return { entries, problems };
 }
 
+/**
+ * The GHSA IDs `osv-scanner.toml` explains, for GitHub's dependency review (`allow-ghsas`): read
+ * with the policy's own parser, so every form it accepts is on the list, and nothing when the file
+ * has a problem (the review of #334). An npm advisory is explained by its GHSA ID; one explained
+ * only by an alias stays refused there, which is the safe side.
+ */
+export function explainedGhsas(text: string): { ids: string[]; problems: string[] } {
+  const { entries, problems } = parseExplanations(text);
+  if (problems.length > 0) return { ids: [], problems };
+  return {
+    ids: entries.map((entry) => entry.id).filter((id) => /^GHSA(-[0-9a-z]{4}){3}$/.test(id)),
+    problems,
+  };
+}
+
 /** Days from `from` to `to`, both `YYYY-MM-DD`. */
 function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);

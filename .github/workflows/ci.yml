@@ -700,9 +700,17 @@ jobs:
       # An advisory osv-scanner.toml explains (MT-10, D191 item 3) is judged there, once, with its
       # reason and review date, which the advisories check holds to its policy: one home for every
       # explanation, so a lockfile that adds a package it names isn't refused again here.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      # Read with the advisories check's own parser (tools/advisories/policy.ts), so the list is
+      # exactly what the check accepts.
       - name: The advisories osv-scanner.toml explains
         id: explained
-        run: echo "ghsas=$(sed -n 's/^id = "\(GHSA-[0-9a-z-]*\)"$/\1/p' osv-scanner.toml | paste -sd, -)" >> "$GITHUB_OUTPUT"
+        run: |
+          ghsas="$(node tools/advisories/explained.ts)"
+          echo "ghsas=$ghsas" >> "$GITHUB_OUTPUT"
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
