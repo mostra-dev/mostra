@@ -69,10 +69,11 @@ export const loginCommand: CommandDef = defineCommand({
     if (keyFile !== undefined) {
       if (typeof server !== "string")
         throw usage("Name the server the key is for: mostra login <server> --key-file <file>.");
-      // A machine an operator's key links never builds chat apps' pages (MT-08).
+      // A machine an operator's key links is never the account's machine for chat apps, and builds
+      // only their pages that run nothing of their own (MT-08): neither flag is its to take.
       if (context.flags["default"] === true || context.flags["authoring"] === true) {
         throw usage(
-          "A machine linked with an operator's key doesn't build chat apps' pages: leave out --default and --authoring.",
+          "A machine linked with an operator's key is never this account's machine for chat apps, and builds only their pages that run nothing of their own: leave out --default and --authoring.",
         );
       }
       let key: string;
