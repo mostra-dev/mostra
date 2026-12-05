@@ -23,6 +23,7 @@
     "@types/node": "catalog:",
     "@types/pngjs": "catalog:",
     "axe-core": "catalog:",
+    "create-mostra": "workspace:*",
     "next": "catalog:",
     "pngjs": "catalog:",
     "react": "catalog:",

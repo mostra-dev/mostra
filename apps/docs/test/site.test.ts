@@ -8,8 +8,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { APP, releaseVersion } from "../scripts/content.ts";
-import { brokenLinks } from "../scripts/finish.ts";
+import { APP, ROOT, releaseVersion } from "../scripts/content.ts";
+import { brokenLinks, siteAddresses } from "../scripts/finish.ts";
 
 const DIST = join(APP, "dist");
 const read = (path: string): string => readFileSync(join(DIST, path), "utf8");
@@ -49,6 +49,27 @@ describe("the docs site's build", () => {
     expect(read("errors/MOSTRA_CLI_USAGE.html")).toContain("MOSTRA_CLI_USAGE");
     // And every link on the site's own pages leads somewhere it serves.
     expect(brokenLinks(DIST)).toEqual([]);
+  });
+
+  it("has a page and a copy at every address the repository's README links to (MT-10)", () => {
+    const addresses = siteAddresses(readFileSync(join(ROOT, "README.md"), "utf8"));
+    expect(addresses).toContain("/self-hosting");
+    for (const path of addresses.filter((one) => one !== "/")) {
+      const address = path.replace(/^\//, "");
+      expect(existsSync(join(DIST, `${address}.html`)), path).toBe(true);
+      expect(existsSync(join(DIST, `${address}.md`)), `${path}.md`).toBe(true);
+    }
+  });
+
+  it("reads the site's addresses out of Markdown, anchors and queries left off", () => {
+    expect(
+      siteAddresses(
+        "[a](https://docs.mostradev.com) [b](https://docs.mostradev.com/guide/mcp#inline) " +
+          "<https://docs.mostradev.com/errors/> https://docs.mostradev.com/cli?x=1 " +
+          "[c](https://mostradev.com/use) [d](https://docs.mostradev.com.example/x)",
+      ),
+    ).toEqual(["/", "/cli", "/errors", "/guide/mcp"]);
+    expect(siteAddresses("https://docs.mostradev.com.example/x")).toEqual([]);
   });
 
   it("writes llms.txt and its full and small sets, and every hand-written page's copy", () => {

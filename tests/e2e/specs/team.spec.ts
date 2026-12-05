@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { type BrowserContext, expect, type FrameLocator, type Page, test } from "@playwright/test";
 import { openInShell, publishOwn, saved } from "../support/client.ts";
-import { CLI, Client, readRun, SCRATCH, WIN_HELPER, WINDOWS } from "../support/mostra.ts";
+import { CLI, Client, cliEnv, readRun, SCRATCH } from "../support/mostra.ts";
 
 const run = readRun();
 
@@ -32,32 +32,10 @@ async function cliRoster(
 ): Promise<{ respondents: { ref: string; status: string }[] }> {
   const scratch = mkdtempSync(join(SCRATCH, "team-cli-"));
   try {
-    const windows: NodeJS.ProcessEnv = WINDOWS
-      ? {
-          ...Object.fromEntries(
-            ["SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "LOCALAPPDATA", "APPDATA"]
-              .filter((name) => process.env[name] !== undefined)
-              .map((name) => [name, process.env[name] as string]),
-          ),
-          MOSTRA_WIN_HELPER: WIN_HELPER,
-          USERPROFILE: scratch,
-          TEMP: scratch,
-          TMP: scratch,
-        }
-      : {};
     const { stdout } = await promisify(execFile)(
       process.execPath,
       [CLI, "roster", "get", artifactId, "--json"],
-      {
-        env: {
-          PATH: process.env["PATH"] ?? "",
-          HOME: scratch,
-          MOSTRA_HOME: run.home,
-          MOSTRA_CONFIG_DIR: join(scratch, "config"),
-          TMPDIR: scratch,
-          ...windows,
-        },
-      },
+      { env: cliEnv(run.home, scratch) },
     );
     return (JSON.parse(stdout) as { result: never }).result;
   } finally {
