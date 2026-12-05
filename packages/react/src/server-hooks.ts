@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Server functions and live data in the page (INTERFACES §2.3, D54, D56): `useAction` turns calls
+ * Server functions and live data in the page: `useAction` turns calls
  * of a `"use server"` function into durable action runs, and `useLive` reads a live source. Both
  * share the page's runtime, its view and its event stream, so a run started in one tab or before a
  * reload is followed the same way, and every component showing one source shares one value.
@@ -19,7 +19,7 @@ import { serverFunctionId } from "./runtime/server-client.ts";
 
 // ── useAction ─────────────────────────────────────────────────────────────────────────────
 
-/** What `useAction` shows of its run (INTERFACES §2.3). */
+/** What `useAction` shows of its run. */
 export interface ActionHandle<A extends unknown[], R> {
   /**
    * Runs the action: a durable run whose result this resolves with, or whose failure it
@@ -29,7 +29,7 @@ export interface ActionHandle<A extends unknown[], R> {
   run(...args: A): Promise<R>;
   /**
    * `idle` before any run, then the run's state. `waiting` is reserved for a run waiting for its
-   * owner's instance (a hosted artifact, WP-28).
+   * owner's instance (a hosted artifact).
    */
   readonly status: "idle" | RunStatus;
   /** Whether a run is starting or in flight. */
@@ -49,8 +49,7 @@ export interface ActionHandle<A extends unknown[], R> {
   /** The run's `run_` ID, once it has one. */
   readonly runId?: string;
   /**
-   * Whether the action can run here: `false` in an export, where no server runs it (D185 item
-   * 8). Show the control disabled, with `unavailable` beside it.
+   * Whether the action can run here: `false` in an export, where no server runs it. Show the control disabled, with `unavailable` beside it.
    */
   readonly available: boolean;
   /** Why the action can't run here, in words for the viewer, when `available` is `false`. */
@@ -251,7 +250,7 @@ export type LiveValue<K extends string> = K extends TallyKey
     ? LiveSources[K]
     : unknown;
 
-/** What `useLive` shows (INTERFACES §2.3). */
+/** What `useLive` shows. */
 export interface LiveResult<T> {
   /** The latest value; in append mode, the values kept, oldest first. */
   readonly data: T | undefined;

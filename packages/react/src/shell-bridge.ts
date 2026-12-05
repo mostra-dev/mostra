@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The artifact's end of the shell bridge (INTERFACES §5, SH-04). The client runtime starts it:
+ * The artifact's end of the shell bridge (SH-04). The client runtime starts it:
  * when the page runs inside Mostra's shell, it learns the shell's exact origin and its link's
  * scopes from its own session (`GET /_mostra/session`, readable only by this origin), introduces
  * itself with MCP Apps' `ui/initialize`, whose answer names the view this frame load is,
@@ -50,8 +50,8 @@ export interface ShellConnection {
   /** The bridge, for the client runtime's messages. */
   readonly bridge: Bridge;
   /**
-   * The frame session's facts: its CSRF token, the link's scopes and, from gateways
-   * since WP-07, the viewer it acts as.
+   * The frame session's facts: its CSRF token, the link's scopes and, from the
+   * gateways that know it, the viewer it acts as.
    */
   readonly session: {
     readonly csrf: string;
@@ -185,7 +185,7 @@ export function connectShell(): Promise<ShellConnection | undefined> {
   })().then(
     (connection) => {
       // A framed page that didn't connect may try again (the daemon restarting during the
-      // frame's load, a slow handshake): only a connection is kept (Claude review finding 4).
+      // frame's load, a slow handshake): only a connection is kept.
       if (connection === undefined) connecting = undefined;
       return connection;
     },
@@ -253,7 +253,7 @@ export function reportReady(): void {
  * when the URL was handed to the browser.
  */
 export async function openLink(url: string): Promise<boolean> {
-  // Inline in an MCP Apps host, the host opens it (MCP Apps' own `ui/open-link`, D175).
+  // Inline in an MCP Apps host, the host opens it (MCP Apps' own `ui/open-link`).
   const inline = inlineOpenLink();
   if (inline !== undefined) return inline(url);
   const connection = await connectShell();

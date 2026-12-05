@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The client runtime's hooks (INTERFACES §2.3, D52, D53, D113): fields that behave like
+ * The client runtime's hooks: fields that behave like
  * `useState` with a stable ID, the artifact channel's submit, the shell's trusted Submit label,
  * signals, choices, the viewer and the artifact. Every hook works in every delivery target: where
  * there is no Mostra server (a static export), fields keep their values in this browser, and
@@ -124,7 +124,7 @@ export interface FieldOptions<T> {
   readonly options?: readonly FieldOption[];
 }
 
-/** What a field is doing (INTERFACES §2.3). */
+/** What a field is doing. */
 export interface FieldMeta<T> {
   /**
    * `saved`; `saving`; `offline` (not saved yet: no connection, or the gateway refused it, with
@@ -137,7 +137,7 @@ export interface FieldMeta<T> {
   /** Another writer changed the field since the viewer's edit: keep theirs or mine. */
   readonly conflict?: { readonly theirs: T; keepMine(): void; takeTheirs(): void };
   /**
-   * Who last wrote the field and when (artifact scope, D63, D168): a viewer by name and by their
+   * Who last wrote the field and when (artifact scope): a viewer by name and by their
    * key on this artifact (the same `key` `useRespondents` and `usePresence` give), an agent or a
    * host; `self` when it was this viewer.
    */
@@ -397,7 +397,7 @@ export function useField<T>(
 
 // ── useSubmit ───────────────────────────────────────────────────────────────────────────
 
-/** What `useSubmit` returns (INTERFACES §2.3). */
+/** What `useSubmit` returns. */
 export interface SubmitHandle {
   /**
    * Submits the viewer's draft through the artifact's own code. Rejects with

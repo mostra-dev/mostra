@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Team hooks (D121, D168; INTERFACES §2.3): who is expected to answer and where each stands, and
+ * Team hooks: who is expected to answer and where each stands, and
  * who is here now with the cursor and selection they share. Both are data for the page to show in
  * its own design: the shell draws nothing. What a viewer sees of others is the artifact's
  * `team.visibility` (`private` unless the manifest opts in); the artifact's owner sees everyone.

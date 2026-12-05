@@ -3,7 +3,7 @@
 /**
  * `pages/` routing on React Router: the generated entry hands the routes, and the entry's
  * layout when it has one, to {@link mountRoutes}. The history follows the delivery target:
- * browser history behind Mostra's gateway (deep links work, D98), hash routing in a static export
+ * browser history behind Mostra's gateway (deep links work), hash routing in a static export
  * (any static host serves it), memory routing inside an MCP App (its frame has no URL of its own).
  * Every navigation is reported to the shell, so comments record their page.
  *

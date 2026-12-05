@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 /**
- * The page's review agent (WP-20, ROUND-3 §8): what the shell's review overlay asks the page over
+ * The page's review agent: what the shell's review overlay asks the page over
  * the bridge, answered from the page's own DOM. `hitTest` describes what is under a point, in
  * every anchor layer; `locate` finds an anchor again; `track` keeps reporting where anchors are as
  * the page scrolls, resizes and changes. The overlay itself is the shell's: what the page
@@ -44,7 +44,7 @@ export interface Located {
 /**
  * Whether a frame is one Mostra serves: its address is the page's own origin's, so it carries the
  * injected agent, whether it runs there or in an opaque origin the artifact's `sandbox` gives it.
- * Only such a frame is asked about a point or an anchor (WP-20's review, finding 7): a widget of
+ * Only such a frame is asked about a point or an anchor: a widget of
  * another site the artifact embeds answers for nothing and is told nothing of the anchor.
  */
 function servedFrame(frame: HTMLIFrameElement): boolean {
@@ -107,7 +107,7 @@ function sameOriginDocument(frame: HTMLIFrameElement): Document | undefined {
 
 /**
  * The CSS selector of a frame element in its document: a unique path, as CSS reads it, which an
- * agent reading results can use as it is (WP-20's review, finding 10).
+ * agent reading results can use as it is.
  */
 function frameSelector(frame: HTMLIFrameElement): string {
   return cssPath(frame);
@@ -143,8 +143,8 @@ function placeOf(view: Window): Pick<ReviewAnchor, "viewport" | "scroll"> {
 }
 
 /**
- * The words the viewer selected, as a hit: their anchor, and their box in the document's viewport
- * (WP-20, after Mirza's review). Empty when nothing is selected.
+ * The words the viewer selected, as a hit: their anchor, and their box in the document's viewport.
+ * Empty when nothing is selected.
  */
 export function selectionHit(doc: Document): Hit {
   const view = doc.defaultView;
@@ -280,7 +280,7 @@ function rendered(view: Window): Promise<void> {
 /**
  * Scrolls an anchor's place to the middle of the viewport; answers whether it was found. A place in
  * a container that isn't shown is shown first, as a person would show it (its tab chosen, its
- * `details` opened; MT-09, #250), so opening a thread, and its crop, bring the place back.
+ * `details` opened, #250), so opening a thread, and its crop, bring the place back.
  */
 export async function scrollTo(doc: Document, anchor: ReviewAnchor): Promise<Located> {
   const view = doc.defaultView;
@@ -401,7 +401,7 @@ const SELECTION_SETTLE_MS = 150;
 
 /**
  * Follows the words the viewer selects in `doc`: `tell` hears their box in the viewport as it
- * settles, and nothing once the selection ends (WP-20, after Mirza's review). Words typed into a
+ * settles, and nothing once the selection ends. Words typed into a
  * field are the viewer's own answer, not the page's, and are never offered.
  */
 export function watchSelections(
@@ -474,8 +474,7 @@ export function watchSelections(
 const CROP_HIGHLIGHT = "mostra-crop";
 
 /**
- * Marks the words a selection anchor names the way a selection looks, for its crop (WP-20, after
- * Mirza's review): exactly those words, part of a line too, where a box would cover whole lines.
+ * Marks the words a selection anchor names the way a selection looks, for its crop: exactly those words, part of a line too, where a box would cover whole lines.
  * `false` when the words aren't found or the browser has no CSS Custom Highlight API.
  */
 export function highlightSelection(doc: Document, anchor: ReviewAnchor): boolean {

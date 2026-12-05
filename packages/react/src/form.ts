@@ -43,7 +43,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * A form's answers as Mostra fields (Claude review finding 1): one field per leaf, where a leaf is
+ * A form's answers as Mostra fields: one field per leaf, where a leaf is
  * any value that isn't a plain object, arrays included. A field array is one answer, so a row
  * removed is gone from that answer, never left behind as a field of its own, and `items` and
  * `items.1` never both exist.
@@ -139,7 +139,7 @@ export function useForm<TFieldValues extends FieldValues = FieldValues>(
 
   // Every change saves the answers that differ from what Mostra holds, leaf by leaf: a typed
   // value, a row appended or removed, and a `reset()` alike, so what the viewer sees is what a
-  // submit sends (Claude review findings 1 and 2). An answer still at its default and never
+  // submit sends. An answer still at its default and never
   // stored stays unstored: a default is written only before a submit.
   const save = useCallback(
     (values: unknown): void => {
@@ -192,8 +192,7 @@ export function useForm<TFieldValues extends FieldValues = FieldValues>(
 
   // Registered fields become Mostra registrations of the leaves they live in, so the shell lists
   // their blockers. Only mounted ones: a field whose input left the page, or that `unregister`
-  // removed, is released, so it neither blocks a submit nor has its default written (D110, GPT
-  // review finding 11). A field inside a field array registers its array: its own rules run in
+  // removed, is released, so it neither blocks a submit nor has its default written. A field inside a field array registers its array: its own rules run in
   // react-hook-form, whose errors block the submit.
   const rules = useRef(new Map<string, boolean>());
   const mounted = useRef(new Map<string, { release: () => void; signature: string }>());
@@ -301,7 +300,7 @@ export function useForm<TFieldValues extends FieldValues = FieldValues>(
   );
   useEffect(() => sync((name) => get(errors, name)));
   // react-hook-form validates on submit unless told otherwise; before either channel's submit
-  // it validates now, so its errors are the submit's blockers (D106: the client checks), and
+  // it validates now, so its errors are the submit's blockers (the client checks them), and
   // every answer the viewer sees is saved first.
   const { trigger, getFieldState } = form;
   useEffect(

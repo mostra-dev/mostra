@@ -215,7 +215,7 @@ export function startInline(options: {
     if (takesSubmissions && !artifactChannel()) say(INLINE_WORDS.shellOnly);
     if (live && store.closed && view.policy.policy === "once") say(INLINE_WORDS.closed);
     // Choose: the current candidate of the first review set that asked for it, where the view
-    // offers it (its link's `review` scope, D97; review finding Fable 15).
+    // offers it (its link's `review` scope).
     const [reviewSetId, set] = [...choices.entries()][0] ?? [];
     const current = set?.current;
     const offered = view?.controls === undefined || view.controls.includes("choose");
@@ -241,7 +241,7 @@ export function startInline(options: {
     void store
       .submit()
       .catch((error: unknown) => {
-        // Said as the shell's trusted Submit says it: a limit, a pause, a revoked link (Fable 14).
+        // Said as the shell's trusted Submit says it: a limit, a pause, a revoked link.
         refused = error instanceof MostraError ? error.message : INLINE_WORDS.unsent;
       })
       .finally(() => {

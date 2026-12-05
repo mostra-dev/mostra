@@ -160,7 +160,7 @@ function done(transaction: IDBTransaction): Promise<void> {
 /**
  * The journal in the artifact origin's IndexedDB: one database per origin, so per artifact,
  * behind Mostra's gateway. An MCP Apps host gives every page one sandbox origin, so a page inline
- * opens a database of its artifact's own (`journalOf`, D175 item 6): no page ever adopts, or
+ * opens a database of its artifact's own (`journalOf`): no page ever adopts, or
  * sends, another artifact's unsent answers. Each write starts its transaction at once, so an edit
  * made just before the page closes is in it.
  */

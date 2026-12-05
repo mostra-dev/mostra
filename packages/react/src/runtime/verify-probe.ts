@@ -62,7 +62,7 @@ export function installVerifyProbe(store: Store): void {
   // runner's quiescence wait includes.
   // A demo frame still loading counts too.
   const pending = (): number => store.server.pending() + pendingDemos();
-  // `anchor`: a comment's place, scrolled into view, for its crop (WP-20, the capture port's
+  // `anchor`: a comment's place, scrolled into view, for its crop (the capture port's
   // default): its box in the viewport and the layer that found it.
   // Selected words are marked as a selection is, not boxed: `highlighted` tells the runner.
   const anchor = async (target: ReviewAnchor) => {

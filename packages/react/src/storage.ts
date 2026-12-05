@@ -46,7 +46,7 @@ export interface ClaudeCompatibleStorage {
 const PREFIX = "storage.";
 
 /**
- * How many times a write over another writer's change is tried (last write wins, D112) before it
+ * How many times a write over another writer's change is tried (last write wins) before it
  * is refused with `MOSTRA_FIELD_CONFLICT`.
  */
 const ATTEMPTS = 6;
@@ -112,7 +112,7 @@ export function createStorage(store: Store): ClaudeCompatibleStorage {
       store.keepMine(k);
     }
     // Another writer kept changing it: the write is refused, never reported saved, and the field
-    // keeps their value (Claude review finding 9).
+    // keeps their value.
     store.takeTheirs(k);
     throw new MostraError(
       "MOSTRA_FIELD_CONFLICT",

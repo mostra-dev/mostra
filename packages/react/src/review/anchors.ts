@@ -572,7 +572,7 @@ export function resolveAnchor(
   // A place in a container that isn't shown (another tab, a closed `details`) has no place now:
   // no layer is asked, so nothing draws a pin on what stands there instead.
   if (anchor.context && !contextShown(doc, anchor.context)) return { layer: "none" };
-  // Selected words are found again as those words (WP-20, after Mirza's review).
+  // Selected words are found again as those words.
   if (anchor.selection) {
     const found = resolveSelection(doc, anchor);
     if (found) return found;
@@ -656,7 +656,7 @@ export function resolveAnchor(
   return { layer: "none" };
 }
 
-// ── Selected words (WP-20, after Mirza's review) ─────────────────────────────────────────────
+// ── Selected words ─────────────────────────────────────────────
 
 /** The longest quote of selected words an anchor keeps (the anchor's text limit). */
 const SELECTION_MAX = 2048;

@@ -26,7 +26,7 @@ export interface ExportFacts {
   readonly notice?: string;
 }
 
-/** A snapshot's frozen answers and state (`snapshot.json`'s, D185 item 7). */
+/** A snapshot's frozen answers and state (`snapshot.json`'s). */
 export interface SnapshotFacts {
   /** When the values are from. */
   readonly at: string;

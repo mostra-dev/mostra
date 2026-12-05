@@ -36,7 +36,7 @@ export interface HeightSources {
 /**
  * Tells the host the page's height, at most once a frame. A page sized by the viewport (a root of
  * `min-height: 100vh`, common in pages agents write) is as tall as the frame plus the bar, so each
- * height the host takes makes it taller still (review finding Fable 7): once the frame took the
+ * height the host takes makes it taller still: once the frame took the
  * last height reported and the page still overshoots it by the same amount, it is sized by the
  * frame, and the height stays where it is. Content that changes otherwise is reported again.
  */

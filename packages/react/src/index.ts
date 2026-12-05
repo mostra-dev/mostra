@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * `@mostra/react`: the client runtime artifact authors import (INTERFACES §2.3). Fields that behave
+ * `@mostra/react`: the client runtime artifact authors import. Fields that behave
  * like `useState` with a stable ID and persist as the viewer works, the artifact channel's
  * submit, the shell's trusted Submit label, signals, review-set choices, the viewer and the
  * artifact, expected respondents and presence, a Claude-compatible `window.storage`, and the
@@ -95,7 +95,7 @@ export {
 } from "./team-hooks.ts";
 
 /**
- * Declares an artifact's manifest (INTERFACES §2.2, D51). Mostra reads the object statically
+ * Declares an artifact's manifest. Mostra reads the object statically
  * without running the page, so write every value as a literal: strings, numbers, booleans, arrays
  * and objects. At run time it returns its argument unchanged.
  *

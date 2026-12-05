@@ -1,7 +1,7 @@
 /**
- * How the client runtime reaches Mostra (INTERFACES §4): the browser protocol over the artifact's
+ * How the client runtime reaches Mostra: the browser protocol over the artifact's
  * own origin, with its session cookie and CSRF token. A delivery target without a gateway (a
- * static export, an MCP App before its transport, D111) gets another implementation of the same
+ * static export, an MCP App before its transport) gets another implementation of the same
  * interface, so hooks never know which they talk to.
  */
 import {
@@ -96,7 +96,7 @@ const STREAM_FAILURES_BEFORE_POLL = 2;
 /**
  * How long a stream may stay silent after it opens before the page long-polls instead: the
  * gateway's first message (`ready`) comes at once, so silence means something holds the stream
- * back (a buffering proxy or tunnel, or a browser that stalled it, WP-13).
+ * back (a buffering proxy or tunnel, or a browser that stalled it).
  */
 export const STREAM_FIRST_MESSAGE_MS = 6_000;
 

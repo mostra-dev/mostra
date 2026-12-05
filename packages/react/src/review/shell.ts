@@ -59,7 +59,7 @@ export function showSurface(surface: ReviewSurface): () => void {
 
 /**
  * Tells the shell where the words the viewer selects are, and when the selection ends, so the shell
- * offers to comment on them beside it (WP-20, after Mirza's review). The agent that measures them
+ * offers to comment on them beside it. The agent that measures them
  * loads with the page's first selection of words, so a page nobody selects in carries none of it.
  */
 function reportSelections(bridge: Bridge): void {

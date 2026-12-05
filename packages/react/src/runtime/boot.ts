@@ -135,7 +135,7 @@ function tabPresence(tab: string): (tabs: readonly string[]) => Promise<Readonly
 
 /**
  * Runs `fn` while no other page of the artifact adopts journal entries: the origin's lock, or the
- * one `name` names (an inline page's, of its artifact's own journal, D175 item 6).
+ * one `name` names (an inline page's, of its artifact's own journal).
  */
 function exclusive<T>(fn: () => Promise<T>, name = "mostra-journal"): Promise<T> {
   const api = locks();
@@ -150,8 +150,7 @@ const SHELL_RETRY_MAX_MS = 8_000;
  * The shell's connection for a framed page. A page inside a frame is inside Mostra's shell (its
  * origin is framed by the shell only): if the handshake fails (the daemon restarting during the
  * frame's load, a slow shell), it tries again rather than run on its own, where its answers
- * would stay in this browser while the shell said "Saved" (FAILURE_MODEL §1 rule 4; Claude review
- * finding 4). A page opened on its own has no shell and runs locally.
+ * would stay in this browser while the shell said "Saved". A page opened on its own has no shell and runs locally.
  */
 async function framedShell(): Promise<ShellConnection | undefined> {
   if (typeof window === "undefined" || window.parent === window) return undefined;
@@ -182,8 +181,7 @@ export async function startRuntime(): Promise<Runtime> {
     };
   }
   const shell = target === "live" || target === "verify" ? await framedShell() : undefined;
-  // Read the tolerant way: a later shell may send values this page doesn't know (Claude review
-  // finding 5), which never cost it its view.
+  // Read the tolerant way: a later shell may send values this page doesn't know, which never cost it its view.
   const view: ViewContext | undefined = shell?.host.mostra
     ? readViewContext(shell.host.mostra)
     : undefined;
@@ -305,7 +303,7 @@ function wireShell(store: Store, shell: ShellConnection): void {
     try {
       shell.bridge.notify(mostraFields, params);
     } catch (error) {
-      // Never silently: the shell's rail would keep its last state (Claude review finding 11).
+      // Never silently: the shell's rail would keep its last state.
       console.error("Mostra: the page's fields couldn't be reported to the shell.", error);
     }
   };

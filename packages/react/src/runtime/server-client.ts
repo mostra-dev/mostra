@@ -260,8 +260,7 @@ export class ServerClient {
   /**
    * Server work the page is waiting on: plain calls whose value hasn't arrived, runs that haven't
    * ended, and live sources a component shows that have no first value yet. `verify`'s field
-   * probe reads it, so the runner judges the page once what it loads at mount has arrived (Opus
-   * review finding 1).
+   * probe reads it, so the runner judges the page once what it loads at mount has arrived.
    */
   pending(): number {
     let count = this.#callsInFlight;
@@ -391,7 +390,7 @@ export class ServerClient {
     readonly keyed?: readonly { readonly fnId: string; readonly key: string }[];
   }): Promise<RunView[]> {
     const transport = this.#transport("Running actions");
-    // What the page holds of each run already isn't sent again (Opus review 14).
+    // What the page holds of each run already isn't sent again.
     const held = (input.runIds ?? []).flatMap((runId) => {
       const tracked = this.#runs.get(runId);
       return tracked && (tracked.view.log.length > 0 || tracked.batches.length > 0)
@@ -668,7 +667,7 @@ export class ServerClient {
           viewId: this.#viewId,
           keys: shown.map((tracked) => {
             const window = this.#windowOf(tracked);
-            // The ring only when the page doesn't hold it whole (D130's read, AC-08).
+            // The ring only when the page doesn't hold it whole.
             const ring =
               window !== undefined &&
               (tracked.held === undefined ||
@@ -676,7 +675,7 @@ export class ServerClient {
                 (tracked.expected !== undefined && tracked.received < tracked.expected));
             if (ring) tracked.asked = window;
             // A ring held whole is renewed with a window of one: the gateway keeps the view in
-            // append mode (it coalesces only a latest-mode reader's values, D130) and answers the
+            // append mode (it coalesces only a latest-mode reader's values) and answers the
             // newest value alone.
             else if (window !== undefined) renewing.add(tracked.view.key);
             return {
@@ -752,7 +751,7 @@ export class ServerClient {
     const tracked = this.#live.get(update.key);
     if (!tracked) return Promise.resolve();
     // In latest mode only the newest value shows: one still waiting its turn is replaced, never
-    // decoded (Opus review 12). Append mode keeps every value for its ring.
+    // decoded. Append mode keeps every value for its ring.
     if (update.value !== undefined && this.#windowOf(tracked) === undefined) {
       const waiting = tracked.pending;
       // Never for an older one arriving late.
@@ -814,7 +813,7 @@ export class ServerClient {
     }
     // A source whose producer's first load is on its way says so (`awaiting`): it is still
     // loading, and stays pending for verify, until an update brings its value or its failure. A
-    // key nothing produces, or one that only streams, isn't loading (WP-14, its Opus review).
+    // key nothing produces, or one that only streams, isn't loading.
     const settled = tracked.newest > 0 || state.error !== undefined || state.awaiting !== true;
     const { ownerOffline: _was, ...held } = tracked.view;
     tracked.view = {
@@ -885,10 +884,10 @@ export class ServerClient {
       if (tracked && revision > tracked.received) tracked.received = revision;
       void this.#applyLiveUpdate(message.live);
       // A page busy taking in a burst may run its timers late, past the lease's minute (a slow
-      // device, AC-08): the stream's own messages renew it once a renewal is due.
+      // device): the stream's own messages renew it once a renewal is due.
       if (this.#readAt !== undefined && Date.now() - this.#readAt >= RENEW_MS) this.#renewNow();
     }
-    // Other kinds (the roster and presence, D168) are the team client's; a kind a newer gateway
+    // Other kinds (the roster and presence) are the team client's; a kind a newer gateway
     // adds is none of this client's either.
   }
 

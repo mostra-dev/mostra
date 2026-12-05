@@ -151,7 +151,7 @@ export class McpAppTransport implements Transport {
     try {
       answer = await this.#route(APP_TOOLS.call, { fnId, body: request });
     } catch (error) {
-      // A chat host's tool call is bounded: past 45 s a plain call stops (Fable 6).
+      // A chat host's tool call is bounded: past 45 s a plain call stops.
       if (error instanceof MostraError && error.code === "MOSTRA_TARGET_CALL_TOO_LONG") {
         this.#onTooLong?.();
       }
