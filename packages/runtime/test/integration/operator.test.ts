@@ -183,7 +183,38 @@ describe("operator ports (HO-09)", () => {
     expect(Date.now() - started).toBeLessThan(15_000);
     const asked = await operator.calls("limits");
     expect(asked.some((call) => call.payload["operation"] === "share")).toBe(true);
+
     await operator.set({ limits: {} });
+  }, 120_000);
+
+  it("names a limit's numbers in its refusal (#271), and how many homes are open only to the operator (#270)", async () => {
+    // With the limit's numbers (#271): the message names them in units a person reads, and the
+    // diagnostic carries them for an agent, all the way to the owner's own client.
+    const figures = { name: "storage", unit: "bytes", limit: 50e6, used: 48.2e6, requested: 3.1e6 };
+    await operator.set({
+      limits: {
+        share: { code: "PLAN_LIMIT", message: "Your plan holds 50 MB.", limit: figures },
+      },
+    });
+    const counted = await share();
+    const diagnostic = (counted.answer.error as { data: { message: string; limit?: unknown } })
+      .data;
+    expect(diagnostic.message).toBe(
+      "Your plan holds 50 MB. The storage limit is 50 MB; 48.2 MB is used, and this needs 3.1 MB more.",
+    );
+    expect(diagnostic.limit).toEqual(figures);
+    await operator.set({ limits: {} });
+
+    // How many homes are open is the operator's to read, through its handle; the public health
+    // route says only that the server is up (#270).
+    const { answer: shared } = await share();
+    ok(shared);
+    const opened = await operator.handle("openHomes");
+    expect(opened.status).toBe(200);
+    expect((opened.json as { result: number }).result).toBeGreaterThanOrEqual(1);
+    expect(JSON.parse((await send(port, `api.localhost:${port}`, "/health")).body)).toEqual({
+      status: "ok",
+    });
   }, 120_000);
 
   it("lets views and submissions through while `limits` doesn't answer, and refuses one it refuses", async () => {

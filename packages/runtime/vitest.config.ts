@@ -91,10 +91,14 @@ const KIT_PARTS = "test/integration/kit-parts.test.ts";
 // they run in `conformance`, the lightest group (171 s on macOS, 174 s on Linux).
 const KIT_LIBRARIES = "test/integration/kit-libraries.test.ts";
 const CORE_OVERFLOW = ["test/integration/deps.test.ts"];
-// MT-09: what verify makes of a page's error events (#288), two renders, about 30 s on macOS, in
-// the lightest group: macOS `verify` reached its 10 minutes with it inside `verify.test.ts` (CI run
-// 47226995962), and on Windows `windows-verify` holds `verify.test.ts` near its 14.
+// MT-09: what verify makes of a page's error events (#288) and of one field ID used twice (#233),
+// four renders, about two and a half minutes on a laptop, in the lightest group, which held none of
+// the runtime's suites: macOS `verify` reached its 10 minutes with #288's inside `verify.test.ts`
+// (CI run 47226995962), and on Windows `windows-verify` holds `verify.test.ts` near its 14.
 const PAGE_ERRORS = "test/integration/page-errors.test.ts";
+// MT-09: verify with its browser on a volume mounted without owners (#106), a disk image made and
+// filled with the browser (about a minute on macOS, skipped elsewhere), beside PAGE_ERRORS.
+const NO_OWNERS = "test/integration/noowners.test.ts";
 export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: string[] }> = {
   core: {
     include: ["test/integration/**/*.test.ts"],
@@ -109,9 +113,10 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
       KIT_PARTS,
       KIT_LIBRARIES,
       PAGE_ERRORS,
+      NO_OWNERS,
     ],
   },
-  kit: { include: [KIT_LIBRARIES, PAGE_ERRORS], exclude: [] },
+  kit: { include: [KIT_LIBRARIES], exclude: [] },
   extensions: { include: [...EXTENSIONS, ...CORE_OVERFLOW], exclude: [DEMOS] },
   remote: { include: [...REMOTE_HOSTING, HEARTBEAT, DEMOS], exclude: [] },
   // `mostra dev`'s suite (66 to 106 s) runs beside remote-access's, the lightest group (350 s):
@@ -125,7 +130,7 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
   // 460 s on macOS, which beside the CLI's suites ran `clients` past its deadline (WP-18).
   conformance: { include: [KIT_PARTS], exclude: [] },
   // Its other modes (standalone, unscripted, broken), apart since WP-20's review ports.
-  "conformance-adapters": { include: [], exclude: [] },
+  "conformance-adapters": { include: [PAGE_ERRORS, NO_OWNERS], exclude: [] },
   // The Windows legs (WP-W1, WP-W2, D146): every suite, in groups one machine each (Windows arm64
   // runs them about twice as slowly as x64). They partition the files too, in their own way: a
   // test (`windows-groups.test.ts`) keeps every suite in exactly one of them. `windows-clients` is
@@ -201,7 +206,7 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
   "windows-verify": { include: ["test/integration/verify.test.ts"], exclude: [] },
   // WP-18: the kit through verify, a suite of its own, in the lighter of the verify groups.
   "windows-verify-failures": { include: [VERIFY_FAILURES, KIT_PARTS], exclude: [] },
-  "windows-kit": { include: [KIT_LIBRARIES, PAGE_ERRORS], exclude: [] },
+  "windows-kit": { include: [KIT_LIBRARIES], exclude: [] },
   "windows-extensions": {
     include: [...EXTENSIONS.filter((file) => file !== DEMOS), DEV, ANONYMOUS_VOLUME],
     exclude: [],
@@ -209,7 +214,7 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
   "windows-clients": { include: [], exclude: [] },
   // The conformance kit's TypeScript reference host, apart from the other clients (WP-18, #225).
   "windows-conformance": { include: [], exclude: [] },
-  "windows-conformance-adapters": { include: [], exclude: [] },
+  "windows-conformance-adapters": { include: [PAGE_ERRORS, NO_OWNERS], exclude: [] },
 };
 const group = process.env["MOSTRA_TEST_GROUP"];
 const integrationFiles = group

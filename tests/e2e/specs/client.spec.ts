@@ -80,6 +80,52 @@ async function valueElsewhere(
   }
 }
 
+test.describe("a page whose browser store never opens (#222)", () => {
+  test("starts at once, says past its bound that answers aren't kept on the device, and submits", async ({
+    page,
+  }, info) => {
+    test.setTimeout(120_000);
+    // The browser holds every IndexedDB open forever, as a busy disk or a stuck profile can, in
+    // the shell and in the page's frame alike.
+    await page.addInitScript(() => {
+      IDBFactory.prototype.open = function open(): IDBOpenDBRequest {
+        return {
+          result: undefined,
+          error: null,
+          readyState: "pending",
+          onsuccess: null,
+          onerror: null,
+          onupgradeneeded: null,
+          onblocked: null,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        } as unknown as IDBOpenDBRequest;
+      };
+    });
+    const client = await Client.connect(run.socket);
+    try {
+      const own = await publishOwn(client, run.home, info);
+      const url = await linkFor(client, own.artifactId, viewerName(info));
+      const frame = await openInShell(page, url);
+      // The page took input before its store's bound passed: it never waited for the store.
+      await frame.getByTestId("name").fill("Ana");
+      const notice = page.locator('[data-mostra-journal="memory"]');
+      await expect(notice).toHaveCount(0);
+      await expect(notice).toBeVisible({ timeout: 20_000 });
+      await expect(notice).toContainText("isn't keeping your answers on this device");
+      await saved(page);
+      await page.locator("#mostra-submit").click();
+      await expect(page.locator("#mostra-submit")).toHaveText("Submitted");
+      const submitted = (await results(client, own.artifactId)) as {
+        answers: Record<string, unknown>;
+      };
+      expect(submitted.answers).toMatchObject({ name: "Ana" });
+    } finally {
+      client.close();
+    }
+  });
+});
+
 test.describe("a page that opens slowly (#289)", () => {
   test("shows a loading sign over the frame within a second, and takes it away once the page is ready", async ({
     page,

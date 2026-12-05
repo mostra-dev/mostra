@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Team parts on the team hooks (KT-11, D121, D168): who is here (`PresenceAvatars`), where they are
+ * Team parts on the team hooks: who is here (`PresenceAvatars`), where they are
  * pointing (`LiveCursors`), who has answered (`RespondentTracker`) and who changed a shared field
  * (`Attribution`). Each draws exactly what its hook gives under the artifact's `team.visibility`
  * (`private` shows only the viewer's own entry, `counts` the numbers, `names` everyone) and
@@ -9,7 +9,7 @@
  * `verify`), and takes the hook's value as a prop too, so a page can draw it from its own data. A
  * person's colour comes from their key (`vk_…`), the same in all four, so one person's avatar,
  * cursor and chip match. Every part reads the tokens and takes `className`; `mostra add
- * mostra-team` copies the module (D68).
+ * mostra-team` copies the module.
  */
 
 import {
@@ -227,7 +227,7 @@ function CursorsView({
             />
           </svg>
           <span
-            // The name sits at the arrow's tail, close enough to read as the same person's (M112).
+            // The name sits at the arrow's tail, close enough to read as the same person's.
             className="absolute top-3.5 left-2.5 rounded-full border-2 bg-card px-2 py-0.5 text-xs font-medium whitespace-nowrap text-foreground"
             style={{ borderColor: personColor(peer.key) }}
           >

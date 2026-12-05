@@ -109,7 +109,9 @@ export function contractRegressions(
 ): { readonly diagnostics: Diagnostic[]; readonly summary: string[] } {
   const diagnostics: Diagnostic[] = [];
   const summary: string[] = [];
-  const covers = coverageMatcher(candidate.fields);
+  // Every field the candidate still uses, of either scope: an artifact-scoped field the source
+  // still declares (in a tab that isn't shown first, or anywhere) isn't removed (MT-09, #260).
+  const covers = coverageMatcher(candidate.fields, "all");
   const fields = new Set(
     (baseline.fields?.entries ?? []).flatMap((entry) => (entry.id !== undefined ? [entry.id] : [])),
   );

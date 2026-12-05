@@ -269,6 +269,13 @@ the bundle's entry point (D85); it never runs artifact code (RT-02).
   `metering.windowSeconds` (`server/metering.ts`, MT-06). Every path of the API origin a page draws
   or a form continues at passes `localPath` (`@mostra/themes`), which refuses one a browser would
   read as another origin.
+- **A hosted home's active time is its work (D190 item 19, #251).** `home.activeSeconds` comes from
+  `ActivityClock` (`server/activity.ts`), marked by `DataDirectory.touch` and each request that
+  opens a home, and by a home serving an open page at each window; the binding's heartbeat
+  (`keepsAliveOnly`) marks nothing and isn't a relay message. Count a new kind of work by touching
+  the home where it arrives. `/health` says only that the server is up; `ServerHandle.openHomes()`
+  is the operator's count, and a limit refusal's numbers go through `limitDetails`
+  (`server/operator.ts`) into its message and `Diagnostic.limit` (D190 item 15).
 - **The shell and every artifact are separate origins (SH-01).** The shell page may be framed by
   nothing and sends `Cross-Origin-Opener-Policy: same-origin`, so no popup of a frame can navigate
   it; an artifact document may be framed only by its shell (D98 items 4 and 7).

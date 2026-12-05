@@ -1156,7 +1156,10 @@ body {
   position: absolute;
   white-space: nowrap;
   z-index: 2;
-  transform: translateX(-50%);
+  /* Centred by `translate`, not `transform`: a press scales the pill with `transform`, which
+     replaced the centring and moved the pill half its width under the pointer, so the press that
+     began on it ended beside it and the first click opened nothing (MT-09, #257). */
+  translate: -50% 0;
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
@@ -1169,6 +1172,23 @@ body {
   box-shadow: var(--shadow-soft);
   animation: mostra-selection-in 160ms var(--ease-out);
 }
+/* Its own states, its label readable in each in both themes (MT-09, #257): a pill's hover would
+   give it the muted background under its light label. */
+@media (hover: hover) and (pointer: fine) {
+  .mostra-pill.mostra-selection-comment:not(.mostra-pill-static):hover {
+    background: color-mix(in oklch, var(--foreground) 84%, var(--background));
+    color: var(--background);
+  }
+}
+.mostra-pill.mostra-selection-comment:not(.mostra-pill-static):active {
+  background: color-mix(in oklch, var(--foreground) 74%, var(--background));
+  color: var(--background);
+}
+.mostra-pill.mostra-selection-comment:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  color: var(--background);
+}
 .mostra-selection-comment svg {
   inline-size: 16px;
   block-size: 16px;
@@ -1176,7 +1196,7 @@ body {
 @keyframes mostra-selection-in {
   from {
     opacity: 0;
-    translate: 0 4px;
+    transform: translateY(4px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

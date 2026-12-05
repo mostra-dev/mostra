@@ -7,7 +7,7 @@ export const artifact = defineArtifact({
   description:
     "Two layouts passed review. Pick the one to ship on Monday and tell me what to change; I need your answer by Friday.",
   family: "proposal",
-  submission: { policy: "once" },
+  submission: { policy: "once", scope: "per-artifact" },
   kit: { theme: "studio" },
 });
 

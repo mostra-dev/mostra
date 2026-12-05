@@ -7,6 +7,7 @@
  * home are serialized, so a home never has two writers in one process, and a request that meets a
  * home being closed waits for the close and opens it again (FAILURE_MODEL §11.2).
  */
+
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -20,6 +21,7 @@ import {
 } from "../ledger/index.ts";
 import type { Environment, Log } from "../log.ts";
 import { networkFilesystem, ownedDirectory } from "../platform/index.ts";
+import { ActivityClock } from "./activity.ts";
 import { SERVER_MIGRATIONS } from "./directory.ts";
 
 /** An open hosted home: its ledger, its lock, and whatever the server assembled over them. */
@@ -45,6 +47,8 @@ export interface HomeAssembler<T> {
   disassemble(assembled: T): Promise<void>;
   /** Whether a home is in use now: a connection, a stream, a poll, a pending delivery, a waiting run. */
   busy(assembled: T): boolean;
+  /** Whether a home serves an open page now, which counts as its work (#251). */
+  serving?(assembled: T): boolean;
   /** The home's incarnation now: a hosted home rotates it when its owner shows it was restored. */
   incarnation?(assembled: T): string;
 }
@@ -53,12 +57,26 @@ export interface HomeAssembler<T> {
 export interface DataDirectory<T> {
   readonly dir: string;
   readonly directory: Ledger;
-  /** Opens a hosted home, or returns it when open; a request waits for a close in progress. */
-  home(id: string): Promise<OpenedHome<T>>;
+  /**
+   * Opens a hosted home, or returns it when open; a request waits for a close in progress. With
+   * `work`, the request is the tenant's own work (a page, an MCP call), counted in
+   * `home.activeSeconds` once the home opened (#251); the server's own errands (an operator's
+   * action, an event it writes, an invitation's link) keep the home open without counting.
+   */
+  home(id: string, work?: boolean): Promise<OpenedHome<T>>;
   /** The homes open now. */
   open(): readonly string[];
-  /** Notes that a home was used now, so it isn't closed while used. */
+  /**
+   * Notes that an open home was used now, so it isn't closed while used, and that it worked
+   * (#251): a request on the owner's binding that carries work.
+   */
   touch(id: string): void;
+  /**
+   * Each home's active milliseconds between `from` and `to` not taken before (#251): from work
+   * until its idle window passes, and while it serves an open page; a home closed since is
+   * reported until its time is taken.
+   */
+  takeActive(from: number, to: number): readonly { readonly home: string; readonly ms: number }[];
   /**
    * Closes a home now, if open, and holds it closed until `undrain` (`ServerHandle.drainHome`):
    * every request for it meanwhile is refused with `MOSTRA_REMOTE_HOME_MOVING`, so two data
@@ -181,8 +199,19 @@ export async function openDataDirectory<T>(
     incarnation?: () => string;
     lastUsed: number;
     closing?: Promise<void>;
+    opened?: OpenedHome<T>;
   }
   const entries = new Map<string, Entry>();
+  /** How long each home worked, kept past its close until taken (#251). */
+  const activity = new Map<string, ActivityClock>();
+  const worked = (id: string, at = Date.now()): void => {
+    let clock = activity.get(id);
+    if (!clock) {
+      clock = new ActivityClock();
+      activity.set(id, clock);
+    }
+    clock.mark(at, idleCloseMs);
+  };
   /** `--restored`'s homes not opened since this server started. */
   const restores = new Set(options.restored ?? []);
 
@@ -358,7 +387,18 @@ export async function openDataDirectory<T>(
   sweep.unref();
   // Within 10 s of a mark moving while a home is open, and only then (DATA_MODEL §7.1, MT-05); the
   // writes at opening and closing are unconditional.
+  /** Marks the homes serving an open page as working now (#251), at every tick and window. */
+  const markServing = (at: number): void => {
+    for (const [id, entry] of entries) {
+      if (entry.opened && !entry.closing && options.assembler.serving?.(entry.opened.assembled)) {
+        worked(id, at);
+      }
+    }
+  };
   const marker = setInterval(() => {
+    // A page held open counts the whole time it is open, whatever the operator's window: marked
+    // every tick, each mark lasting the idle window (the review of #341).
+    markServing(Date.now());
     for (const [id, entry] of entries) {
       if (!entry.ledger || entry.closing) continue;
       try {
@@ -373,8 +413,17 @@ export async function openDataDirectory<T>(
   return {
     dir,
     directory,
-    async home(id) {
+    async home(id, work = false) {
       if (closed) throw locked("The server is stopping.");
+      // Work counts from the request, once the home opened for it: a refused open (a home moving,
+      // locked elsewhere) is no work of the tenant's (the review of #341).
+      const counted = (opening: Promise<OpenedHome<T>>, at: number): Promise<OpenedHome<T>> =>
+        work
+          ? opening.then((opened) => {
+              worked(id, at);
+              return opened;
+            })
+          : opening;
       for (;;) {
         const entry = entries.get(id);
         if (entry?.closing) {
@@ -383,20 +432,39 @@ export async function openDataDirectory<T>(
         }
         if (entry) {
           entry.lastUsed = Date.now();
-          return entry.opening;
+          return counted(entry.opening, entry.lastUsed);
         }
         const fresh: Entry = { opening: openHome(id), lastUsed: Date.now() };
         entries.set(id, fresh);
+        fresh.opening.then(
+          (opened) => {
+            fresh.opened = opened;
+          },
+          () => undefined,
+        );
         fresh.opening.catch(() => {
           if (entries.get(id) === fresh) entries.delete(id);
         });
-        return fresh.opening;
+        return counted(fresh.opening, fresh.lastUsed);
       }
     },
     open: () => [...entries.keys()],
     touch(id) {
       const entry = entries.get(id);
-      if (entry) entry.lastUsed = Date.now();
+      if (!entry) return;
+      entry.lastUsed = Date.now();
+      if (entry.opened) worked(id, entry.lastUsed);
+    },
+    takeActive(from, to) {
+      // A home serving an open page works for as long as it does (marked at every tick too).
+      markServing(Math.min(Date.now(), to));
+      const taken: { home: string; ms: number }[] = [];
+      for (const [id, clock] of activity) {
+        const ms = clock.take(from, to);
+        if (ms > 0) taken.push({ home: id, ms });
+        if (!entries.has(id) && clock.spent(to)) activity.delete(id);
+      }
+      return taken;
     },
     async closeHome(id) {
       const entry = entries.get(id);

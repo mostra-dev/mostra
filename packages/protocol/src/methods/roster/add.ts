@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { ArtifactRef } from "../../artifact.ts";
 import { CapabilityScope } from "../../capability.ts";
+import { Diagnostic } from "../../diagnostics/diagnostic.ts";
 import { Duration } from "../../duration.ts";
 import { VersionId } from "../../ids.ts";
 import { defineMethod, type MethodDefinition } from "../../method.ts";
@@ -46,6 +47,12 @@ export interface RosterAddResult {
   readonly roster: Roster;
   /** The personal link of every respondent named, in the order given. */
   readonly links: readonly RespondentLink[];
+  /**
+   * What the caller should know about who can reach the page now (MT-09): a page that takes one
+   * answer in total, reachable by a second person or a public link, is
+   * `MOSTRA_SUBMIT_ONCE_SHARED`.
+   */
+  readonly warnings?: readonly Diagnostic[];
 }
 
 const params: z.ZodType<RosterAddParams> = z
@@ -60,7 +67,11 @@ const params: z.ZodType<RosterAddParams> = z
   .register(wireRegistry, { id: "RosterAddParams" });
 
 const result: z.ZodType<RosterAddResult> = z
-  .object({ roster: Roster, links: z.array(RespondentLink).readonly() })
+  .object({
+    roster: Roster,
+    links: z.array(RespondentLink).readonly(),
+    warnings: z.array(Diagnostic).readonly().exactOptional(),
+  })
   .register(wireRegistry, { id: "RosterAddResult" });
 
 /**

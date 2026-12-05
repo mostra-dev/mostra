@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * Mermaid 12 diagrams in the page's theme (D26, D48): an agent writes the diagram as text
+ * Mermaid 12 diagrams in the page's theme: an agent writes the diagram as text
  * (flowcharts, sequences, states, entity relations, Gantt charts, mind maps, timelines) and this
  * draws it with Mermaid's `base` theme set from the page's tokens, so its boxes, lines and text are
  * the theme's, and draws it again when the theme or its light or dark changes. A diagram Mermaid
  * can't read shows its error in place and on the console, so `verify` reports it. Takes
- * `className`; `mostra add mostra-mermaid` copies it (D68).
+ * `className`; `mostra add mostra-mermaid` copies it.
  */
 
 import { type Tokens, useTokens } from "@mostra/kit/tokens";

@@ -144,6 +144,9 @@ export const shareCommand: CommandDef = defineCommand({
   output: { type: "ShareStartResult", topic: "cli" },
   exits: [EXIT.failure, EXIT.environment],
   example: "share ./sidebar-review --cloud",
+  notes: [
+    'A page several people answer takes one answer from each with submission: { policy: "once", scope: "per-viewer" } in its defineArtifact, or rounds with { policy: "epochs" }; under once for the whole page, the first answer closes it for everyone.',
+  ],
   async run(context) {
     const artifact = artifactRef(arg(context, "artifact"), context.cwd);
     const tailnet = context.flags["tailnet"] === true;
@@ -192,9 +195,14 @@ export const shareCommand: CommandDef = defineCommand({
         : {}),
       ...(respondents !== undefined ? { respondents: respondents.map((ref) => ({ ref })) } : {}),
       ...(keepHosted ? { state: "hosted" as const } : {}),
+      // The tunnel tool is looked for on this command's PATH too, not only the one Mostra's
+      // background process started with (#319).
+      ...(via === "cloudflare" && process.env["PATH"] ? { searchPath: process.env["PATH"] } : {}),
       ...(requestId !== undefined ? { requestId } : {}),
     });
     context.record({ event: "share.done", fields: { kind: via } });
+    // What the instance says about who can reach the page (a one-answer page shared, MT-09).
+    for (const warning of share.warnings ?? []) context.warn(warning);
     const personal = (share.respondents ?? []).map((entry) => `${entry.ref}  ${entry.link.url}\n`);
     const until = share.expiresAt ? `until ${share.expiresAt}` : "until you stop it";
     // A hosted page keeps working while this machine sleeps: its answers wait for it (D165).

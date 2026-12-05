@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 /**
- * The page's side of the shell's review overlay (WP-20): it answers `mostra/review.hitTest` and
+ * The page's side of the shell's review overlay: it answers `mostra/review.hitTest` and
  * `mostra/review.scrollTo`, follows `mostra/review.track` with `mostra/review.positions`, and tells
  * the shell the page's review sets (`mostra/surfaces`). The agent that reads the DOM loads only
  * when the shell first asks, so a page nobody reviews carries none of it.
@@ -59,23 +59,42 @@ export function showSurface(surface: ReviewSurface): () => void {
 
 /**
  * Tells the shell where the words the viewer selects are, and when the selection ends, so the shell
- * offers to comment on them beside it (WP-20, after Mirza's review). The agent that measures them
+ * offers to comment on them beside it. The agent that measures them
  * loads with the page's first selection of words, so a page nobody selects in carries none of it.
  */
 function reportSelections(bridge: Bridge): void {
+  // Whether a pointer is down in the page: the first selection is usually made by a drag that began
+  // before the agent loads, and the agent reports words only once the drag ends.
+  let pressed = false;
+  const down = (event: PointerEvent): void => {
+    if (event.isPrimary) pressed = true;
+  };
+  const up = (): void => {
+    pressed = false;
+  };
+  document.addEventListener("pointerdown", down, { capture: true, passive: true });
+  window.addEventListener("pointerup", up, { capture: true, passive: true });
+  window.addEventListener("pointercancel", up, { capture: true, passive: true });
   const first = (): void => {
     const selection = document.getSelection();
     if (!selection || selection.isCollapsed) return;
     document.removeEventListener("selectionchange", first);
-    void loadAgent().then(({ watchSelections }) =>
-      watchSelections(document, (rect) => {
-        try {
-          bridge.notify(mostraReviewSelection, rect ? { rect } : {});
-        } catch (error) {
-          console.error("Mostra: the selection couldn't be reported to the shell.", error);
-        }
-      }),
-    );
+    void loadAgent().then(({ watchSelections }) => {
+      document.removeEventListener("pointerdown", down, { capture: true });
+      window.removeEventListener("pointerup", up, { capture: true });
+      window.removeEventListener("pointercancel", up, { capture: true });
+      watchSelections(
+        document,
+        (rect) => {
+          try {
+            bridge.notify(mostraReviewSelection, rect ? { rect } : {});
+          } catch (error) {
+            console.error("Mostra: the selection couldn't be reported to the shell.", error);
+          }
+        },
+        pressed,
+      );
+    });
   };
   document.addEventListener("selectionchange", first);
 }
