@@ -1,5 +1,115 @@
 # @mostra/shell
 
+## 0.23.0
+
+### Patch Changes
+
+- Updated dependencies [[`923577c`](https://github.com/mostra-dev/mostra/commit/923577c4a66de6992f6950e0b440b2eab5b67d8c)]:
+  - @mostra/protocol@0.23.0
+  - @mostra/themes@0.23.0
+
+## 0.22.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/protocol@0.22.0
+  - @mostra/themes@0.22.0
+
+## 0.21.0
+
+### Patch Changes
+
+- Updated dependencies [[`b6384f2`](https://github.com/mostra-dev/mostra/commit/b6384f2a200c1c552a2f94e79466a0899580db50)]:
+  - @mostra/protocol@0.21.0
+  - @mostra/themes@0.21.0
+
+## 0.20.0
+
+### Minor Changes
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`c06fa31`](https://github.com/mostra-dev/mostra/commit/c06fa31bed473eddc348b3cc0bc638c0f7a1ff47) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - An operator's `policy.link` may ask for `performance: { report: true }` ([#167](https://github.com/mostra-dev/mostra/issues/167)): each hosted page then sends one report of how long it took to be ready and how many errors it raised, which the server counts as `page.loads` and `page.errors` for the `metering` port and keeps nowhere. A page's `mostra/ready` carries its error count.
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`b4d39b0`](https://github.com/mostra-dev/mostra/commit/b4d39b033760a8b80ee615f0d46b04ad09d61ee9) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Comment mode on a phone: the comments panel peeks (expandable) instead of covering the page, a picked place always shows its composer, a drag or a wheel scrolls the page (`mostra/review.scroll`), pins scrolled out of view aren't drawn, and a crop of selected words highlights exactly those words.
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`12b5b07`](https://github.com/mostra-dev/mostra/commit/12b5b0796ee09e6aa50e0410679c049f9df71795) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The review layer (WP-20): comments pinned on any content in the shell's overlay, with replies, resolve and reopen, mentions, every anchor layer and a crop of each place; review sets in `@mostra/kit/review` (gallery, focus, synchronized compare with a difference view, and the trusted Choose); `registerAnchorProvider` and `useReviewSurface` in `@mostra/react`; `mostra review export`; and the `reviews` and `capture` host ports.
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`8720320`](https://github.com/mostra-dev/mostra/commit/87203205993c53e10f5d61167751d6725b2bc849) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Comment on words selected on a page: the shell offers a Comment button beside them, and the comment anchors to those words (`ReviewAnchor.selection`, `mostra/review.selection`). Comment mode says what to do, with Cancel.
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`20236c9`](https://github.com/mostra-dev/mostra/commit/20236c9f48dbe33e3020cc66d57df383ac7fce2a) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - No submission receipt covers the page any more: the status beside Submit says Submitted, then Pending delivery, Delivered or Undeliverable, and behind it each host's delivery and a stale view's note. A review set's Choose takes a candidate's label up to 256 characters, cut with an ellipsis where the bar has no room and named whole to assistive technology and in results ([#188](https://github.com/mostra-dev/mostra/issues/188)).
+
+### Patch Changes
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`9173c59`](https://github.com/mostra-dev/mostra/commit/9173c598a552ec755f423ac4329bdf1c3751b810) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The hosted footer keeps one row on a phone: Report and the made-with mark show their icons, their words kept for screen readers.
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`bcfd78a`](https://github.com/mostra-dev/mostra/commit/bcfd78a4926ffde4c0a325e8e2999a04219efc8f) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The review overlay's design pass: on a phone the comments sheet stands on the dock, so the trusted Submit stays in reach; a pin stands where the person pointed; a submission that closes the draft closes its comments too; the comment button's name is its words for every reader; comment places read as people say them ("heading", "drawing"); a page that leaves pins out of its reports can't make them flicker.
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`a3cfc72`](https://github.com/mostra-dev/mostra/commit/a3cfc721b9cb79f7ae8f0ef66a4584a81574bbff) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The trusted Submit judges required answers from the draft the page confirmed: a shell whose own stream lags (just reopened, held back under load) reads where the view stands before it calls an answer missing ([#194](https://github.com/mostra-dev/mostra/issues/194), [#85](https://github.com/mostra-dev/mostra/issues/85)).
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`552ae52`](https://github.com/mostra-dev/mostra/commit/552ae5275017c14efadf7be961f805bf92271df6) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - A page whose document came up without a layout, as Chromium once left a hosted frame after its page loaded again ([#152](https://github.com/mostra-dev/mostra/issues/152)), says so when it is ready, and the shell enters the frame again.
+- Updated dependencies [[`4540c0c`](https://github.com/mostra-dev/mostra/commit/4540c0c335822da6e1cb757db1e1e7bdc9a29b23), [`c06fa31`](https://github.com/mostra-dev/mostra/commit/c06fa31bed473eddc348b3cc0bc638c0f7a1ff47), [`b4d39b0`](https://github.com/mostra-dev/mostra/commit/b4d39b033760a8b80ee615f0d46b04ad09d61ee9), [`3c8737c`](https://github.com/mostra-dev/mostra/commit/3c8737c3ff4ac1ed846ce2ca146b91afc5ea7ce0), [`8720320`](https://github.com/mostra-dev/mostra/commit/87203205993c53e10f5d61167751d6725b2bc849), [`bd0834e`](https://github.com/mostra-dev/mostra/commit/bd0834e6c8ee9a1a0930c57d458733e5c2662c11)]:
+  - @mostra/protocol@0.20.0
+  - @mostra/themes@0.20.0
+
+## 0.19.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/protocol@0.19.1
+  - @mostra/themes@0.19.1
+
+## 0.19.0
+
+### Minor Changes
+
+- [#215](https://github.com/mostra-dev/mostra/pull/215) [`837f993`](https://github.com/mostra-dev/mostra/commit/837f99365ce1c2de2c05095841a68d4942116982) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - A field may name its options (`useField(id, initial, { options: [{ value, label, recommended }] })`), and results name each answer by the label the viewer saw and say whether they took the recommended one (WP-18). The shell tells a page the person's light or dark, and a host's look (`HomeConfig.look`) reaches only a page whose stack names `"host"`, in the shell and inline in an MCP Apps host alike; the MCP App exporter keeps the page's theme. A field's options count toward its draft's 16 MiB and take at most 64 KiB (`FIELD_OPTIONS_MAX_BYTES`); a page with more saves the answer without them and says so on its console.
+
+### Patch Changes
+
+- [#201](https://github.com/mostra-dev/mostra/pull/201) [`3ee3dc4`](https://github.com/mostra-dev/mostra/commit/3ee3dc4bcd61998803f6ea19b8827a1b88f4f680) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The shell and the client runtime mark each step of their start in the browser's performance timeline (`mostra:shell:*` and `mostra:client:*`: the session asked for and read, the frame ticket, `ui/initialize` sent and answered, the journal opened, each state of the shell), so a page that stalls while it starts shows in a browser's tools which step it stalled after ([#95](https://github.com/mostra-dev/mostra/issues/95), [#39](https://github.com/mostra-dev/mostra/issues/39)). Nothing is shown or sent.
+
+- [#209](https://github.com/mostra-dev/mostra/pull/209) [`536a230`](https://github.com/mostra-dev/mostra/commit/536a230f3b2136dac5f06e85a225cd02a1d63ce3) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - A respondent who opens their personal link in a browser that already has the artifact open from another link, such as the share's own link, now sees whose each link is ([#184](https://github.com/mostra-dev/mostra/issues/184)). The choice between the two links described each only by what it allows, so a personal link and the share's link read the same, "Keep the link I have" was the first choice, and keeping it answered as an unnamed visitor whose roster entry stayed "not opened". Each link now says "A personal link, for <name>" or "A shared link", by display name only (never the host's ref or an email), and when the opened link is a personal one and the open one isn't, "Use the personal link" comes first. The owner's `share/start` and the hosted `roster/add` also refuse to hand out a respondent link that is the share's own, another respondent's, or acts as nobody, naming the respondent and never a secret; a respondent's kept link must act as them; and the owner logs the respondents' token IDs (`share.respondents`) when a hosted share names them.
+- Updated dependencies [[`837f993`](https://github.com/mostra-dev/mostra/commit/837f99365ce1c2de2c05095841a68d4942116982), [`837f993`](https://github.com/mostra-dev/mostra/commit/837f99365ce1c2de2c05095841a68d4942116982), [`837f993`](https://github.com/mostra-dev/mostra/commit/837f99365ce1c2de2c05095841a68d4942116982)]:
+  - @mostra/protocol@0.19.0
+  - @mostra/themes@0.19.0
+
+## 0.18.0
+
+### Minor Changes
+
+- [#208](https://github.com/mostra-dev/mostra/pull/208) [`7bfa75a`](https://github.com/mostra-dev/mostra/commit/7bfa75ac39f3339179308d2938b49dc190471b39) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Signing out of a remote server, and the operator's metering window (all additive within `OPERATOR_REVISION` `2026-11-08`):
+  
+  - **A person can sign out of the server's sign-in.** Every page of the API origin that shows who is signed in (the sign-in page, linking a machine, a chat app's consent, "Answer as yourself") says "Signed in as Ada · Sign out", and its button ends that browser's sign-in: its session and its cookie go, so the next sign-in in that browser goes through the provider again. `POST /signout` takes the sign-out only from the API origin's own pages or from an operator's own app (an `operatorClients` client, by its pages' exact `Origin`), never from another origin and never by a `GET`; `GET /signout` is a page with one button.
+  - **An operator's own app signs a person out of both with one "Sign out".** Its form posts to `POST /signout` with OpenID Connect RP-Initiated Logout's `client_id`, `post_logout_redirect_uri` and `state`; the person goes back only to an address listed in the app's metadata document's `post_logout_redirect_uris`. Dynamic Client Registration takes `post_logout_redirect_uris` too. The server's metadata names the sign-out as `end_session_endpoint`.
+  - **`prompt=login` and `prompt=consent`** on `/oauth/authorize`: a fresh sign-in through the provider whatever the browser's session, and consent asked again; any other `prompt` value is refused with `invalid_request`. The metadata advertises `prompt_values_supported`.
+  - **A hosted page's viewer chip signs the page out**, and with one more button on the server's "Sign out?" page, the browser's sign-in there too: the page answers as anyone with the link again in that browser, the account's frame sessions end at once, the next "Sign in" asks for a provider again, and drafts and answers stay with whoever made them.
+  - **Expired sign-ins are swept** hourly: browser sessions, sign-ins never finished, spent codes and expired tokens.
+  - **`metering.windowSeconds`** in the server's configuration sets how long an operator's metering windows last (whole minutes that divide an hour, 60 seconds by default). Windows now start on multiples of their length, so none straddles an hour, and a longer window means fewer writes of the server's directory.
+  - `@mostra/themes` gains `signedInLine`, a "Signed in as … · Sign out" line for a server's pages, and `localPath`, which `safeHref` now uses: a path with a tab, a newline, another control character or a backslash, which a browser could read as another origin, is no path of the page's own any more.
+
+### Patch Changes
+
+- Updated dependencies [[`7bfa75a`](https://github.com/mostra-dev/mostra/commit/7bfa75ac39f3339179308d2938b49dc190471b39)]:
+  - @mostra/themes@0.18.0
+  - @mostra/protocol@0.18.0
+
+## 0.17.0
+
+### Patch Changes
+
+- Updated dependencies [[`71369f3`](https://github.com/mostra-dev/mostra/commit/71369f338e2c395c0c58515cc60dc81f4e371a4c)]:
+  - @mostra/protocol@0.17.0
+  - @mostra/themes@0.17.0
+
+## 0.16.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/protocol@0.16.0
+  - @mostra/themes@0.16.0
+
 ## 0.15.2
 
 ### Patch Changes

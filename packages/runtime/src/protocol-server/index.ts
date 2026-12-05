@@ -52,6 +52,8 @@ export interface SessionMethodsOptions {
   workers?(): readonly WorkerStatus[];
   /** When an idle daemon exits (WP-08); `undefined` while busy or for an instance that never does. */
   idleExitAt?(): string | undefined;
+  /** Whether this daemon exits when idle: no `--always-on` and no login service (MT-09, #297). */
+  idleExits?(): boolean;
   /** The active shares (WP-13, D158). */
   shares?(): readonly Share[];
   /** The home's links to remote servers (WP-29). */
@@ -87,6 +89,7 @@ export function sessionMethods(options: SessionMethodsOptions): MethodHandler[] 
           const at = options.idleExitAt?.();
           return at === undefined ? {} : { idleExitAt: at };
         })(),
+        ...(options.idleExits ? { idleExits: options.idleExits() } : {}),
       };
     }),
     handler(instanceCheckMethod, async (params) => ({

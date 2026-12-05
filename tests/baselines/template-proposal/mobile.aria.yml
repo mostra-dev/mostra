@@ -1,0 +1,56 @@
+- main:
+  - 'heading "Proposal: a faster onboarding for Northwind" [level=1]'
+  - paragraph: What we propose to build for Northwind's new customers, what it costs and when it lands. Choose a package and approve it here; the approval comes straight back to us.
+  - heading "The problem" [level=2]
+  - paragraph: 4 in 10 of Northwind's new customers never finish setting up their first workspace, and most of them leave in the first week. The current flow asks for eleven things before it shows anything useful.
+  - heading "The plan" [level=2]
+  - table:
+    - rowgroup:
+      - row "Phase When What you get":
+        - columnheader "Phase"
+        - columnheader "When"
+        - columnheader "What you get"
+    - rowgroup:
+      - row "Discovery Weeks 1–2 Interviews with 8 new customers; funnel data":
+        - cell "Discovery"
+        - cell "Weeks 1–2"
+        - cell "Interviews with 8 new customers; funnel data"
+      - row "Design Weeks 3–5 The new first-run flow, tested with 5 people":
+        - cell "Design"
+        - cell "Weeks 3–5"
+        - cell "The new first-run flow, tested with 5 people"
+      - row "Build Weeks 6–9 Shipped behind a flag to 10% of sign-ups":
+        - cell "Build"
+        - cell "Weeks 6–9"
+        - cell "Shipped behind a flag to 10% of sign-ups"
+      - row "Rollout Week 10 Everyone, with the old flow kept for 30 days":
+        - cell "Rollout"
+        - cell "Week 10"
+        - cell "Everyone, with the old flow kept for 30 days"
+    - rowgroup:
+      - row "Total 10 weeks from the kickoff":
+        - cell "Total"
+        - cell "10 weeks from the kickoff"
+  - group "Which package?Required":
+    - text: Which package?Required
+    - radiogroup "Which package?Required":
+      - radio "Essential Discovery, design and build of the first-run flow. €38,400"
+      - text: Essential Discovery, design and build of the first-run flow. €38,400
+      - radio "Complete Pays for itself if activation rises 4 points Essential, plus the help centre's onboarding articles and three months of measurement. €52,800"
+      - text: Complete Pays for itself if activation rises 4 points Essential, plus the help centre's onboarding articles and three months of measurement. €52,800
+  - group "Your name and roleRequired":
+    - text: Your name and roleRequired
+    - textbox "Your name and roleRequired":
+      - /placeholder: "For example: Dana Reyes, Head of Product"
+  - group "Anything to change first?":
+    - text: Anything to change first?
+    - textbox "Anything to change first?":
+      - /placeholder: Optional. We'll confirm any change before we start.
+  - heading "Book the kickoff" [level=2]
+  - paragraph: Pick a slot and we'll send the invitation. You can do this before or after you approve.
+  - text: Slot
+  - combobox "Slot":
+    - option "Mon 10 March, 10:00" [selected]
+    - option "Tue 11 March, 14:00"
+    - option "Wed 12 March, 09:30"
+  - button "Ask for this slot"

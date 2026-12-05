@@ -1,5 +1,73 @@
 # @mostra/sdk
 
+## 0.23.0
+
+### Patch Changes
+
+- Updated dependencies [[`923577c`](https://github.com/mostra-dev/mostra/commit/923577c4a66de6992f6950e0b440b2eab5b67d8c)]:
+  - @mostra/protocol@0.23.0
+
+## 0.22.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/protocol@0.22.0
+
+## 0.21.0
+
+### Patch Changes
+
+- Updated dependencies [[`b6384f2`](https://github.com/mostra-dev/mostra/commit/b6384f2a200c1c552a2f94e79466a0899580db50)]:
+  - @mostra/protocol@0.21.0
+
+## 0.20.0
+
+### Minor Changes
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`a875be6`](https://github.com/mostra-dev/mostra/commit/a875be602f53c33b1787f2314453b18d71427d22) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The review ports (HO-11): `createMostra({ ports: { reviews, capture } })` mirrors each review thread and choice into the host's store and supplies the screenshots comments' crops are cut from; the Rust crate has the `Reviews` and `Capture` traits. The conformance kit adds `ports.reviews` and `ports.capture`, and `harness/store` reports `reviews` and `captures`.
+
+### Patch Changes
+
+- Updated dependencies [[`4540c0c`](https://github.com/mostra-dev/mostra/commit/4540c0c335822da6e1cb757db1e1e7bdc9a29b23), [`c06fa31`](https://github.com/mostra-dev/mostra/commit/c06fa31bed473eddc348b3cc0bc638c0f7a1ff47), [`b4d39b0`](https://github.com/mostra-dev/mostra/commit/b4d39b033760a8b80ee615f0d46b04ad09d61ee9), [`3c8737c`](https://github.com/mostra-dev/mostra/commit/3c8737c3ff4ac1ed846ce2ca146b91afc5ea7ce0), [`8720320`](https://github.com/mostra-dev/mostra/commit/87203205993c53e10f5d61167751d6725b2bc849)]:
+  - @mostra/protocol@0.20.0
+
+## 0.19.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/protocol@0.19.1
+
+## 0.19.0
+
+### Patch Changes
+
+- [#200](https://github.com/mostra-dev/mostra/pull/200) [`bded22e`](https://github.com/mostra-dev/mostra/commit/bded22e24edaa22b8658cb452c06f33c0e71ccbb) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - A bundle's setup finishes when the browser's installer exits, not when its output closes ([#124](https://github.com/mostra-dev/mostra/issues/124)). A process the installer started that outlived it holding its output (Playwright fetches in a child process of its own) held setup, and with it `mostra-setup`, `create-mostra` and a first `mostra` command, for as long as that process lived, past the fetch's 15-minute limit. The output now gets two seconds to close after the installer exits. Past the limit the installer is asked to end and killed 10 seconds later if it hasn't, and the failure says the fetch didn't finish within 15 minutes.
+- Updated dependencies [[`837f993`](https://github.com/mostra-dev/mostra/commit/837f99365ce1c2de2c05095841a68d4942116982), [`837f993`](https://github.com/mostra-dev/mostra/commit/837f99365ce1c2de2c05095841a68d4942116982)]:
+  - @mostra/protocol@0.19.0
+
+## 0.18.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/protocol@0.18.0
+
+## 0.17.0
+
+### Patch Changes
+
+- Updated dependencies [[`71369f3`](https://github.com/mostra-dev/mostra/commit/71369f338e2c395c0c58515cc60dc81f4e371a4c)]:
+  - @mostra/protocol@0.17.0
+
+## 0.16.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/protocol@0.16.0
+
 ## 0.15.2
 
 ### Patch Changes

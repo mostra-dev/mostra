@@ -14,11 +14,16 @@
       "!**/node_modules",
       "!**/*.api.md",
       "!**/schemas/**/*.json",
+      "!packages/themes/theme.schema.json",
       "!docs/reference",
       "!docs/design/evaluations",
       "!pnpm-lock.yaml",
       "!**/fixtures",
-      "!packages/themes/css"
+      "!tests/e2e/.work",
+      "!packages/themes/css",
+      "!packages/kit/registry",
+      "!packages/kit/upstream",
+      "!packages/kit/css/shadcn.css"
     ]
   },
   "formatter": {
@@ -75,12 +80,27 @@
   },
   "overrides": [
     {
-      "includes": ["skills/**"],
+      "includes": ["packages/kit/css/**"],
+      "css": { "parser": { "tailwindDirectives": true } }
+    },
+    {
+      "includes": ["skills/**", "templates/**"],
       "css": { "parser": { "tailwindDirectives": true } },
       "linter": {
         "rules": {
           "correctness": {
             "useImportExtensions": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/*.astro"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedVariables": "off",
+            "noUnusedImports": "off"
           }
         }
       }

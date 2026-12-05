@@ -84,6 +84,7 @@ export const CORE_COMMANDS: readonly (readonly string[])[] = [
   ["daemon", "status"],
   ["daemon", "stop"],
   ["daemon", "uninstall"],
+  ["demo", "build"],
   ["dev"],
   ["docs"],
   ["doctor"],
@@ -124,6 +125,8 @@ export const CORE_COMMANDS: readonly (readonly string[])[] = [
   ["telemetry", "on"],
   ["telemetry", "status"],
   ["term", "dump"],
+  ["theme", "list"],
+  ["theme", "show"],
   ["verify"],
   ["wait"],
 ];

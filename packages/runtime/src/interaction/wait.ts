@@ -107,6 +107,18 @@ function latestRosterState(
 }
 
 /**
+ * Whether anyone is, or was, expected to answer: a roster entry, a roster that existed, or a
+ * hosted artifact, whose roster lives on its hosted home (D168).
+ */
+function expectsAnyone(db: LedgerDb, artifactId: string): boolean {
+  return (
+    db.get("SELECT 1 FROM roster_entry WHERE artifact_id = ? LIMIT 1", artifactId) !== undefined ||
+    db.get("SELECT 1 FROM roster_state WHERE artifact_id = ?", artifactId) !== undefined ||
+    db.get("SELECT 1 FROM hosted_artifact WHERE artifact_id = ? LIMIT 1", artifactId) !== undefined
+  );
+}
+
+/**
  * `submitted:all` and `submitted:<N>` (D168, CO-02), under `once` per-viewer and `epochs`:
  * - `submitted:all` is the roster's completion. Under `once` per-viewer without an explicit
  *   cursor it is level-triggered: the roster is complete now (its latest event says so), and the
@@ -154,6 +166,17 @@ function checkTeamCondition(
     throw new RpcError(
       createDiagnostic("MOSTRA_TEAM_ROSTER_POLICY", {
         message: `This artifact takes one submission in all (once, per-artifact), so ${until} could never hold.`,
+      }),
+    );
+  }
+  if (count === undefined && !expectsAnyone(db, artifactId)) {
+    // An empty roster never completes (D168): refused at once rather than waited on until the
+    // caller gives up (#183). A hosted artifact's roster is its hosted home's, so its owner's own
+    // ledger can't tell, and waits as before.
+    throw new RpcError(
+      createDiagnostic("MOSTRA_TEAM_ROSTER_EMPTY", {
+        message:
+          "Nobody is expected to answer this artifact yet (its roster is empty), so submitted:all could never hold.",
       }),
     );
   }

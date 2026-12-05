@@ -10,7 +10,9 @@
  */
 import { createServer, type Server } from "node:http";
 import { expect, type Frame, type Page, test } from "@playwright/test";
+import { gotoShell } from "../support/client.ts";
 import { Client, readRun } from "../support/mostra.ts";
+import { listenShortLived } from "../support/ports.ts";
 
 const run = readRun();
 
@@ -21,7 +23,7 @@ async function openShell(page: Page, url: string): Promise<{ frame: Frame; error
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
-  await page.goto(url);
+  await gotoShell(page, url);
   await expect(page.locator("html")).toHaveAttribute("data-shell", "ready", { timeout: 15_000 });
   const frame = page.frames().find((candidate) => candidate !== page.mainFrame());
   if (!frame) throw new Error("the shell has no frame");
@@ -36,7 +38,7 @@ async function hostile(src: string, host = "127.0.0.1"): Promise<{ url: string; 
       `<!doctype html><title>elsewhere</title><iframe id="victim" src="${src}" width="800" height="600"></iframe>`,
     );
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await listenShortLived(server);
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("no port");
   return { url: `http://${host}:${address.port}/`, close: () => server.close() };
@@ -63,7 +65,7 @@ async function unprotected(marker: string): Promise<{ url: string; close(): void
     response.writeHead(200, { "content-type": "text/html" });
     response.end(`<!doctype html><title>control</title><p>${marker}</p>`);
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await listenShortLived(server);
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("no port");
   return { url: `http://127.0.0.1:${address.port}/`, close: () => server.close() };
@@ -278,7 +280,7 @@ test.describe("framing and revoked links (HY-01, D98 item 4)", () => {
       ).join("");
       response.end(`<!doctype html><title>elsewhere</title>${frames}`);
     });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    await listenShortLived(server);
     const address = server.address();
     if (address === null || typeof address === "string") throw new Error("no port");
     try {
@@ -302,7 +304,7 @@ test.describe("framing and revoked links (HY-01, D98 item 4)", () => {
         artifact: { artifactId: run.receipts.tsx.artifactId },
       });
       await client.call("view/revoke", { tokenId: link.tokenId });
-      await page.goto(link.url);
+      await gotoShell(page, link.url);
       await expect(page.locator("html")).toHaveAttribute("data-shell", "error");
       await expect(page.locator("html")).toHaveAttribute(
         "data-shell-error",
@@ -455,7 +457,7 @@ test.describe("one artifact against the others and against its shell (Claude rev
       response.writeHead(200, { "content-type": "text/html" });
       response.end("<!doctype html><title>opened</title><p>opened</p>");
     });
-    await new Promise<void>((resolve) => target.listen(0, "127.0.0.1", resolve));
+    await listenShortLived(target);
     const address = target.address();
     if (address === null || typeof address === "string") throw new Error("no port");
     try {
@@ -517,7 +519,9 @@ test.describe("one artifact against the others and against its shell (Claude rev
       const second = await page.context().newPage();
       await second.goto(narrow.url);
       await expect(second.locator("html")).toHaveAttribute("data-shell", "choosing");
-      await expect(second.getByText("The link you just opened: Can view.")).toBeVisible();
+      await expect(
+        second.getByText("The link you just opened: A shared link. Can view."),
+      ).toBeVisible();
       await second.getByRole("button", { name: "Keep the link I have" }).click();
       await expect(second.locator("html")).toHaveAttribute("data-shell", "ready", {
         timeout: 15_000,
@@ -532,6 +536,38 @@ test.describe("one artifact against the others and against its shell (Claude rev
         timeout: 15_000,
       });
       expect(await scopes(third)).toEqual(["view"]);
+    } finally {
+      client.close();
+    }
+  });
+
+  test("a personal link opened over a shared one says whose it is and comes first (#184)", async ({
+    page,
+  }) => {
+    const client = await Client.connect(run.socket);
+    try {
+      const sams = await client.call<{ url: string }>("view/url", {
+        artifact: { artifactId: run.receipts.directory.artifactId },
+        viewer: { ref: "sam-184@example.com", name: "Sam Okafor" },
+      });
+      await openShell(page, run.receipts.directory.url);
+      const second = await page.context().newPage();
+      await second.goto(sams.url);
+      await expect(second.locator("html")).toHaveAttribute("data-shell", "choosing");
+      await expect(
+        second.getByText("The link you just opened: A personal link, for Sam Okafor."),
+      ).toBeVisible();
+      await expect(second.getByText("The link you have open: A shared link.")).toBeVisible();
+      // The host's ref never reaches the page (D168 item 2).
+      await expect(second.getByText("sam-184@example.com")).toHaveCount(0);
+      const buttons = second.locator(".mostra-actions button");
+      await expect(buttons.first()).toHaveText("Use the personal link");
+      await expect(buttons.first()).toHaveClass(/mostra-primary/);
+      await expect(buttons.nth(1)).toHaveText("Keep the link I have");
+      await buttons.first().click();
+      await expect(second.locator("html")).toHaveAttribute("data-shell", "ready", {
+        timeout: 15_000,
+      });
     } finally {
       client.close();
     }

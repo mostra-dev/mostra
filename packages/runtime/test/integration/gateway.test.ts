@@ -27,6 +27,7 @@ import {
   tempDir,
   testHome,
   WINDOWS,
+  windowsPowerShell,
 } from "../support.ts";
 
 const DAY = 86_400_000;
@@ -556,6 +557,16 @@ describe("links work only at the address they were made for (D97 item 10)", () =
       expect(`${stolen.status} ${stolen.json<{ code: string }>().code}`).toBe(
         "410 MOSTRA_HYGIENE_TOKEN_REVOKED",
       );
+      // Nor does the app channel, which has no address of its own: a link opens inline only
+      // while the home serves the address it was made for (D175 item 4, review finding R01-4).
+      expect(
+        refused(
+          await gateway.client.call("app/open", {
+            artifactId: receipt.artifactId,
+            token: old.secret,
+          }),
+        ),
+      ).toBe("MOSTRA_HYGIENE_TOKEN_REVOKED");
       // The receipt of the next publish carries a default link at the new address.
       const again = ok<Receipt>(
         await gateway.client.call(
@@ -566,6 +577,13 @@ describe("links work only at the address they were made for (D97 item 10)", () =
       );
       expect(again.url.startsWith(`${status.gateway.shell}/`)).toBe(true);
       expect((await openLink(new Browser(), again.url)).page.status).toBe(200);
+      const inline = ok<{ session: string }>(
+        await gateway.client.call("app/open", {
+          artifactId: receipt.artifactId,
+          token: parseLink(again.url).secret,
+        }),
+      );
+      expect(inline.session).toHaveLength(26);
     } finally {
       squatter.close();
       await gateway.stop();
@@ -712,14 +730,7 @@ function firewallBlocks(since: Date, name: string): string[] {
     `$events = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 5031; StartTime = $since } -ErrorAction SilentlyContinue`,
     `$events | Where-Object { $_.Message -like '*${name}*' } | ForEach-Object { $_.Message.Replace([char]13, ' ').Replace([char]10, ' ') }`,
   ].join("; ");
-  const out = execFileSync(
-    "powershell.exe",
-    ["-NoProfile", "-NonInteractive", "-Command", script],
-    {
-      encoding: "utf8",
-      windowsHide: true,
-    },
-  );
+  const out = windowsPowerShell(script, "reading the firewall's blocked-application events");
   return out.split(/\r?\n/).filter((line) => line.trim() !== "");
 }
 

@@ -63,6 +63,60 @@ export const AddedPackage: z.ZodType<AddedPackage>;
 export const ALL_SCOPES: readonly CapabilityScope[];
 
 // @public
+export const ANCHOR_FRAMES_MAX = 8;
+
+// @public
+export const ANCHOR_PROVIDER_DATA_MAX: number;
+
+// @public
+export const ANCHOR_SELECTORS_MAX = 4;
+
+// @public
+export const ANCHOR_TEXT_MAX = 2048;
+
+// @public
+export type AnchorLayer = "provider" | "reviewId" | "selector" | "text" | "rect" | "none";
+
+// @public
+export const AnchorLayer: z.ZodType<AnchorLayer>;
+
+// @public
+export interface AnchorPosition {
+    readonly id: string;
+    readonly layer: AnchorLayer;
+    readonly rect?: AnchorRect;
+}
+
+// @public
+export interface AnchorRect {
+    readonly height: number;
+    readonly width: number;
+    readonly x: number;
+    readonly y: number;
+}
+
+// @public
+export const AnchorRect: z.ZodType<AnchorRect>;
+
+// @public
+export type AnchorSelector = {
+    readonly type: "CssSelector";
+    readonly value: string;
+} | {
+    readonly type: "TextQuoteSelector";
+    readonly exact: string;
+    readonly prefix?: string;
+    readonly suffix?: string;
+} | {
+    readonly type: "FragmentSelector";
+    readonly conformsTo: string;
+    readonly value: string;
+};
+
+// @public
+export const AnchorSelector: z.ZodType<AnchorSelector>;
+
+// @public
 export type AnyBridgeMessage = BridgeMessage<unknown, unknown>;
 
 // @public
@@ -73,6 +127,107 @@ export type AnyMethod = MethodDefinition<unknown, unknown>;
 
 // @public
 export type AnyNotification = NotificationDefinition<unknown>;
+
+// @public
+export const APP_PAGE_MAX_CHARS: number;
+
+// @public
+export const APP_ROUTES: readonly ["fields", "submit", "signal", "call", "runs", "runs/attach", "runs/cancel", "live", "respondents", "events/poll"];
+
+// @public
+export const APP_TOOLS: {
+    readonly open: "app_open";
+    readonly fields: "app_fields";
+    readonly submit: "app_submit";
+    readonly signal: "app_signal";
+    readonly call: "app_call";
+    readonly run: "app_run";
+    readonly runStatus: "app_run_status";
+    readonly runCancel: "app_run_cancel";
+    readonly live: "app_live";
+    readonly respondents: "app_respondents";
+    readonly events: "app_events";
+};
+
+// @public
+export interface AppliedFixes {
+    readonly applied: number;
+    readonly skipped: number;
+    readonly text: string;
+}
+
+// @public
+export function applyFixes(text: string, fixes: readonly DiagnosticFix[]): AppliedFixes;
+
+// @public
+export const appOpenMethod: MethodDefinition<AppOpenParams, AppOpenResult>;
+
+// @public
+export interface AppOpenParams {
+    readonly artifactId: string;
+    readonly token: string;
+    readonly version?: number;
+}
+
+// @public
+export interface AppOpenResult extends ViewContext {
+    readonly follow: boolean;
+    readonly paused?: {
+        readonly by: "owner" | "operator";
+        readonly reason?: string;
+    };
+    readonly pinned: boolean;
+    readonly scopes: readonly string[];
+    readonly serverParked?: true;
+    readonly session: string;
+    readonly viewer: Viewer;
+}
+
+// @public
+export const appPageMethod: MethodDefinition<AppPageParams, AppPageResult>;
+
+// @public
+export interface AppPageParams {
+    readonly versionId: string;
+}
+
+// @public
+export interface AppPageResult {
+    readonly artifactId: string;
+    readonly html: string;
+    readonly meta: McpAppResourceMeta;
+    readonly uri: string;
+}
+
+// @public
+export const appRequestMethod: MethodDefinition<AppRequestParams, AppRequestResult>;
+
+// @public
+export interface AppRequestParams {
+    readonly artifactId: string;
+    readonly body?: Readonly<Record<string, unknown>>;
+    readonly cursor?: string;
+    readonly fnId?: string;
+    readonly revision?: string;
+    readonly route: AppRoute;
+    readonly runId?: string;
+    readonly session: string;
+    readonly view?: string;
+    readonly wait?: number;
+}
+
+// @public
+export interface AppRequestResult {
+    readonly body?: unknown;
+    readonly lines?: readonly unknown[];
+    readonly status: number;
+}
+
+// @public
+export type AppRoute = (typeof APP_ROUTES)[number];
+
+// @public
+export type AppToolName = (typeof APP_TOOLS)[keyof typeof APP_TOOLS];
 
 // @public
 export type AreaCatalog<C extends `MOSTRA_${DiagnosticArea}_${string}`> = { readonly [K in C]: DiagnosticSpec; };
@@ -88,6 +243,9 @@ export const ARTIFACT_MANIFEST_KEYS: readonly (keyof ArtifactManifest)[];
 
 // @public
 export const ARTIFACT_PROGRESS = "artifact/progress";
+
+// @public
+export const ARTIFACT_TEMPLATES: readonly ["date-poll", "panel", "proposal", "questionnaire", "review", "inbox", "dashboard", "tasks", "demo", "custom"];
 
 // @public
 export const artifactCreateMethod: MethodDefinition<ArtifactCreateParams, ArtifactCreateResult>;
@@ -129,14 +287,20 @@ export const artifactExportMethod: MethodDefinition<ArtifactExportParams, Artifa
 export interface ArtifactExportParams {
     readonly artifact: ArtifactRef;
     readonly as: ExportClass;
+    readonly base?: string;
     readonly out: string;
+    readonly sharedState?: boolean;
+    readonly strict?: boolean;
+    readonly submission?: string;
     readonly version?: number | string;
 }
 
 // @public
 export interface ArtifactExportResult {
     readonly files: readonly string[];
+    readonly report?: ExportReport;
     readonly versionId: string;
+    readonly warnings?: readonly Diagnostic[];
 }
 
 // @public
@@ -207,7 +371,7 @@ export interface ArtifactManifest {
     readonly id?: string;
     readonly kit?: {
         readonly base?: "base" | "radix";
-        readonly theme?: string;
+        readonly theme?: string | readonly string[];
     };
     readonly limits?: {
         readonly heapMb?: number;
@@ -314,6 +478,9 @@ export interface ArtifactSummary {
 export const ArtifactSummary: z.ZodType<ArtifactSummary>;
 
 // @public
+export type ArtifactTemplate = (typeof ARTIFACT_TEMPLATES)[number];
+
+// @public
 export const artifactVerifyMethod: MethodDefinition<ArtifactVerifyParams, ArtifactVerifyResult>;
 
 // @public
@@ -321,6 +488,7 @@ export interface ArtifactVerifyParams {
     readonly progressToken?: string;
     readonly screenshots?: ScreenshotPolicy;
     readonly source: SourceRef;
+    readonly theme?: string | readonly string[];
 }
 
 // @public
@@ -364,6 +532,9 @@ export interface BridgeHostContext {
     readonly displayMode?: "inline" | "fullscreen" | "pip";
     readonly locale?: string;
     readonly platform?: "web" | "desktop" | "mobile";
+    readonly styles?: {
+        readonly variables?: Readonly<Record<string, string>>;
+    };
     readonly theme?: "light" | "dark";
     readonly timeZone?: string;
 }
@@ -386,6 +557,7 @@ export interface BridgeMessage<P, R> {
 
 // @public
 export interface BridgeOptions {
+    readonly messages?: readonly AnyBridgeMessage[];
     readonly onNotification?: (message: AnyBridgeMessage, params: unknown) => void;
     readonly onRejected?: (reason: BridgeRejection, event: BridgeEvent) => void;
     readonly onRequest?: (message: AnyBridgeMessage, params: unknown) => unknown;
@@ -608,6 +780,22 @@ export type CapabilityScope = "view" | "draft" | "submit" | "review" | "signal" 
 export const CapabilityScope: z.ZodType<CapabilityScope>;
 
 // @public
+export const CAPTURE_PNG_BASE64_MAX: number;
+
+// @public
+export interface CaptureRequest {
+    readonly anchor: ReviewAnchor;
+    readonly artifactId: string;
+    readonly threadId: string;
+    readonly versionId: string;
+    readonly viewerId: string;
+    readonly viewId: string;
+}
+
+// @public
+export const CaptureRequest: z.ZodType<CaptureRequest>;
+
+// @public
 export interface CarryOver {
     readonly orphans: readonly OrphanedField[];
     readonly version: VersionRef;
@@ -635,6 +823,9 @@ export interface ChildProcessStatus {
 
 // @public
 export const ChildProcessStatus: z.ZodType<ChildProcessStatus>;
+
+// @public
+export const CHOICE_LABEL_MAX = 256;
 
 // @public
 export interface ChooseRequest {
@@ -771,6 +962,33 @@ export interface CreateDiagnosticOptions {
 }
 
 // @public
+export interface CropRenderRequest {
+    readonly anchor: ReviewAnchor;
+    readonly clockMs: number;
+    readonly deadline: number;
+    readonly out: string;
+    readonly url: string;
+    readonly viewport: {
+        readonly width: number;
+        readonly height: number;
+    };
+}
+
+// @public
+export interface CropRenderResult {
+    readonly height: number;
+    readonly layer: AnchorLayer;
+    readonly path: string;
+    readonly width: number;
+}
+
+// @public
+export type CropState = "pending" | "captured" | "failed";
+
+// @public
+export const CropState: z.ZodType<CropState>;
+
+// @public
 export const CSRF_HEADER = "x-mostra-csrf";
 
 // @public
@@ -792,6 +1010,9 @@ export const DEFAULT_DOCS_BASE: string;
 
 // @public
 export const DEFAULT_TEAM_VISIBILITY: TeamVisibility;
+
+// @public
+export const DEFAULT_THEME_STACK: readonly string[];
 
 // @public
 export const DEFAULT_VIEWPORTS: readonly VerifyViewport[];
@@ -842,7 +1063,61 @@ export const DeliveryStatus: z.ZodType<DeliveryStatus>;
 export type DeliveryTarget = "live" | "static" | "mcp-app" | "verify";
 
 // @public
-export type DemoSpec = {
+export const DEMO_NAME: RegExp;
+
+// @public
+export const DEMO_TIMEOUT_DEFAULT_MS: number;
+
+// @public
+export const DEMO_TIMEOUT_MAX_MS: number;
+
+// @public
+export function demoBase(name: string): string;
+
+// @public
+export const demoBuildMethod: MethodDefinition<DemoBuildParams, DemoBuildResult>;
+
+// @public
+export interface DemoBuildOutcome {
+    readonly diagnostics: readonly Diagnostic[];
+    readonly digest?: string;
+    readonly files?: number;
+    readonly ms?: number;
+    readonly name: string;
+    readonly status: "built" | "cached" | "failed";
+}
+
+// @public
+export interface DemoBuildParams {
+    readonly demo?: string;
+    readonly force?: boolean;
+    readonly source: SourceRef;
+}
+
+// @public
+export interface DemoBuildResult {
+    readonly demos: readonly DemoBuildOutcome[];
+}
+
+// @public
+export interface DemoBuildSpec {
+    readonly bridge?: boolean;
+    readonly build: readonly string[];
+    readonly env?: Readonly<Record<string, string>>;
+    readonly output: string;
+    readonly routing?: "history" | "hash";
+    readonly source: string;
+    readonly timeout?: Duration;
+}
+
+// @public
+export type DemoDiagnosticCode = (typeof demoDiagnosticCodes)[number];
+
+// @public
+export const demoDiagnosticCodes: readonly ["MOSTRA_DEMO_UNSUPPORTED", "MOSTRA_DEMO_SOURCE_MISSING", "MOSTRA_DEMO_BUILD_FAILED", "MOSTRA_DEMO_BUILD_TIMEOUT", "MOSTRA_DEMO_OUTPUT_MISSING", "MOSTRA_DEMO_BASE_MISMATCH", "MOSTRA_DEMO_UNKNOWN", "MOSTRA_DEMO_NOT_IN_FILE", "MOSTRA_DEMO_BASE_NEEDED", "MOSTRA_DEMO_NOT_REBUILT"];
+
+// @public
+export type DemoSpec = DemoBuildSpec | {
     readonly command: readonly string[];
     readonly cwd?: string;
     readonly ready?: string;
@@ -950,7 +1225,7 @@ export const Diagnostic: z.ZodType<Diagnostic>;
 export const DIAGNOSTIC_AREAS: readonly DiagnosticArea[];
 
 // @public
-export type DiagnosticArea = "MANIFEST" | "BUILD" | "TYPE" | "LINT" | "DEP" | "KIT" | "FIELD" | "ACTION" | "LIVE" | "RUNTIME" | "CONSOLE" | "NETWORK" | "A11Y" | "VISUAL" | "SMOKE" | "REGRESSION" | "TERM" | "PUBLISH" | "SUBMIT" | "HOST" | "HOME" | "HYGIENE" | "SECRET" | "SHARE" | "VERIFY" | "TARGET" | "ENV" | "PLATFORM" | "ARTIFACT" | "CLI" | "REMOTE" | "TEAM" | "PLUGIN" | "PACK" | "LICENSE";
+export type DiagnosticArea = "MANIFEST" | "BUILD" | "TYPE" | "LINT" | "DEP" | "KIT" | "FIELD" | "ACTION" | "LIVE" | "RUNTIME" | "CONSOLE" | "NETWORK" | "A11Y" | "VISUAL" | "SMOKE" | "REGRESSION" | "TERM" | "PUBLISH" | "SUBMIT" | "HOST" | "HOME" | "HYGIENE" | "SECRET" | "SHARE" | "VERIFY" | "TARGET" | "ENV" | "PLATFORM" | "ARTIFACT" | "CLI" | "REMOTE" | "TEAM" | "PLUGIN" | "PACK" | "LICENSE" | "REVIEW" | "DEMO";
 
 // @public
 export const diagnosticCatalog: Readonly<Record<KnownDiagnosticCode, DiagnosticSpec>>;
@@ -1223,10 +1498,41 @@ export type EventTypePattern = string;
 export const EventTypePattern: z.ZodType<EventTypePattern>;
 
 // @public
-export type ExportClass = "bundle";
+export type ExportClass = "bundle" | "static" | "html" | "snapshot";
 
 // @public
 export const ExportClass: z.ZodType<ExportClass>;
+
+// @public
+export interface ExportedDemo {
+    readonly base?: string;
+    readonly carried: "full" | "root" | "folder-only";
+    readonly name: string;
+    readonly routing: "history" | "hash";
+}
+
+// @public
+export interface ExportReport {
+    readonly as: ExportClass;
+    readonly demos: readonly ExportedDemo[];
+    readonly notInlined: readonly string[];
+    readonly snapshot?: {
+        readonly answers: "viewer" | "submission";
+        readonly submission?: string;
+        readonly at: string;
+        readonly sharedState: {
+            readonly included: boolean;
+            readonly people: number;
+        };
+        readonly live: readonly string[];
+        readonly leftOut: readonly string[];
+    };
+    readonly unavailable: {
+        readonly actions: readonly string[];
+        readonly live: readonly string[];
+        readonly submit: boolean;
+    };
+}
 
 // @public
 export interface ExternalBase {
@@ -1248,6 +1554,12 @@ export interface FaceStatus {
 
 // @public
 export const FIELD_ID_MAX_LENGTH = 256;
+
+// @public
+export const FIELD_OPTIONS_MAX = 200;
+
+// @public
+export const FIELD_OPTIONS_MAX_BYTES: number;
 
 // @public
 export interface FieldConflict {
@@ -1273,6 +1585,7 @@ export interface FieldOp {
     readonly delete?: true;
     readonly id: string;
     readonly label?: string;
+    readonly options?: readonly FieldOption[];
     readonly required?: boolean;
     readonly sensitive?: boolean;
     readonly value?: unknown;
@@ -1280,6 +1593,16 @@ export interface FieldOp {
 
 // @public
 export const FieldOp: z.ZodType<FieldOp>;
+
+// @public
+export interface FieldOption {
+    readonly label?: string;
+    readonly recommended?: boolean;
+    readonly value: string | number;
+}
+
+// @public
+export const FieldOption: z.ZodType<FieldOption>;
 
 // @public
 export interface FieldRegistration {
@@ -1317,6 +1640,7 @@ export const FieldsRequest: z.ZodType<FieldsRequest>;
 // @public
 export interface FieldState {
     readonly label?: string;
+    readonly options?: readonly FieldOption[];
     readonly required?: boolean;
     readonly revision: DocumentRevision;
     readonly sensitive?: boolean;
@@ -1395,6 +1719,9 @@ export interface FrameTicket extends ViewContext {
     readonly devPreview?: true;
     readonly follow: boolean;
     readonly hosted?: HostedChrome;
+    readonly hostStyles?: {
+        readonly variables: Readonly<Record<string, string>>;
+    };
     readonly mode?: "worker";
     readonly paused?: {
         readonly by: "owner" | "operator";
@@ -1487,6 +1814,7 @@ export function headerValue(headers: readonly (readonly [string, string])[], nam
 export interface HomeConfig {
     readonly dependencies?: DependencyPolicy;
     readonly licenses?: LicensePolicy;
+    readonly look?: HostLook;
     readonly path?: string;
     readonly ports?: readonly PortName[];
     readonly submission?: SubmissionPolicy;
@@ -1534,6 +1862,7 @@ export interface HostedChrome {
     readonly madeWith?: {
         readonly href?: string;
     };
+    readonly performance?: true;
     readonly sender?: {
         readonly name: string;
         readonly verifiedBy?: string;
@@ -1553,6 +1882,7 @@ export const hostedPushMethod: MethodDefinition<HostedPushParams, HostedPushResu
 export interface HostedPushParams {
     readonly artifactId: string;
     readonly requestId?: string;
+    readonly state?: StateGetResult;
     readonly version: VersionPush;
 }
 
@@ -1567,6 +1897,21 @@ export type HostedPushResult = {
     readonly files: readonly string[];
     readonly route: HostedRoute;
 };
+
+// @public
+export const hostedReleaseMethod: MethodDefinition<HostedReleaseParams, HostedReleaseResult>;
+
+// @public
+export interface HostedReleaseParams {
+    readonly artifactId: string;
+    readonly requestId?: string;
+    readonly tokenId?: string;
+}
+
+// @public
+export interface HostedReleaseResult {
+    readonly state: StateGetResult;
+}
 
 // @public
 export interface HostedRoute {
@@ -1601,6 +1946,15 @@ export interface HostedSubmissionParams {
 
 // @public
 export type HostedSubmissionResult = SubmissionEnvelope;
+
+// @public
+export interface HostLook {
+    readonly theme?: string | readonly string[];
+    readonly variables?: Readonly<Record<string, string>>;
+}
+
+// @public
+export const HostLook: z.ZodType<HostLook>;
 
 // @public
 export const hostMethods: readonly AnyMethod[];
@@ -1695,6 +2049,7 @@ export interface InstanceStatusResult {
     readonly deliveries?: readonly DeliveryCounts[];
     readonly gateway?: GatewayStatus;
     readonly idleExitAt?: string;
+    readonly idleExits?: boolean;
     readonly instance: InstanceInfo;
     readonly links?: readonly RemoteLink[];
     readonly processes: readonly ChildProcessStatus[];
@@ -1705,6 +2060,9 @@ export interface InstanceStatusResult {
 }
 
 // @public
+export function isDemoBuild(spec: DemoSpec): spec is DemoBuildSpec;
+
+// @public
 export function isFieldId(id: unknown): id is string;
 
 // @public
@@ -1712,6 +2070,12 @@ export function isFinalRunStatus(status: RunStatus): boolean;
 
 // @public
 export function isJsonContentType(value: string | undefined): boolean;
+
+// @public
+export function isLoopbackHost(hostname: string): boolean;
+
+// @public
+export function isLoopbackUrl(url: string): boolean;
 
 // @public
 export function isWindowsBundle(platform: BundlePlatform): boolean;
@@ -1790,7 +2154,13 @@ export interface JsonRpcSuccess {
 export const JsonRpcSuccess: z.ZodType<JsonRpcSuccess>;
 
 // @public
-export type KnownDiagnosticCode = LicenseDiagnosticCode | PackDiagnosticCode | PluginDiagnosticCode | TeamDiagnosticCode | RemoteDiagnosticCode | ShareDiagnosticCode | CliDiagnosticCode | RegressionDiagnosticCode | SmokeDiagnosticCode | A11yDiagnosticCode | NetworkDiagnosticCode | ConsoleDiagnosticCode | TypeDiagnosticCode | VerifyDiagnosticCode | LiveDiagnosticCode | SecretDiagnosticCode | RuntimeDiagnosticCode | FieldDiagnosticCode | SubmitDiagnosticCode | HygieneDiagnosticCode | DepDiagnosticCode | EnvDiagnosticCode | TargetDiagnosticCode | ArtifactDiagnosticCode | PublishDiagnosticCode | ActionDiagnosticCode | BuildDiagnosticCode | ManifestDiagnosticCode | HomeDiagnosticCode | PlatformDiagnosticCode | HostDiagnosticCode;
+export type KitDiagnosticCode = (typeof kitDiagnosticCodes)[number];
+
+// @public
+export const kitDiagnosticCodes: readonly ["MOSTRA_KIT_THEME_UNKNOWN", "MOSTRA_KIT_THEME_FILE_MISSING", "MOSTRA_KIT_THEME_CONFLICT", "MOSTRA_KIT_THEME_CONTRAST", "MOSTRA_KIT_WRONG_BASE", "MOSTRA_KIT_CSS_UNPROCESSED"];
+
+// @public
+export type KnownDiagnosticCode = DemoDiagnosticCode | ReviewDiagnosticCode | LintDiagnosticCode | KitDiagnosticCode | LicenseDiagnosticCode | PackDiagnosticCode | PluginDiagnosticCode | TeamDiagnosticCode | RemoteDiagnosticCode | ShareDiagnosticCode | CliDiagnosticCode | RegressionDiagnosticCode | SmokeDiagnosticCode | A11yDiagnosticCode | NetworkDiagnosticCode | ConsoleDiagnosticCode | TypeDiagnosticCode | VerifyDiagnosticCode | LiveDiagnosticCode | SecretDiagnosticCode | RuntimeDiagnosticCode | FieldDiagnosticCode | SubmitDiagnosticCode | HygieneDiagnosticCode | DepDiagnosticCode | EnvDiagnosticCode | TargetDiagnosticCode | ArtifactDiagnosticCode | PublishDiagnosticCode | ActionDiagnosticCode | BuildDiagnosticCode | ManifestDiagnosticCode | HomeDiagnosticCode | PlatformDiagnosticCode | HostDiagnosticCode;
 
 // @public
 export type LicenseAcknowledgment = "not-needed" | "accepted" | "host" | "missing";
@@ -1855,6 +2225,15 @@ export type LinkId = Id<"lnk">;
 
 // @public
 export const LinkId: GeneratedIdKind<"lnk">;
+
+// @public
+export function linkSecret(url: string): string | undefined;
+
+// @public
+export type LintDiagnosticCode = (typeof lintDiagnosticCodes)[number];
+
+// @public
+export const lintDiagnosticCodes: readonly ["MOSTRA_LINT_API_CHANGED"];
 
 // @public
 export type ListingEntry = readonly [path: string, executable: boolean, sha256: string, size: number];
@@ -1960,7 +2339,139 @@ export function manifestProblem(manifest: ArtifactManifest): {
 export const MAX_LINE_LENGTH: number;
 
 // @public
+export const MCP_APP_HANDOFF = "__mostraMcpApp";
+
+// @public
+export const MCP_APP_LOADER_URI = "ui://mostra/app";
+
+// @public
+export const MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
+
+// @public
+export const MCP_APPS_EXTENSION = "io.modelcontextprotocol/ui";
+
+// @public
+export const MCP_APPS_MESSAGES: readonly AnyBridgeMessage[];
+
+// @public
 export const MCP_APPS_PROTOCOL_VERSION = "2026-01-26";
+
+// @public
+export interface McpAppHandles {
+    readonly artifactId: string;
+    readonly person?: {
+        readonly ref: string;
+        readonly name?: string;
+    };
+    readonly personal?: boolean;
+    readonly preview?: string;
+    readonly url: string;
+    readonly version: number;
+    readonly versionId: string;
+}
+
+// @public
+export const McpAppHandles: z.ZodType<McpAppHandles>;
+
+// @public
+export interface McpAppHandoff {
+    claim(): readonly {
+        readonly data: unknown;
+        readonly origin: string;
+        readonly source: unknown;
+    }[];
+    readonly initialize: UiInitializeResult;
+    readonly toolInput?: Readonly<Record<string, unknown>>;
+    readonly toolResult?: McpCallToolResult;
+}
+
+// @public
+export interface McpAppResourceMeta {
+    readonly csp?: {
+        readonly connectDomains?: readonly string[];
+        readonly resourceDomains?: readonly string[];
+        readonly frameDomains?: readonly string[];
+        readonly baseUriDomains?: readonly string[];
+    };
+    readonly prefersBorder?: boolean;
+}
+
+// @public
+export const McpAppResourceMeta: z.ZodType<McpAppResourceMeta>;
+
+// @public
+export function mcpAppUri(versionId: string): string;
+
+// @public
+export interface McpCallToolResult {
+    readonly [key: string]: unknown;
+    readonly content?: readonly {
+        readonly type: string;
+        readonly [key: string]: unknown;
+    }[];
+    readonly isError?: boolean;
+    readonly _meta?: Readonly<Record<string, unknown>>;
+    readonly structuredContent?: Readonly<Record<string, unknown>>;
+}
+
+// @public
+export const mcpHostContextChanged: BridgeMessage<BridgeHostContext, undefined>;
+
+// @public
+export const mcpLogMessage: BridgeMessage<{
+    readonly level: string;
+    readonly data: unknown;
+    readonly logger?: string;
+}, undefined>;
+
+// @public
+export interface McpResourceContents {
+    readonly [key: string]: unknown;
+    readonly blob?: string;
+    readonly _meta?: Readonly<Record<string, unknown>>;
+    readonly mimeType?: string;
+    readonly text?: string;
+    readonly uri: string;
+}
+
+// @public
+export const mcpResourcesRead: BridgeMessage<{
+    readonly uri: string;
+}, {
+    readonly contents: readonly McpResourceContents[];
+}>;
+
+// @public
+export const mcpResourceTeardown: BridgeMessage<{
+    readonly reason?: string;
+}, Readonly<Record<string, unknown>>>;
+
+// @public
+export const mcpToolCancelled: BridgeMessage<{
+    readonly reason?: string;
+}, undefined>;
+
+// @public
+export const mcpToolInput: BridgeMessage<{
+    readonly arguments?: Readonly<Record<string, unknown>>;
+}, undefined>;
+
+// @public
+export const mcpToolInputPartial: BridgeMessage<{
+    readonly arguments?: Readonly<Record<string, unknown>>;
+}, undefined>;
+
+// @public
+export const mcpToolResult: BridgeMessage<McpCallToolResult, undefined>;
+
+// @public
+export const mcpToolsCall: BridgeMessage<{
+    readonly name: string;
+    readonly arguments?: Readonly<Record<string, unknown>>;
+}, McpCallToolResult>;
+
+// @public
+export const mcpUiInitialize: BridgeMessage<UiInitializeParams, UiInitializeResult>;
 
 // @public
 export interface MethodDefinition<Params, Result> {
@@ -2029,6 +2540,46 @@ export const mostraPage: BridgeMessage<{
 export const mostraReady: BridgeMessage<Readonly<Record<string, unknown>>, undefined>;
 
 // @public
+export const mostraReviewHitTest: BridgeMessage<{
+    readonly x: number;
+    readonly y: number;
+    readonly selection?: true;
+}, ReviewHit>;
+
+// @public
+export const mostraReviewPositions: BridgeMessage<{
+    readonly positions: readonly AnchorPosition[];
+}, undefined>;
+
+// @public
+export const mostraReviewScroll: BridgeMessage<{
+    readonly x: number;
+    readonly y: number;
+    readonly dx: number;
+    readonly dy: number;
+}, undefined>;
+
+// @public
+export const mostraReviewScrollTo: BridgeMessage<{
+    readonly anchor: ReviewAnchor;
+}, {
+    readonly found: boolean;
+}>;
+
+// @public
+export const mostraReviewSelection: BridgeMessage<{
+    readonly rect?: AnchorRect;
+}, undefined>;
+
+// @public
+export const mostraReviewTrack: BridgeMessage<{
+    readonly anchors: readonly {
+        readonly id: string;
+        readonly anchor: ReviewAnchor;
+    }[];
+}, undefined>;
+
+// @public
 export const mostraShutdownMethod: MethodDefinition<MostraShutdownParams, MostraShutdownResult>;
 
 // @public
@@ -2036,6 +2587,11 @@ export type MostraShutdownParams = Record<string, never>;
 
 // @public
 export type MostraShutdownResult = Record<string, never>;
+
+// @public
+export const mostraSurfaces: BridgeMessage<{
+    readonly sets: readonly ReviewSurface[];
+}, undefined>;
 
 // @public
 export const mostraVersionAvailable: BridgeMessage<VersionAvailableParams, undefined>;
@@ -2150,6 +2706,20 @@ export interface PackItemSummary {
 }
 
 // @public
+export const packKitMethod: MethodDefinition<PackKitParams, PackKitResult>;
+
+// @public
+export interface PackKitParams {
+    readonly artifact?: SourceRef;
+}
+
+// @public
+export interface PackKitResult {
+    readonly base: "base" | "radix";
+    readonly items: readonly string[];
+}
+
+// @public
 export function parseParams<P, R>(definition: MethodDefinition<P, R>, params: unknown, docsBase?: string): P;
 
 // @public
@@ -2163,6 +2733,22 @@ export interface Peer {
     readonly self: boolean;
     readonly verified?: boolean;
 }
+
+// @public
+export const PERFORMANCE_BUCKETS_MS: readonly number[];
+
+// @public
+export function performanceBucket(loadMs: number): string;
+
+// @public
+export interface PerformanceReport {
+    readonly errors: number;
+    readonly loadMs: number;
+    readonly versionId: string;
+}
+
+// @public
+export const PerformanceReport: z.ZodType<PerformanceReport>;
 
 // @public
 export type PlatformDiagnosticCode = (typeof platformDiagnosticCodes)[number];
@@ -2299,7 +2885,7 @@ export interface PluginRemoveResult {
 }
 
 // @public
-export type PluginScope = "artifact" | "home";
+export type PluginScope = "artifact" | "home" | "bundled";
 
 // @public
 export const PluginScope: z.ZodType<PluginScope>;
@@ -2364,6 +2950,19 @@ export interface PortAddressingExternalBaseParams {
 
 // @public
 export type PortAddressingExternalBaseResult = ExternalBase | null;
+
+// @public
+export const portCaptureScreenshotMethod: MethodDefinition<PortCaptureScreenshotParams, PortCaptureScreenshotResult>;
+
+// @public
+export type PortCaptureScreenshotParams = CaptureRequest;
+
+// @public
+export interface PortCaptureScreenshotResult {
+    readonly height: number;
+    readonly png: string;
+    readonly width: number;
+}
 
 // @public
 export const portDraftsMirrorMethod: MethodDefinition<DraftMirror, DraftsMirrorResult>;
@@ -2477,6 +3076,15 @@ export interface PortRelayRunParams {
 export interface PortRelayRunResult {
     readonly accepted: true;
 }
+
+// @public
+export const portReviewsMirrorMethod: MethodDefinition<PortReviewsMirrorParams, PortReviewsMirrorResult>;
+
+// @public
+export type PortReviewsMirrorParams = ReviewEnvelope;
+
+// @public
+export type PortReviewsMirrorResult = unknown;
 
 // @public
 export const portSecretsGetMethod: MethodDefinition<PortSecretsGetParams, PortSecretsGetResult>;
@@ -2643,10 +3251,20 @@ export type RegressionDiagnosticCode = (typeof regressionDiagnosticCodes)[number
 export const regressionDiagnosticCodes: readonly ["MOSTRA_REGRESSION_ARIA", "MOSTRA_REGRESSION_PIXELS", "MOSTRA_REGRESSION_FIELD_REMOVED", "MOSTRA_REGRESSION_ACTION_REMOVED", "MOSTRA_REGRESSION_LIVE_REMOVED", "MOSTRA_REGRESSION_PAGE_REMOVED"];
 
 // @public
-export const RELAY_AUTHOR_METHODS: readonly ["artifact/create", "artifact/verify", "artifact/publish", "artifact/get", "workspace/root", "workspace/allocate", "workspace/read", "workspace/apply", "verify/screenshot"];
+export const RELAY_AUTHOR_METHODS: readonly ["artifact/create", "artifact/verify", "artifact/publish", "artifact/get", "workspace/root", "workspace/allocate", "workspace/read", "workspace/apply", "workspace/fingerprint", "verify/screenshot", "review/crop"];
 
 // @public
 export type RelayAuthorMethod = (typeof RELAY_AUTHOR_METHODS)[number];
+
+// @public
+export const relayAuthorProgressMethod: MethodDefinition<RelayAuthorProgressParams, Record<string, never>>;
+
+// @public
+export interface RelayAuthorProgressParams {
+    readonly fraction?: number;
+    readonly progressToken: string;
+    readonly stage: string;
+}
 
 // @public
 export const relayCallBatchMethod: MethodDefinition<RelayCallBatchParams, RelayCallBatchResult>;
@@ -2762,7 +3380,7 @@ export const RelayViewer: z.ZodType<RelayViewer>;
 export type RemoteDiagnosticCode = (typeof remoteDiagnosticCodes)[number];
 
 // @public
-export const remoteDiagnosticCodes: readonly ["MOSTRA_REMOTE_CONFIG_INVALID", "MOSTRA_REMOTE_LOGIN_FAILED", "MOSTRA_REMOTE_UNREACHABLE", "MOSTRA_REMOTE_OWNER_OFFLINE", "MOSTRA_REMOTE_QUEUE_FULL", "MOSTRA_REMOTE_NOT_OWNER_INSTANCE", "MOSTRA_REMOTE_SIGN_IN_REQUIRED", "MOSTRA_REMOTE_RATE_LIMITED", "MOSTRA_REMOTE_PAUSED_BY_OPERATOR", "MOSTRA_REMOTE_LIMIT_REACHED", "MOSTRA_REMOTE_OPERATOR_UNAVAILABLE", "MOSTRA_REMOTE_NO_INSTANCE", "MOSTRA_REMOTE_UNDER_REVIEW", "MOSTRA_REMOTE_HOME_SUSPENDED", "MOSTRA_REMOTE_HOME_MOVING"];
+export const remoteDiagnosticCodes: readonly ["MOSTRA_REMOTE_CONFIG_INVALID", "MOSTRA_REMOTE_LOGIN_FAILED", "MOSTRA_REMOTE_UNREACHABLE", "MOSTRA_REMOTE_OWNER_OFFLINE", "MOSTRA_REMOTE_QUEUE_FULL", "MOSTRA_REMOTE_NOT_OWNER_INSTANCE", "MOSTRA_REMOTE_SIGN_IN_REQUIRED", "MOSTRA_REMOTE_RATE_LIMITED", "MOSTRA_REMOTE_PAUSED_BY_OPERATOR", "MOSTRA_REMOTE_LIMIT_REACHED", "MOSTRA_REMOTE_OPERATOR_UNAVAILABLE", "MOSTRA_REMOTE_NO_INSTANCE", "MOSTRA_REMOTE_UNDER_REVIEW", "MOSTRA_REMOTE_HOME_SUSPENDED", "MOSTRA_REMOTE_HOME_MOVING", "MOSTRA_REMOTE_STATE_ELSEWHERE", "MOSTRA_REMOTE_STATE_NOT_CARRIED"];
 
 // @public
 export class RemoteError extends Error {
@@ -3024,6 +3642,7 @@ export const RespondentStatus: z.ZodType<RespondentStatus>;
 export interface ResultComment {
     readonly anchor: {
         readonly reviewId?: string;
+        readonly selection?: true;
         readonly selectors?: readonly unknown[];
         readonly rect?: Rect;
         readonly viewport?: Viewport;
@@ -3039,19 +3658,45 @@ export interface ResultComment {
             readonly index: number;
             readonly step: number;
         };
+        readonly reviewSetId?: string;
+        readonly point?: {
+            readonly x: number;
+            readonly y: number;
+        };
+        readonly scroll?: {
+            readonly x: number;
+            readonly y: number;
+        };
+        readonly provider?: {
+            readonly id: string;
+            readonly kind: string;
+            readonly data: Readonly<Record<string, unknown>>;
+            readonly label?: string;
+        };
+        readonly frames?: readonly {
+            readonly selector: string;
+            readonly served: boolean;
+        }[];
+        readonly label?: string;
     };
     readonly crop: {
         readonly path: string;
         readonly width: number;
         readonly height: number;
+        readonly state?: "captured" | "pending" | "failed";
+        readonly reason?: string;
     };
     readonly messages: readonly {
         readonly author: Viewer;
         readonly at: string;
         readonly text: string;
+        readonly id?: string;
+        readonly mentions?: readonly Viewer[];
     }[];
+    readonly messagesOmitted?: number;
     readonly status: "open" | "resolved";
     readonly threadId: string;
+    readonly versionId?: string;
 }
 
 // @public
@@ -3079,12 +3724,14 @@ export interface Results {
         readonly label?: string;
     }[];
     readonly comments: readonly ResultComment[];
+    readonly commentsOmitted?: number;
     readonly fields: readonly {
         readonly id: string;
         readonly label?: string;
         readonly required?: boolean;
         readonly sensitive?: boolean;
         readonly scope: FieldScope;
+        readonly options?: readonly FieldOption[];
     }[];
     readonly orphaned: readonly {
         readonly id: string;
@@ -3172,7 +3819,238 @@ export interface ResultsMarkdown {
 export const ResultsMarkdown: z.ZodType<ResultsMarkdown>;
 
 // @public
+export const REVIEW_MENTIONS_MAX = 20;
+
+// @public
 export const REVIEW_SET_ID_PATTERN: RegExp;
+
+// @public
+export const REVIEW_TEXT_MAX = 1e4;
+
+// @public
+export const REVIEW_TRACK_MAX = 2e3;
+
+// @public
+export interface ReviewAnchor {
+    readonly appearance?: "light" | "dark";
+    readonly candidateId?: string;
+    readonly frames?: readonly {
+        readonly selector: string;
+        readonly served: boolean;
+    }[];
+    readonly label?: string;
+    readonly page?: string;
+    readonly point?: {
+        readonly x: number;
+        readonly y: number;
+    };
+    readonly provider?: {
+        readonly id: string;
+        readonly kind: string;
+        readonly data: Readonly<Record<string, unknown>>;
+        readonly label?: string;
+    };
+    readonly rect?: AnchorRect;
+    readonly reviewId?: string;
+    readonly reviewSetId?: string;
+    readonly scroll?: {
+        readonly x: number;
+        readonly y: number;
+    };
+    readonly selection?: true;
+    readonly selectors?: readonly AnchorSelector[];
+    readonly slide?: {
+        readonly index: number;
+        readonly step: number;
+    };
+    readonly time?: number;
+    readonly viewport?: {
+        readonly width: number;
+        readonly height: number;
+        readonly dpr: number;
+    };
+}
+
+// @public
+export const ReviewAnchor: z.ZodType<ReviewAnchor>;
+
+// @public
+export type ReviewDiagnosticCode = (typeof reviewDiagnosticCodes)[number];
+
+// @public
+export const reviewDiagnosticCodes: readonly ["MOSTRA_REVIEW_THREAD_NOT_FOUND", "MOSTRA_REVIEW_MENTION_UNKNOWN", "MOSTRA_REVIEW_ID_REUSED", "MOSTRA_REVIEW_ANCHOR_TOO_LARGE", "MOSTRA_REVIEW_TOO_MANY", "MOSTRA_REVIEW_CROP_MISSING", "MOSTRA_REVIEW_ANCHOR_LOST"];
+
+// @public
+export type ReviewEnvelope = {
+    readonly kind: "thread";
+    readonly artifactId: string;
+    readonly viewerId: string;
+    readonly thread: ResultComment;
+} | {
+    readonly kind: "choice";
+    readonly artifactId: string;
+    readonly viewerId: string;
+    readonly reviewSetId: string;
+    readonly candidateId?: string;
+    readonly label?: string;
+};
+
+// @public
+export const ReviewEnvelope: z.ZodType<ReviewEnvelope>;
+
+// @public
+export interface ReviewExport {
+    readonly artifact: {
+        readonly id: string;
+        readonly title: string;
+    };
+    readonly choices: readonly {
+        readonly reviewSetId: string;
+        readonly candidateId: string;
+        readonly label?: string;
+        readonly viewer?: Viewer;
+    }[];
+    readonly comments: readonly ResultComment[];
+    readonly submission?: {
+        readonly id: string;
+        readonly at: string;
+        readonly viewer: Viewer;
+        readonly version: number;
+    };
+}
+
+// @public
+export const ReviewExport: z.ZodType<ReviewExport>;
+
+// @public
+export const reviewExportMethod: MethodDefinition<ReviewExportParams, ReviewExportResult>;
+
+// @public
+export interface ReviewExportParams {
+    readonly artifact: ArtifactRef;
+    readonly format?: "md" | "json";
+    readonly out?: string;
+    readonly submission?: string;
+}
+
+// @public
+export interface ReviewExportResult {
+    readonly content?: string;
+    readonly crops: number;
+    readonly format: "md" | "json";
+    readonly path?: string;
+    readonly threads: number;
+}
+
+// @public
+export interface ReviewHit {
+    readonly anchor?: ReviewAnchor;
+    readonly rect?: AnchorRect;
+}
+
+// @public
+export interface ReviewMessage {
+    readonly at: string;
+    readonly author: ReviewPerson;
+    readonly id: string;
+    readonly mentions?: readonly ReviewPerson[];
+    readonly text: string;
+}
+
+// @public
+export interface ReviewPerson {
+    readonly key: string;
+    readonly kind: ViewerKind;
+    readonly name?: string;
+    readonly self: boolean;
+    readonly verified?: boolean;
+}
+
+// @public
+export const ReviewPerson: z.ZodType<ReviewPerson>;
+
+// @public
+export interface ReviewReplyRequest {
+    readonly commentId: string;
+    readonly mentions?: readonly {
+        readonly key: string;
+    }[];
+    readonly text: string;
+    readonly viewId: string;
+}
+
+// @public
+export const ReviewReplyRequest: z.ZodType<ReviewReplyRequest>;
+
+// @public
+export interface ReviewStatusRequest {
+    readonly status: "open" | "resolved";
+    readonly viewId: string;
+}
+
+// @public
+export const ReviewStatusRequest: z.ZodType<ReviewStatusRequest>;
+
+// @public
+export interface ReviewSurface {
+    readonly candidates: readonly {
+        readonly id: string;
+        readonly label?: string;
+    }[];
+    readonly current?: string;
+    readonly id: string;
+    readonly layout: "gallery" | "focus" | "compare" | (string & {});
+}
+
+// @public
+export interface ReviewThread {
+    readonly anchor: ReviewAnchor;
+    readonly createdAt: string;
+    readonly crop: {
+        readonly state: CropState;
+        readonly width?: number;
+        readonly height?: number;
+        readonly reason?: string;
+        readonly withheld?: true;
+    };
+    readonly id: string;
+    readonly messages: readonly ReviewMessage[];
+    readonly resolved?: {
+        readonly at: string;
+        readonly by: ReviewPerson;
+    };
+    readonly status: "open" | "resolved";
+    readonly version: number;
+    readonly versionId: string;
+}
+
+// @public
+export const ReviewThread: z.ZodType<ReviewThread>;
+
+// @public
+export interface ReviewThreadRequest {
+    readonly anchor: ReviewAnchor;
+    readonly commentId: string;
+    readonly mentions?: readonly {
+        readonly key: string;
+    }[];
+    readonly text: string;
+    readonly threadId: string;
+    readonly viewId: string;
+}
+
+// @public
+export const ReviewThreadRequest: z.ZodType<ReviewThreadRequest>;
+
+// @public
+export interface ReviewThreads {
+    readonly people: readonly ReviewPerson[];
+    readonly threads: readonly ReviewThread[];
+    readonly writable: boolean;
+}
+
+// @public
+export const ReviewThreads: z.ZodType<ReviewThreads>;
 
 // @public
 export type Revision = string & {
@@ -3645,7 +4523,7 @@ export const Share: z.ZodType<Share>;
 export type ShareDiagnosticCode = (typeof shareDiagnosticCodes)[number];
 
 // @public
-export const shareDiagnosticCodes: readonly ["MOSTRA_SHARE_TOOL_MISSING", "MOSTRA_SHARE_TOOL_NOT_READY", "MOSTRA_SHARE_NOT_ENABLED", "MOSTRA_SHARE_PORTS_EXHAUSTED", "MOSTRA_SHARE_TUNNEL_FAILED", "MOSTRA_SHARE_NOT_FOUND", "MOSTRA_SHARE_TTL_INVALID"];
+export const shareDiagnosticCodes: readonly ["MOSTRA_SHARE_TOOL_MISSING", "MOSTRA_SHARE_TOOL_NOT_READY", "MOSTRA_SHARE_NOT_ENABLED", "MOSTRA_SHARE_PORTS_EXHAUSTED", "MOSTRA_SHARE_TUNNEL_FAILED", "MOSTRA_SHARE_NOT_FOUND", "MOSTRA_SHARE_TTL_INVALID", "MOSTRA_SHARE_LINKS_LOCAL"];
 
 // @public
 export type ShareId = Id<"shr">;
@@ -3677,6 +4555,7 @@ export interface ShareStartParams {
     readonly respondents?: readonly RespondentSpec[];
     readonly scopes?: readonly CapabilityScope[];
     readonly server?: string;
+    readonly state?: "carry" | "hosted";
     readonly ttl?: Duration;
     readonly via: ShareVia;
     readonly viewer?: ViewerSpec;
@@ -3937,13 +4816,13 @@ export interface TallyValue {
 export type TargetDiagnosticCode = (typeof targetDiagnosticCodes)[number];
 
 // @public
-export const targetDiagnosticCodes: readonly ["MOSTRA_TARGET_UNAVAILABLE"];
+export const targetDiagnosticCodes: readonly ["MOSTRA_TARGET_UNAVAILABLE", "MOSTRA_TARGET_CALL_TOO_LONG", "MOSTRA_TARGET_SERVER_FEATURES", "MOSTRA_TARGET_NOT_INLINED", "MOSTRA_TARGET_SHARED_STATE", "MOSTRA_TARGET_EXPORT_STRICT"];
 
 // @public
 export type TeamDiagnosticCode = (typeof teamDiagnosticCodes)[number];
 
 // @public
-export const teamDiagnosticCodes: readonly ["MOSTRA_TEAM_ROSTER_POLICY", "MOSTRA_TEAM_ROSTER_TOO_LARGE", "MOSTRA_TEAM_PRESENCE_RATE_LIMITED"];
+export const teamDiagnosticCodes: readonly ["MOSTRA_TEAM_ROSTER_POLICY", "MOSTRA_TEAM_ROSTER_TOO_LARGE", "MOSTRA_TEAM_PRESENCE_RATE_LIMITED", "MOSTRA_TEAM_ROSTER_EMPTY"];
 
 // @public
 export interface TeamSettings {
@@ -3968,6 +4847,98 @@ export interface TerminalSpec {
     readonly input?: boolean;
     readonly rows?: number;
 }
+
+// @public
+export const THEME_STACK_MAX = 8;
+
+// @public
+export const themeListMethod: MethodDefinition<ThemeListParams, ThemeListResult>;
+
+// @public
+export interface ThemeListParams {
+    readonly artifact?: SourceRef;
+}
+
+// @public
+export interface ThemeListResult {
+    readonly artifact?: {
+        readonly stack: readonly string[];
+        readonly default: boolean;
+    };
+    readonly themes: readonly ThemeSummary[];
+}
+
+// @public
+export const themeShowMethod: MethodDefinition<ThemeShowParams, ThemeShowResult>;
+
+// @public
+export interface ThemeShowParams {
+    readonly artifact?: SourceRef;
+    readonly css?: boolean;
+    readonly theme?: string | readonly string[];
+}
+
+// @public
+export interface ThemeShowResult {
+    readonly css?: string;
+    readonly default: boolean;
+    readonly faces?: {
+        readonly sans: string;
+        readonly display: string;
+        readonly mono: string;
+    };
+    readonly files: readonly string[];
+    readonly host?: "over" | "under";
+    readonly id?: string;
+    readonly name?: string;
+    readonly stack: readonly string[];
+    readonly values?: ThemeShowValues;
+    readonly warnings: readonly Diagnostic[];
+}
+
+// @public
+export interface ThemeShowValues {
+    readonly base: Readonly<Record<string, string>>;
+    readonly dark: Readonly<Record<string, string>>;
+    readonly light: Readonly<Record<string, string>>;
+}
+
+// @public
+export type ThemeStackEntry = {
+    readonly kind: "theme";
+    readonly id: string;
+} | {
+    readonly kind: "file";
+    readonly path: string;
+} | {
+    readonly kind: "host";
+};
+
+// @public
+export function themeStackEntry(text: string): ThemeStackEntry | undefined;
+
+// @public
+export function themeStackOf(manifest: Pick<ArtifactManifest, "kit">): {
+    readonly stack: readonly string[];
+    readonly default: boolean;
+};
+
+// @public
+export function themeStackProblem(stack: readonly string[]): string | undefined;
+
+// @public
+export interface ThemeSummary {
+    readonly complete: boolean;
+    readonly default: boolean;
+    readonly description: string;
+    readonly id: string;
+    readonly name: string;
+    readonly package?: string;
+    readonly source: "built-in" | "plugin";
+}
+
+// @public
+export const ThemeSummary: z.ZodType<ThemeSummary>;
 
 // @public
 export type ThreadId = Id<"thr">;
@@ -4002,6 +4973,9 @@ export type TypeDiagnosticCode = (typeof typeDiagnosticCodes)[number];
 
 // @public
 export const typeDiagnosticCodes: readonly ["MOSTRA_TYPE_ERROR", "MOSTRA_TYPE_UNTYPED_PACKAGE"];
+
+// @public
+export const uiHostContextChanged: BridgeMessage<BridgeHostContext, undefined>;
 
 // @public
 export const uiInitialize: BridgeMessage<UiInitializeParams, UiInitializeResult>;
@@ -4095,6 +5069,13 @@ export interface VerdictScreenshot {
 }
 
 // @public
+export interface VerdictTheme {
+    readonly default: boolean;
+    readonly requested?: boolean;
+    readonly stack: readonly string[];
+}
+
+// @public
 export const VERIFY_PROBE = "__mostraVerify";
 
 // @public
@@ -4104,6 +5085,7 @@ export const VERIFY_REPORT = "__mostraVerifyReport";
 export const VERIFY_RUNNER_METHODS: {
     readonly render: "verify/render";
     readonly compare: "verify/compare";
+    readonly crop: "verify/crop";
 };
 
 // @public
@@ -4139,6 +5121,7 @@ export interface VerifyVerdict {
         readonly stateChanges: number;
     };
     readonly status: "pass" | "fail";
+    readonly theme?: VerdictTheme;
     readonly timingsMs: Readonly<Record<string, number>>;
 }
 
@@ -4169,6 +5152,9 @@ export const VersionId: VersionIdKind;
 export interface VersionIdKind extends IdKind<"ver"> {
     fromSha256(digest: Uint8Array): VersionId;
 }
+
+// @public
+export function versionOfMcpAppUri(uri: string): string | undefined;
 
 // @public
 export interface VersionPush {

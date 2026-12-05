@@ -10,14 +10,17 @@ import { type ArtifactDiagnosticCode, artifactDiagnostics } from "./artifact.ts"
 import { type BuildDiagnosticCode, buildDiagnostics } from "./build.ts";
 import { type CliDiagnosticCode, cliDiagnostics } from "./cli.ts";
 import { type ConsoleDiagnosticCode, consoleDiagnostics } from "./console.ts";
+// gen:area-imports
+import { type DemoDiagnosticCode, demoDiagnostics } from "./demo.ts";
 import { type DepDiagnosticCode, depDiagnostics } from "./dep.ts";
 import { type EnvDiagnosticCode, envDiagnostics } from "./env.ts";
 import { type FieldDiagnosticCode, fieldDiagnostics } from "./field.ts";
 import { type HomeDiagnosticCode, homeDiagnostics } from "./home.ts";
 import { type HostDiagnosticCode, hostDiagnostics } from "./host.ts";
 import { type HygieneDiagnosticCode, hygieneDiagnostics } from "./hygiene.ts";
-// gen:area-imports
+import { type KitDiagnosticCode, kitDiagnostics } from "./kit.ts";
 import { type LicenseDiagnosticCode, licenseDiagnostics } from "./license.ts";
+import { type LintDiagnosticCode, lintDiagnostics } from "./lint.ts";
 import { type LiveDiagnosticCode, liveDiagnostics } from "./live.ts";
 import { type ManifestDiagnosticCode, manifestDiagnostics } from "./manifest.ts";
 import { type NetworkDiagnosticCode, networkDiagnostics } from "./network.ts";
@@ -27,6 +30,7 @@ import { type PluginDiagnosticCode, pluginDiagnostics } from "./plugin.ts";
 import { type PublishDiagnosticCode, publishDiagnostics } from "./publish.ts";
 import { type RegressionDiagnosticCode, regressionDiagnostics } from "./regression.ts";
 import { type RemoteDiagnosticCode, remoteDiagnostics } from "./remote.ts";
+import { type ReviewDiagnosticCode, reviewDiagnostics } from "./review.ts";
 import { type RuntimeDiagnosticCode, runtimeDiagnostics } from "./runtime.ts";
 import { type SecretDiagnosticCode, secretDiagnostics } from "./secret.ts";
 import { type ShareDiagnosticCode, shareDiagnostics } from "./share.ts";
@@ -43,14 +47,17 @@ export { type ArtifactDiagnosticCode, artifactDiagnosticCodes } from "./artifact
 export { type BuildDiagnosticCode, buildDiagnosticCodes } from "./build.ts";
 export { type CliDiagnosticCode, cliDiagnosticCodes } from "./cli.ts";
 export { type ConsoleDiagnosticCode, consoleDiagnosticCodes } from "./console.ts";
+// gen:area-exports
+export { type DemoDiagnosticCode, demoDiagnosticCodes } from "./demo.ts";
 export { type DepDiagnosticCode, depDiagnosticCodes } from "./dep.ts";
 export { type EnvDiagnosticCode, envDiagnosticCodes } from "./env.ts";
 export { type FieldDiagnosticCode, fieldDiagnosticCodes } from "./field.ts";
 export { type HomeDiagnosticCode, homeDiagnosticCodes } from "./home.ts";
 export { type HostDiagnosticCode, hostDiagnosticCodes } from "./host.ts";
 export { type HygieneDiagnosticCode, hygieneDiagnosticCodes } from "./hygiene.ts";
-// gen:area-exports
+export { type KitDiagnosticCode, kitDiagnosticCodes } from "./kit.ts";
 export { type LicenseDiagnosticCode, licenseDiagnosticCodes } from "./license.ts";
+export { type LintDiagnosticCode, lintDiagnosticCodes } from "./lint.ts";
 export { type LiveDiagnosticCode, liveDiagnosticCodes } from "./live.ts";
 export { type ManifestDiagnosticCode, manifestDiagnosticCodes } from "./manifest.ts";
 export { type NetworkDiagnosticCode, networkDiagnosticCodes } from "./network.ts";
@@ -60,6 +67,7 @@ export { type PluginDiagnosticCode, pluginDiagnosticCodes } from "./plugin.ts";
 export { type PublishDiagnosticCode, publishDiagnosticCodes } from "./publish.ts";
 export { type RegressionDiagnosticCode, regressionDiagnosticCodes } from "./regression.ts";
 export { type RemoteDiagnosticCode, remoteDiagnosticCodes } from "./remote.ts";
+export { type ReviewDiagnosticCode, reviewDiagnosticCodes } from "./review.ts";
 export { type RuntimeDiagnosticCode, runtimeDiagnosticCodes } from "./runtime.ts";
 export { type SecretDiagnosticCode, secretDiagnosticCodes } from "./secret.ts";
 export { type ShareDiagnosticCode, shareDiagnosticCodes } from "./share.ts";
@@ -73,6 +81,10 @@ export { type VerifyDiagnosticCode, verifyDiagnosticCodes } from "./verify.ts";
 /** Every code in the catalog. Codes are semver surface and are never removed (AX-03). */
 export type KnownDiagnosticCode =
   // gen:area-codes
+  | DemoDiagnosticCode
+  | ReviewDiagnosticCode
+  | LintDiagnosticCode
+  | KitDiagnosticCode
   | LicenseDiagnosticCode
   | PackDiagnosticCode
   | PluginDiagnosticCode
@@ -108,6 +120,10 @@ export type KnownDiagnosticCode =
 /** Every cataloged code with its severity, phase, title, default hint and docs text. */
 export const diagnosticCatalog: Readonly<Record<KnownDiagnosticCode, DiagnosticSpec>> = {
   // gen:area-spreads
+  ...demoDiagnostics,
+  ...reviewDiagnostics,
+  ...lintDiagnostics,
+  ...kitDiagnostics,
   ...licenseDiagnostics,
   ...packDiagnostics,
   ...pluginDiagnostics,

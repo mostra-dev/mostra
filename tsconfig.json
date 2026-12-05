@@ -67,6 +67,12 @@
     },
     {
       "path": "packages/contract-cli-command"
+    },
+    {
+      "path": "packages/kit"
+    },
+    {
+      "path": "apps/docs"
     }
   ]
 }

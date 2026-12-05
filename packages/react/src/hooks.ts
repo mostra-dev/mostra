@@ -9,7 +9,11 @@
  */
 import {
   type Actor,
+  CHOICE_LABEL_MAX,
   type ControlRequest,
+  FIELD_OPTIONS_MAX,
+  FIELD_OPTIONS_MAX_BYTES,
+  type FieldOption,
   type FieldScope,
   mostraControlsRequest,
   type SubmissionSummary,
@@ -27,7 +31,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { showSurface } from "./review/shell.ts";
 import { MostraError } from "./runtime/errors.ts";
+import { inlineControls } from "./runtime/inline-sink.ts";
 import { MemoryJournal } from "./runtime/journal.ts";
 import { type FieldKey, fieldKey, Store, type SubmitState } from "./runtime/store.ts";
 import { connectShell } from "./shell-bridge.ts";
@@ -111,6 +117,11 @@ export interface FieldOptions<T> {
   readonly validate?: StandardSchema<T> | ((value: T) => string | undefined);
   /** `viewer` (default): the viewer's draft. `artifact`: shared state every viewer sees (D63). */
   readonly scope?: FieldScope;
+  /**
+   * The options the value is chosen from, as the person sees them, so results name each answer
+   * by its label and say whether it took the recommended one (KT-05).
+   */
+  readonly options?: readonly FieldOption[];
 }
 
 /** What a field is doing (INTERFACES §2.3). */
@@ -185,6 +196,30 @@ function updatedByOf(
 const warned = new Set<string>();
 
 /**
+ * Why a field's options can't be stored with it, or `undefined`: more than the protocol takes
+ * (`FIELD_OPTIONS_MAX` options of at most 1024 characters, `FIELD_OPTIONS_MAX_BYTES` of JSON).
+ */
+function optionsTooMuch(key: string | undefined): string | undefined {
+  if (key === undefined) return undefined;
+  const options = JSON.parse(key) as readonly FieldOption[];
+  if (options.length > FIELD_OPTIONS_MAX) {
+    return `names ${options.length} options, more than the ${FIELD_OPTIONS_MAX} a field keeps; its answers are saved without their labels.`;
+  }
+  const long = options.find(
+    (option) =>
+      String(option.value).length > 1024 ||
+      (option.label !== undefined && option.label.length > 1024),
+  );
+  if (long !== undefined) {
+    return "has an option whose value or label is longer than 1024 characters; its answers are saved without their labels.";
+  }
+  if (new TextEncoder().encode(key).length > FIELD_OPTIONS_MAX_BYTES) {
+    return "has options larger than 64 KiB of JSON; its answers are saved without their labels.";
+  }
+  return undefined;
+}
+
+/**
  * A persisted value with a stable field ID (D52). It behaves like `useState`: the value the viewer
  * sees, a setter, and what the field is doing. Edits save to Mostra as the viewer works, survive
  * reloads, closed tabs and other devices, reach other tabs, and carry over to newer versions by
@@ -232,6 +267,21 @@ export function useField<T>(
         ? settled.error
         : CHECKING;
   const { label, required, sensitive } = options;
+  // The options as one value, so a new array with the same options changes nothing.
+  const optionsKey = options.options === undefined ? undefined : JSON.stringify(options.options);
+  // Options past what a field may carry would make every save of it refused: the field saves
+  // without them, and the page says why on its console, which verify reports.
+  const optionsProblem = useMemo(() => optionsTooMuch(optionsKey), [optionsKey]);
+  const choices = useMemo(
+    () =>
+      optionsKey === undefined || optionsProblem !== undefined
+        ? undefined
+        : (JSON.parse(optionsKey) as readonly FieldOption[]),
+    [optionsKey, optionsProblem],
+  );
+  useEffect(() => {
+    if (optionsProblem !== undefined) console.error(`Mostra: the field ${id} ${optionsProblem}`);
+  }, [id, optionsProblem]);
 
   // Registered once per mount and ID; the next effect keeps its options current.
   // biome-ignore lint/correctness/useExhaustiveDependencies: options change through updateRegistration.
@@ -244,6 +294,7 @@ export function useField<T>(
         ...(label !== undefined ? { label } : {}),
         ...(required !== undefined ? { required } : {}),
         ...(sensitive !== undefined ? { sensitive } : {}),
+        ...(choices !== undefined ? { options: choices } : {}),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the next effect keeps the options current.
     [store, id, scope, first],
@@ -256,6 +307,7 @@ export function useField<T>(
       ...(label !== undefined ? { label } : {}),
       ...(required !== undefined ? { required } : {}),
       ...(sensitive !== undefined ? { sensitive } : {}),
+      ...(choices !== undefined ? { options: choices } : {}),
       ...(error !== undefined ? { error } : {}),
     });
   });
@@ -271,10 +323,11 @@ export function useField<T>(
         ...(label !== undefined ? { label } : {}),
         ...(required !== undefined ? { required } : {}),
         ...(sensitive !== undefined ? { sensitive } : {}),
+        ...(choices !== undefined ? { options: choices } : {}),
         ...(message !== undefined ? { error: message } : {}),
       });
     });
-  }, [store, validation, id, scope, first, label, required, sensitive]);
+  }, [store, validation, id, scope, first, label, required, sensitive, choices]);
 
   const set = useCallback(
     (next: T | ((previous: T) => T)) => {
@@ -294,9 +347,10 @@ export function useField<T>(
         ...(label !== undefined ? { label } : {}),
         ...(required !== undefined ? { required } : {}),
         ...(sensitive !== undefined ? { sensitive } : {}),
+        ...(choices !== undefined ? { options: choices } : {}),
       });
     },
-    [store, key, scope, id, label, required, sensitive, first],
+    [store, key, scope, id, label, required, sensitive, choices, first],
   );
 
   const conflict = store.conflict(key);
@@ -385,6 +439,13 @@ function useControl(request: ControlRequest | undefined, release: ControlRequest
   const releaseText = JSON.stringify(release);
   useEffect(() => {
     if (text === undefined) return;
+    // Inline in an MCP Apps host there is no shell: the bar offers the artifact channel's
+    // control in its place (D175 item 6).
+    const inline = inlineControls();
+    if (inline !== undefined) {
+      inline(JSON.parse(text) as ControlRequest);
+      return () => inline(JSON.parse(releaseText) as ControlRequest);
+    }
     let active = true;
     void connectShell().then((connection) => {
       if (!active || !connection) return;
@@ -554,4 +615,42 @@ export function useArtifact(): {
     viewId: view?.viewId ?? "",
     mode,
   };
+}
+
+// ── useReviewSurface ─────────────────────────────────────────────────────────────────────────
+
+/** A review set as the shell's overlay knows it: its layout, candidates and the one shown. */
+export interface ReviewSurfaceSpec {
+  /** The review set's ID, as `useChoice` names it. */
+  readonly id: string;
+  /** How the page lays its candidates out: `gallery`, `focus` or `compare`. */
+  readonly layout: "gallery" | "focus" | "compare";
+  /** Its candidates, in order, with their labels. */
+  readonly candidates: readonly ChoiceCandidate[];
+  /** The candidate the page shows now, in focus. */
+  readonly current?: string;
+}
+
+/**
+ * Tells the shell's review overlay about a review set the page shows (D23, RV-03), so comments
+ * made on it record its candidate and the overlay can follow the candidate in view. The kit's
+ * `ReviewSet` calls it; a page with its own review set may too. Outside Mostra's shell it does
+ * nothing.
+ */
+export function useReviewSurface(surface: ReviewSurfaceSpec): void {
+  const key = JSON.stringify(surface);
+  useEffect(() => {
+    const spec = JSON.parse(key) as ReviewSurfaceSpec;
+    return showSurface({
+      id: spec.id,
+      layout: spec.layout,
+      candidates: spec.candidates.map((candidate) => ({
+        id: candidate.id,
+        ...(candidate.label !== undefined
+          ? { label: candidate.label.slice(0, CHOICE_LABEL_MAX) }
+          : {}),
+      })),
+      ...(spec.current !== undefined ? { current: spec.current } : {}),
+    });
+  }, [key]);
 }

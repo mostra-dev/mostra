@@ -4,12 +4,12 @@
 
 Every command takes `--json`, which prints one envelope on stdout: `{ "ok": true, "result", "instance", "warnings" }` or `{ "ok": false, "error", "warnings" }`. Streaming commands print one envelope per line, the last one carrying `result` or `error`. Logs and progress go to stderr. Without a terminal, or with `--json`, no command asks a question.
 
-Commands: `add`, `daemon`, `dev`, `docs`, `doctor`, `export`, `gc`, `host`, `list`, `login`, `logout`, `mcp`, `new`, `open`, `pause`, `plugin`, `publish`, `push`, `results`, `resume`, `roster`, `run`, `secret`, `share`, `state`, `status`, `telemetry`, `verify`, `wait`.
+Commands: `add`, `daemon`, `demo`, `dev`, `docs`, `doctor`, `export`, `gc`, `host`, `list`, `login`, `logout`, `mcp`, `new`, `open`, `pause`, `plugin`, `publish`, `push`, `results`, `resume`, `review`, `roster`, `run`, `secret`, `share`, `state`, `status`, `telemetry`, `theme`, `verify`, `wait`.
 
 ## mostra new
 
 ```text
-Create an artifact in an empty directory, with a generated ID.
+Create an artifact in an empty directory, with a generated ID, or from a template.
 
 Usage:
   mostra new <dir> [flags]
@@ -18,8 +18,8 @@ Arguments:
   <dir>                        The directory to create it in; it must be empty or not exist.
 
 Flags:
-  --title <text>               The artifact's title. Default: the directory's name.
-  --template <family>          Start from a template (templates arrive in a later release).
+  --title <text>               The artifact's title. Default: the directory's name, or the template's own.
+  --template <name>            Start from a template that passes verify as it is: date-poll, panel, proposal, questionnaire, review, inbox, dashboard, tasks, demo, custom (mostra docs templates says what each is for).
   --request-id <id>            Make a retry return the first attempt's result.
 
 Global flags:
@@ -39,7 +39,7 @@ Exit codes:
   4  timeout (--timeout passed)
 
 Example:
-  mostra new ./sidebar-review --title 'Sidebar review'
+  mostra new ./offsite --template date-poll --title 'Team offsite: pick a date'
 ```
 
 ## mostra dev
@@ -87,6 +87,8 @@ Arguments:
 
 Flags:
   --screenshots <when>         Which screenshots the verdict marks as worth looking at. (on-failure, always, never) Default: on-failure.
+  --theme <theme,…>            Build the page in this theme stack for this verify only, in place of the manifest's kit.theme (mostra theme list).
+  --fix                        Apply the fixes verify finds to the artifact's files, then verify again; `fixed` lists the files changed.
 
 Global flags:
   --json                       Print one JSON envelope on stdout (NDJSON for streams).
@@ -211,6 +213,7 @@ Flags:
   --viewer <ref>               The person the link is for, by your own stable key for them; without it, each link is a viewer of its own.
   --viewer-name <name>         The display name of --viewer.
   --respondent <ref,…>         With --cloud, the people you expect answers from, by your own key for each: each gets a personal link (mostra roster).
+  --keep-hosted-state          With --cloud, keep the shared state the hosted copy already holds instead of carrying this home's there.
   --request-id <id>            Make a retried share return the same share instead of opening another.
 
 Global flags:
@@ -611,6 +614,42 @@ Example:
   mostra results ./sidebar-review
 ```
 
+## mostra review export
+
+```text
+Print an artifact's review: its choices and comment threads, each with where it points and the path of its crop.
+
+Usage:
+  mostra review export <artifact> [flags]
+
+Arguments:
+  <artifact>                   The artifact: its source path or its ID.
+
+Flags:
+  --submission <id>            The review a submission carried instead of the threads as they stand now.
+  --format <format>            Markdown or JSON. Default: Markdown, or JSON with --json. (md, json)
+  --out <dir>                  Write review.md or review.json into this directory, with each crop in crops/.
+
+Global flags:
+  --json                       Print one JSON envelope on stdout (NDJSON for streams).
+  --home <dir>                 Use this Mostra home instead of MOSTRA_HOME or the default.
+  --cwd <dir>                  Resolve relative paths from this directory.
+  --timeout <d>                Give up on the instance after this long (exit 4), such as 30s or 5m.
+  --help                       Show this command's help; with --json, its definition.
+
+Output: ReviewExportResult (mostra docs cli)
+
+Exit codes:
+  0  success
+  1  artifact failure (verify failed, publish refused, the artifact's state refused the request)
+  2  usage error
+  3  environment error (no runtime, browser or socket; the home; an unsupported platform)
+  4  timeout (--timeout passed)
+
+Example:
+  mostra review export ./sidebar-review --out ./review
+```
+
 ## mostra state get
 
 ```text
@@ -764,13 +803,13 @@ Example:
 ## mostra add
 
 ```text
-Add npm packages to an artifact's lockfile, or copy source-pack items (shadcn registry items) into it.
+Add npm packages to an artifact's lockfile, or copy source-pack items (the kit's, or any shadcn registry item) into it.
 
 Usage:
   mostra add <package…> [flags]
 
 Arguments:
-  <package>                    npm specs (name, name@version, name@range, name@tag), or items: a URL, a local .json, owner/repo/item on GitHub, @namespace/item, plugin:<package>/<item>.
+  <package>                    Items: a kit part by name (button, dialog, mostra-questionnaire), a URL, a local .json, owner/repo/item on GitHub, @namespace/item, plugin:<package>/<item>; or npm specs (name, name@version, name@range, name@tag). A bare name the kit has is its item.
 
 Flags:
   --artifact <path|id>         The artifact. Default: the one in the current directory.
@@ -795,7 +834,7 @@ Exit codes:
   4  timeout (--timeout passed)
 
 Example:
-  mostra add recharts@3 --artifact ./dashboard
+  mostra add button dialog --artifact ./review
 ```
 
 ## mostra plugin add
@@ -937,10 +976,76 @@ Example:
   mostra plugin validate ./my-plugin
 ```
 
+## mostra theme list
+
+```text
+List the themes a page can wear (kit.theme): the built-in ones and those an artifact's plugins add.
+
+Usage:
+  mostra theme list [flags]
+
+Flags:
+  --artifact <path|id>         Also list the themes this artifact's plugins add, and the stack it wears.
+
+Global flags:
+  --json                       Print one JSON envelope on stdout (NDJSON for streams).
+  --home <dir>                 Use this Mostra home instead of MOSTRA_HOME or the default.
+  --cwd <dir>                  Resolve relative paths from this directory.
+  --timeout <d>                Give up on the instance after this long (exit 4), such as 30s or 5m.
+  --help                       Show this command's help; with --json, its definition.
+
+Output: ThemeListResult (mostra docs cli)
+
+Exit codes:
+  0  success
+  1  artifact failure (verify failed, publish refused, the artifact's state refused the request)
+  2  usage error
+  3  environment error (no runtime, browser or socket; the home; an unsupported platform)
+  4  timeout (--timeout passed)
+
+Example:
+  mostra theme list --artifact ./review
+```
+
+## mostra theme show
+
+```text
+Show what a theme or a stack sets (faces, every token in light and dark), or what an artifact wears.
+
+Usage:
+  mostra theme show [<theme…>] [flags]
+
+Arguments:
+  <theme>                      A theme, or a stack in order (studio ./brand.css); default: the artifact's own stack.
+
+Flags:
+  --artifact <path|id>         The artifact whose stack to show, or for which to resolve the themes given.
+  --css                        Also print the stylesheet the build takes.
+
+Global flags:
+  --json                       Print one JSON envelope on stdout (NDJSON for streams).
+  --home <dir>                 Use this Mostra home instead of MOSTRA_HOME or the default.
+  --cwd <dir>                  Resolve relative paths from this directory.
+  --timeout <d>                Give up on the instance after this long (exit 4), such as 30s or 5m.
+  --help                       Show this command's help; with --json, its definition.
+
+Output: ThemeShowResult (mostra docs cli)
+
+Exit codes:
+  0  success
+  1  artifact failure (verify failed, publish refused, the artifact's state refused the request)
+  2  usage error
+  3  environment error (no runtime, browser or socket; the home; an unsupported platform)
+  4  timeout (--timeout passed)
+
+Example:
+  mostra theme show arcata --css
+```
+
 ## mostra export
 
 ```text
-Write a published version out of the home, as a portable bundle another home can run.
+Write a published version out of the home: its page as files, one HTML file or a snapshot, or a bundle another home can run.
 
 Usage:
   mostra export <artifact> [flags]
@@ -949,9 +1054,13 @@ Arguments:
   <artifact>                   The artifact: its source path or its ID.
 
 Flags:
-  --as <exporter>              What to write: `bundle`, the version's builds, manifest, lockfile and source; or the ID of an exporter a plugin of the artifact or the home contributes. Default: bundle.
+  --as <exporter>              What to write: `static`, the page as a folder that opens from disk and on any static host; `html`, the page as one file; `snapshot`, the page with its answers and state frozen; `bundle`, the version's builds, manifest, lockfile and source; or the ID of an exporter a plugin of the artifact or the home contributes. Default: bundle.
+  --base <path>                `static` and `snapshot`: the path the folder will be served from (`/my-repo/`); each demo is built again under it, so it works fully there.
+  --strict                     With --as static, html or snapshot: fail, writing nothing, when the export would lose anything its warnings name.
+  --submission <id>            `snapshot`: freeze this submission's answers and state instead of your own answers now.
+  --no-shared-state            `snapshot`: leave the artifact's shared state out, which may hold other people's answers.
   --option <name=value>        An option for a plugin's exporter; its value is read as JSON when it parses.
-  --out <path>                 Where: a new directory, or one archive when it ends in .tar.zst.
+  --out <path>                 Where: a new directory (a bundle or a snapshot: one archive when it ends in .tar.zst; `html`: one file).
   --version <number|id>        The version. Default: the latest.
 
 Global flags:
@@ -971,7 +1080,42 @@ Exit codes:
   4  timeout (--timeout passed)
 
 Example:
-  mostra export ./sidebar-review --out ./sidebar-review.tar.zst
+  mostra export ./sidebar-review --as static --out ./sidebar-review-page
+```
+
+## mostra demo build
+
+```text
+Build an artifact's demos now, as verify and publish do, and report each build with its log when it fails.
+
+Usage:
+  mostra demo build [<path>] [flags]
+
+Arguments:
+  <path>                       The artifact: its source path or its ID. Default: the current directory.
+
+Flags:
+  --demo <name>                One demo, by its name in the manifest.
+  --force                      Build again even when an unchanged build is in the cache.
+
+Global flags:
+  --json                       Print one JSON envelope on stdout (NDJSON for streams).
+  --home <dir>                 Use this Mostra home instead of MOSTRA_HOME or the default.
+  --cwd <dir>                  Resolve relative paths from this directory.
+  --timeout <d>                Give up on the instance after this long (exit 4), such as 30s or 5m.
+  --help                       Show this command's help; with --json, its definition.
+
+Output: DemoBuildResult (mostra docs cli)
+
+Exit codes:
+  0  success
+  1  artifact failure (verify failed, publish refused, the artifact's state refused the request)
+  2  usage error
+  3  environment error (no runtime, browser or socket; the home; an unsupported platform)
+  4  timeout (--timeout passed)
+
+Example:
+  mostra demo build ./launch-review --demo app
 ```
 
 ## mostra run

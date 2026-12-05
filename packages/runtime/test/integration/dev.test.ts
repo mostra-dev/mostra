@@ -19,6 +19,7 @@ import {
 import { join } from "node:path";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { SHORT_LIVED_FIRST_PORT, SHORT_LIVED_LAST_PORT } from "../../src/addressing/index.ts";
 import { Browser as Client, openLink, raw } from "../browser-client.ts";
 import { writeDevFixture } from "../dev-fixture.ts";
 import { GatewayHome, ok } from "../gateway-home.ts";
@@ -98,6 +99,12 @@ describe("mostra dev (VR-08)", () => {
       .toBe("HEADING-ONE");
     // A marker the page keeps unless it loads again.
     const handle = page.frames().find((candidate) => candidate !== page.mainFrame());
+    // Both listeners are short-lived ones: above the lease range and below the dynamic ranges, so
+    // a browser on Windows doesn't collide with a connection in TIME_WAIT there (#95).
+    for (const port of [started.port, Number(new URL(handle?.url() ?? "http://x").port)]) {
+      expect(port).toBeGreaterThanOrEqual(SHORT_LIVED_FIRST_PORT);
+      expect(port).toBeLessThanOrEqual(SHORT_LIVED_LAST_PORT);
+    }
     await handle?.evaluate(() => {
       (window as unknown as { marker: number }).marker = 1;
     });
@@ -111,6 +118,32 @@ describe("mostra dev (VR-08)", () => {
       events.some((event) => event.kind === "built" && event.files?.includes("index.tsx")),
     );
     await page.close();
+  }, 120_000);
+
+  it("previews a page that names no theme in the home's default stack, as publish builds it (Opus review 6)", async () => {
+    const own = join(tempDir("dev-home-theme"), "plain");
+    writeDevFixture(own);
+    // A connection initializes once: each setting of the home's look is a host's own.
+    const look = async (value: Record<string, unknown>): Promise<void> => {
+      const host = await connectTo(gateway.daemon.status.socket as string);
+      ok(await host.call("mostra/initialize", initializeParams({ home: { look: value } })));
+      host.close();
+    };
+    await look({ theme: ["arcata"] });
+    try {
+      const started = ok<{ url: string }>(
+        await client.call("dev/start", { source: { path: own } }, 120_000),
+      );
+      const page = await browser.newPage();
+      await page.goto(started.url);
+      const frame = page.frameLocator("iframe");
+      await expect
+        .poll(() => frame.locator("html").getAttribute("data-theme"), { timeout: 30_000 })
+        .toBe("arcata");
+      await page.close();
+    } finally {
+      await look({});
+    }
   }, 120_000);
 
   it("takes an editor's save that moves the old file aside for a save, and a deletion for a deletion (WP-W2)", async () => {
@@ -544,13 +577,19 @@ describe("mostra dev's packages and leftovers (VR-08)", () => {
           initializeParams({ capabilities: { notifications: ["dev/notify"] } }),
         ),
       );
+      // When the page doesn't show the package, the session's notifications say what it went
+      // through: each restart is a `reloaded`, and #164's page was cut by three in about 3 s.
+      const since = Date.now();
+      const arrivals: string[] = [];
       void (async () => {
         for (;;) {
           const message = await owner
             .next((m) => m.method === "dev/notify", 600_000)
             .catch(() => undefined);
           if (!message) return;
-          events.push((message as unknown as { params: DevEvent }).params);
+          const event = (message as unknown as { params: DevEvent }).params;
+          events.push(event);
+          arrivals.push(`${event.kind} at +${Date.now() - since} ms`);
         }
       })();
       const started = ok<{ url: string; sessionId: string }>(
@@ -596,7 +635,12 @@ describe("mostra dev's packages and leftovers (VR-08)", () => {
               .catch(() => ""),
           { timeout: 20_000 },
         )
-        .toBe("clicks");
+        .toBe("clicks")
+        .catch((error: unknown) => {
+          throw new Error(
+            `${error instanceof Error ? error.message : String(error)}\nThe session's dev/notify: ${arrivals.join(", ")}`,
+          );
+        });
       ok(await owner.call("dev/stop", { sessionId: started.sessionId }));
       owner.close();
     } finally {

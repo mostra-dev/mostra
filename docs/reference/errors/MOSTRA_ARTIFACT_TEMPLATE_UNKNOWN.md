@@ -16,8 +16,8 @@ The template named isn't one this runtime provides. Without a template, Mostra w
 
 ## How to fix it
 
-Leave out the template, or use one of the templates of this release.
+Use one of the templates `mostra docs templates` lists, or leave the template out.
 
 ## Hint
 
-Create the artifact without a template, or use a template this Mostra release provides.
+Use one of this release's templates (`mostra docs templates` lists them), or create the artifact without one.

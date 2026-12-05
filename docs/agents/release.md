@@ -85,6 +85,41 @@ bundles, their `SHA256SUMS` and attestations, and (once a crate is publishable) 
    and `gh secret set PLUGIN_DEPLOY_KEY --env release --repo mostra-dev/mostra < <scratch>/key`,
    then remove the old key (`gh repo deploy-key delete <id> --repo mostra-dev/mostra-plugin`) and
    delete the scratch key. Submitting the plugin to a directory is Mirza's (D147).
+   **Then the docs site** (AX-07, D187): `docs (build)` checks out the release's tag and builds
+   the site with no secret; `docs`, in the `release` environment (only `main` deploys there, as
+   npm's publishing does), checks the built tree's digest and uploads it to the `mostra-docs`
+   Worker with Node.js built-ins alone (`apps/docs/scripts/deploy.ts`, from the same tag). A push
+   to `main` builds the preview the same way into `mostra-docs-preview` (`docs.yml`, the
+   `docs-preview` environment, only `main`), with `noindex` on every response, and deploys the
+   GitHub Pages redirect site. A docs deploy that failed is run again by running the Release
+   workflow by hand on `main` (`gh workflow run release.yml --ref main`): with nothing to publish,
+   it builds and deploys the current release's docs again. No environment deploys from a tag,
+   which anyone who may push can create (the Opus review of WP-26, finding 1).
+   **The Cloudflare token, once** (`node tools/github/settings.ts verify` checks the environments'
+   policies, and reports any environment beyond them): Mirza makes a Cloudflare API token that can
+   only edit the account's Workers scripts and sets it on both environments that deploy a Worker:
+   `gh secret set CLOUDFLARE_API_TOKEN --env release` and `--env docs-preview`; the account's ID
+   is a variable of both (`gh variable set CLOUDFLARE_ACCOUNT_ID --env release` and
+   `--env docs-preview`). After the first production deploy he attaches the custom domain
+   `docs.mostradev.com` to the `mostra-docs` Worker in Cloudflare's dashboard (Workers,
+   `mostra-docs`, Settings, Domains), so the token needs no DNS permission.
+   **The MCP Registry entry, by hand** (`server.json`, `com.mostradev/mostra`; published on the
+   day the listings go out, never by the workflow). Once, Mirza proves the name: with
+   `mcp-publisher` installed (github.com/modelcontextprotocol/registry, its releases) and OpenSSL 3
+   (macOS's own `openssl` is LibreSSL, which lacks Ed25519: `brew install openssl@3`), he makes an
+   Ed25519 key (`openssl genpkey -algorithm Ed25519 -out key.pem`), adds a TXT record on the apex
+   of `mostradev.com` holding `v=MCPv1; k=ed25519; p=<public key, base64>` (its value is what
+   `openssl pkey -in key.pem -pubout -outform DER | tail -c 32 | base64` prints), and keeps the key
+   in his password manager, never here; the apex keeps its other TXT records, and a rotated key's
+   old record comes off. Each listing: from the release's tag, after npm holds
+   `@mostra/cli@<version>` with its `mcpName` (`npm view @mostra/cli@<version> mcpName` prints
+   `com.mostradev/mostra`), `node tools/registry/check.ts` passes, then
+   `MCP_PRIVATE_KEY=<the key's private bytes in hex> mcp-publisher login dns --domain mostradev.com`
+   (the hex is what `openssl pkey -in key.pem -noout -text | sed -n '/priv:/,/pub:/p' | sed '1d;$d' | tr -d ' :
+'`
+   prints) and
+   `mcp-publisher publish`; `curl "https://registry.modelcontextprotocol.io/v0/servers?search=com.mostradev/mostra"`
+   shows the version.
 6. **A failure part-way** finishes by itself, never by hand:
    - **Before the release is published** (a draft, nothing on npm): re-run the failed jobs, or let
      the next push to `main` run; the draft's assets are replaced by that run's, since nothing
@@ -118,8 +153,13 @@ bundles, their `SHA256SUMS` and attestations, and (once a crate is publishable) 
    - a fresh Rust program depending on `mostra-host = "<version>"` spawns an instance on a fresh
      `MOSTRA_CACHE_DIR`: it downloads, checks and caches the pinned bundle;
    - `git ls-remote https://github.com/mostra-dev/mostra-plugin v<version>` names the tag, and
-     `claude plugin validate` passes on a clone of it.
+     `claude plugin validate` passes on a clone of it;
+   - the `Docs` workflow's run at `v<version>` is green, `curl -sI https://docs.mostradev.com/cli.md`
+     answers 200 with `content-type: text/markdown`, `https://docs.mostradev.com/gallery.json`
+     names `<version>`, and a diagnostic's link from the previous release
+     (`https://mostra-dev.github.io/mostra/errors/MOSTRA_CLI_USAGE`) leads to its page there.
 
-**Done when** the `publish`, `plugin-build` and `plugin` jobs are green, the release is published with its 13 assets, every
+**Done when** the `publish`, `plugin-build`, `plugin` and `docs` jobs are green, the release is published with its 13 assets, every
 package of the group shows `<version>` on npm with provenance, `mostra-host` shows `<version>` on
-crates.io, the plugin repository has the tag `v<version>`, and the clean-machine checks passed.
+crates.io, the plugin repository has the tag `v<version>`, the docs site serves `<version>`, and
+the clean-machine checks passed.

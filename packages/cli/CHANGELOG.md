@@ -1,5 +1,115 @@
 # @mostra/cli
 
+## 0.23.0
+
+### Minor Changes
+
+- [#266](https://github.com/mostra-dev/mostra/pull/266) [`923577c`](https://github.com/mostra-dev/mostra/commit/923577c4a66de6992f6950e0b440b2eab5b67d8c) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - `mostra new <dir> --template <name>` starts a page from one of ten templates, each of which passes `mostra verify` as it is: `date-poll`, `panel`, `proposal`, `questionnaire`, `review`, `inbox`, `dashboard`, `tasks`, `demo` and `custom`. The `AGENTS.md` it writes carries the template's own notes, `mostra docs templates` lists them and what each is for, and `artifact_create` takes the same names (`ARTIFACT_TEMPLATES` in `@mostra/protocol`). Diagnostics now link to the docs site at `https://docs.mostradev.com` (`DEFAULT_DOCS_BASE`); links earlier releases made keep working. `@mostra/cli` names its MCP Registry entry (`mcpName`: `com.mostradev/mostra`). The conformance kit adds `longlived.dashboard` and `longlived.tasks`, the long-lived scenarios of a dashboard kept open all week and a team's board.
+
+### Patch Changes
+
+- Updated dependencies [[`923577c`](https://github.com/mostra-dev/mostra/commit/923577c4a66de6992f6950e0b440b2eab5b67d8c)]:
+  - @mostra/protocol@0.23.0
+  - @mostra/mcp@0.23.0
+  - @mostra/sdk@0.23.0
+
+## 0.22.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/sdk@0.22.0
+  - @mostra/mcp@0.22.0
+  - @mostra/protocol@0.22.0
+
+## 0.21.0
+
+### Minor Changes
+
+- [#253](https://github.com/mostra-dev/mostra/pull/253) [`b6384f2`](https://github.com/mostra-dev/mostra/commit/b6384f2a200c1c552a2f94e79466a0899580db50) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Web demos and exports (WP-24, D185). A page shows a front end the project builds, a Vite app, a
+  Next.js static export or any build that writes static files, as a demo: the manifest's `demos` name
+  its source folder, build command and output folder; Mostra builds it at verify and publish (and with
+  `mostra demo build`), checks its output, keeps it with the version and serves it on the artifact's
+  own origin under `/_mostra/demos/<name>/`, with deep links and the review agent; `<WebDemo>` from
+  `@mostra/kit/demo` shows it in a phone, tablet or browser frame. A demo works the same locally,
+  through a share, on a remote server and in every export, and a failed build fails verify with its
+  log. `mostra export --as static | html | snapshot` writes the page's front end as a folder that opens
+  from disk and on any static host (`--base` for a subpath), one HTML file, or a snapshot of its
+  answers and state (`--submission`, `--no-shared-state`); every export names what it loses and what
+  needs a network, never carries server code or secrets, and `--strict` makes its warnings an error.
+  Controls that need the server show themselves unavailable in an export: `useAction().available`,
+  `useLive().frozen` and `ActionButton` from `@mostra/kit/action`.
+
+### Patch Changes
+
+- Updated dependencies [[`b6384f2`](https://github.com/mostra-dev/mostra/commit/b6384f2a200c1c552a2f94e79466a0899580db50)]:
+  - @mostra/protocol@0.21.0
+  - @mostra/mcp@0.21.0
+  - @mostra/sdk@0.21.0
+
+## 0.20.0
+
+### Minor Changes
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`12b5b07`](https://github.com/mostra-dev/mostra/commit/12b5b0796ee09e6aa50e0410679c049f9df71795) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The review layer (WP-20): comments pinned on any content in the shell's overlay, with replies, resolve and reopen, mentions, every anchor layer and a crop of each place; review sets in `@mostra/kit/review` (gallery, focus, synchronized compare with a difference view, and the trusted Choose); `registerAnchorProvider` and `useReviewSurface` in `@mostra/react`; `mostra review export`; and the `reviews` and `capture` host ports.
+
+### Patch Changes
+
+- Updated dependencies [[`4540c0c`](https://github.com/mostra-dev/mostra/commit/4540c0c335822da6e1cb757db1e1e7bdc9a29b23), [`c06fa31`](https://github.com/mostra-dev/mostra/commit/c06fa31bed473eddc348b3cc0bc638c0f7a1ff47), [`b4d39b0`](https://github.com/mostra-dev/mostra/commit/b4d39b033760a8b80ee615f0d46b04ad09d61ee9), [`a875be6`](https://github.com/mostra-dev/mostra/commit/a875be602f53c33b1787f2314453b18d71427d22), [`3c8737c`](https://github.com/mostra-dev/mostra/commit/3c8737c3ff4ac1ed846ce2ca146b91afc5ea7ce0), [`8720320`](https://github.com/mostra-dev/mostra/commit/87203205993c53e10f5d61167751d6725b2bc849)]:
+  - @mostra/protocol@0.20.0
+  - @mostra/sdk@0.20.0
+  - @mostra/mcp@0.20.0
+
+## 0.19.1
+
+### Patch Changes
+
+- [#238](https://github.com/mostra-dev/mostra/pull/238) [`3a96864`](https://github.com/mostra-dev/mostra/commit/3a96864505ae04caabca491d06195730e91da605) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Mostra's plugin repository, `mostra-dev/mostra-plugin`, has a folder for Claude's plugin directory, `claude-directory/`: the Agent Skill, its example artifacts as Markdown files, and Mostra's remote MCP server, built from the same source as the full plugin by every release. The full plugin at the repository's root, with its local MCP server, is unchanged.
+- Updated dependencies []:
+  - @mostra/mcp@0.19.1
+  - @mostra/protocol@0.19.1
+  - @mostra/sdk@0.19.1
+
+## 0.19.0
+
+### Minor Changes
+
+- [#215](https://github.com/mostra-dev/mostra/pull/215) [`837f993`](https://github.com/mostra-dev/mostra/commit/837f99365ce1c2de2c05095841a68d4942116982) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Writing with the kit (WP-18, D181). `mostra theme list` and `mostra theme show` (host methods `theme/list` and `theme/show`) show the themes a page can wear and what each sets; `mostra verify --theme <stack>` tries another look for one run, and the verdict names the theme a page was built in. Verify's lint names churned APIs with their fix (`MOSTRA_LINT_API_CHANGED`: `framer-motion`, `react-router-dom`, `reactflow`, TanStack Table 8, Zod 3's string formats, Mermaid's deprecated calls, Tailwind 3's classes and directives, shadcn's old `cn` helper), the other base's idiom (`MOSTRA_KIT_WRONG_BASE`, from the type check's TS2322) and Tailwind CSS that Tailwind never reads (`MOSTRA_KIT_CSS_UNPROCESSED`); `mostra verify --fix` writes those fixes and verifies again. `mostra new` writes the theme into the manifest. Verify no longer calls a radio already holding its value unbound ([#158](https://github.com/mostra-dev/mostra/issues/158)). `mostra add <name>` asks the instance which bare names are the kit's items (`pack/kit`), so a command naming only npm packages reaches `deps/add` with its result as before; a home's default stack (`HomeConfig.look.theme`) names built-in themes and `"host"` only, and `mostra dev` and `theme/show` build the stack publish builds. Verify names an unbound editable element again.
+
+### Patch Changes
+
+- Updated dependencies [[`bded22e`](https://github.com/mostra-dev/mostra/commit/bded22e24edaa22b8658cb452c06f33c0e71ccbb), [`837f993`](https://github.com/mostra-dev/mostra/commit/837f99365ce1c2de2c05095841a68d4942116982), [`837f993`](https://github.com/mostra-dev/mostra/commit/837f99365ce1c2de2c05095841a68d4942116982)]:
+  - @mostra/sdk@0.19.0
+  - @mostra/protocol@0.19.0
+  - @mostra/mcp@0.19.0
+
+## 0.18.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/sdk@0.18.0
+  - @mostra/mcp@0.18.0
+  - @mostra/protocol@0.18.0
+
+## 0.17.0
+
+### Patch Changes
+
+- Updated dependencies [[`71369f3`](https://github.com/mostra-dev/mostra/commit/71369f338e2c395c0c58515cc60dc81f4e371a4c)]:
+  - @mostra/mcp@0.17.0
+  - @mostra/protocol@0.17.0
+  - @mostra/sdk@0.17.0
+
+## 0.16.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/sdk@0.16.0
+  - @mostra/mcp@0.16.0
+  - @mostra/protocol@0.16.0
+
 ## 0.15.2
 
 ### Patch Changes

@@ -12,7 +12,7 @@ import type { FrameTicket, HostedChrome } from "@mostra/protocol";
 import { type FormEvent, type ReactElement, useEffect, useId, useRef, useState } from "react";
 import { nameViewer, report, signInStart } from "./api.ts";
 import { currentAppearance, toggleAppearance } from "./appearance.ts";
-import { keepSignIn, pkcePair, sessionUnstored } from "./hosted.ts";
+import { keepSignIn, pkcePair, sessionUnstored, signedOutHere } from "./hosted.ts";
 import {
   CloseIcon,
   FlagIcon,
@@ -25,48 +25,134 @@ import {
   UnfoldIcon,
   VerifiedIcon,
 } from "./icons.tsx";
-import { CHROME_WORDS, HOSTED_WORDS, STATUS_WORDS } from "./words.ts";
+import { CHROME_WORDS, DELIVERY_WORDS, HOSTED_WORDS, STATUS_WORDS } from "./words.ts";
 
 /** What the status beside Submit shows (D171 item 7). */
 export type StatusKind = keyof typeof STATUS_WORDS;
 
+/** One host's delivery of the submission, as the status's details list it (IN-13). */
+export interface DeliveryLine {
+  readonly key: string;
+  /** `delivered`, `pending`, `rejected` or `undeliverable`. */
+  readonly state: string;
+  readonly text: string;
+}
+
+/** The kinds that tell where a submission stands rather than where the draft does. */
+const SUBMISSION_KINDS: ReadonlySet<StatusKind> = new Set([
+  "sent",
+  "submitted",
+  "pending",
+  "delivered",
+  "undeliverable",
+]);
+
+/** The tick of a submission that is in, and the mark of one a host couldn't take. */
+function StatusMark(props: { readonly kind: StatusKind }): ReactElement | null {
+  if (props.kind === "undeliverable") {
+    return (
+      <svg viewBox="0 0 16 16" focusable="false" aria-hidden="true">
+        <path
+          d="M8 4.5v4.2M8 11.2v.3"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  if (props.kind === "pending") return null;
+  if (!SUBMISSION_KINDS.has(props.kind)) return null;
+  return (
+    <svg viewBox="0 0 16 16" focusable="false" aria-hidden="true">
+      <path
+        d="M4.8 8.2l2.1 2.1 4.3-4.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 /**
  * The status: one small shape whose form and colour change together (a dot when saved, a ring
- * while saving, a diamond offline or in conflict, a tick once sent), its words for screen readers
- * and on hover, and on a phone beside it. `save` is the rail's save state for whoever reads
- * `data-mostra-save`; a second, quiet copy (the folded chrome's) carries neither it nor a live
- * region.
+ * while saving, a diamond offline or in conflict, a tick once submitted and delivered, a ring with
+ * a tick while delivery waits, a mark when a host couldn't take it), its words for screen readers
+ * and on hover, and beside it on a phone and once a submission is in. Once one is, it is also the
+ * way to what the receipt used to say (D175 item 12): each host's delivery and a stale view's note,
+ * in a small panel. `save` is the rail's save state for whoever reads `data-mostra-save`; a second,
+ * quiet copy (the folded chrome's) carries neither it nor a live region.
  */
 export function StatusIndicator(props: {
   readonly kind: StatusKind;
   readonly words?: string;
   readonly save?: string;
   readonly quiet?: boolean;
+  /** Each host's delivery, for the details. */
+  readonly deliveries?: readonly DeliveryLine[];
+  /** A stale view's note, for the details. */
+  readonly stale?: string;
 }): ReactElement {
   const words = props.words ?? STATUS_WORDS[props.kind];
+  const detailsId = useId();
+  const [open, setOpen] = useState(false);
+  const submission = SUBMISSION_KINDS.has(props.kind);
+  const details =
+    !props.quiet &&
+    submission &&
+    ((props.deliveries?.length ?? 0) > 0 || props.stale !== undefined);
+  const shape = (
+    <span className={`mostra-dot mostra-dot-${props.kind}`} aria-hidden="true">
+      <StatusMark kind={props.kind} />
+    </span>
+  );
   return (
     <div
       className="mostra-status"
       data-mostra-save={props.save}
       data-mostra-status={props.kind}
+      data-mostra-submission={submission && !props.quiet ? props.kind : undefined}
+      data-open={open ? "" : undefined}
       role={props.quiet ? undefined : "status"}
-      title={words}
+      title={details ? undefined : words}
     >
-      <span className={`mostra-dot mostra-dot-${props.kind}`} aria-hidden="true">
-        {props.kind === "sent" && (
-          <svg viewBox="0 0 16 16" focusable="false" aria-hidden="true">
-            <path
-              d="M4.8 8.2l2.1 2.1 4.3-4.6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        )}
-      </span>
-      <span className="mostra-status-words">{words}</span>
+      {details ? (
+        <button
+          type="button"
+          className="mostra-status-button"
+          aria-expanded={open}
+          aria-controls={detailsId}
+          title={DELIVERY_WORDS.details}
+          onClick={() => setOpen(!open)}
+        >
+          {shape}
+          <span className="mostra-status-words">{words}</span>
+        </button>
+      ) : (
+        <>
+          {shape}
+          <span className="mostra-status-words">{words}</span>
+        </>
+      )}
+      {details && (
+        <div className="mostra-status-details" id={detailsId} hidden={!open}>
+          <ul>
+            {(props.deliveries ?? []).map((line) => (
+              <li key={line.key} data-mostra-delivery={line.state}>
+                {line.text}
+              </li>
+            ))}
+          </ul>
+          {props.stale !== undefined && (
+            <p className="mostra-status-stale" data-mostra-stale="">
+              {props.stale}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -143,19 +229,24 @@ export function SenderLine(props: { readonly chrome: HostedChrome }): ReactEleme
 }
 
 /**
- * Who this browser is to the page, and the sign-in that names the person (INTERFACES §18.4): pill
- * buttons in the bar on a computer; on a phone, one button that opens them as a sheet.
+ * Who this browser is to the page, and the sign-in that names the person (INTERFACES §18.4), or
+ * once signed in, the sign-out that takes the name off (MT-06): pill buttons in the bar on a
+ * computer; on a phone, one button that opens them as a sheet.
  */
 export function ViewerChip(props: {
   readonly chrome: HostedChrome;
   readonly apiBase: string;
   readonly csrf: string;
   readonly routeId: string;
+  /** Signs this page out: its session goes back to this browser's anonymous viewer (MT-06). */
+  readonly onSignOut: () => Promise<void>;
 }): ReactElement {
   const { viewer, signIn } = props.chrome;
   const bodyId = useId();
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   // An anonymous viewer may give a name, shown to the page's owner as not verified (D165 item 8).
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState(viewer.name ?? "");
@@ -178,7 +269,14 @@ export function ViewerChip(props: {
   const start = async (): Promise<void> => {
     try {
       const { verifier, challenge } = await pkcePair();
-      const started = await signInStart(props.apiBase, props.csrf, challenge);
+      // After a sign-out here, the sign-in asks the person to name themselves again, whoever the
+      // server still has signed in in this browser (MT-06).
+      const started = await signInStart(
+        props.apiBase,
+        props.csrf,
+        challenge,
+        signedOutHere(props.routeId) ? "consent" : undefined,
+      );
       const kept = keepSignIn({
         routeId: props.routeId,
         verifier,
@@ -190,6 +288,17 @@ export function ViewerChip(props: {
       location.assign(started.url);
     } catch {
       setFailed(true);
+    }
+  };
+  const signOut = async (): Promise<void> => {
+    setSigningOut(true);
+    setSignOutFailed(false);
+    try {
+      await props.onSignOut();
+    } catch {
+      setSignOutFailed(true);
+    } finally {
+      setSigningOut(false);
     }
   };
   // Sign-in leaves the page and comes back to a session it reads from storage: with none stored
@@ -248,6 +357,17 @@ export function ViewerChip(props: {
             <span className="mostra-pill-text">{viewer.name ?? ""}</span>
           </span>
         )}
+        {viewer.kind === "account" && (
+          <button
+            type="button"
+            className="mostra-pill"
+            data-mostra-sign-out=""
+            disabled={signingOut}
+            onClick={() => void signOut()}
+          >
+            {HOSTED_WORDS.signOut}
+          </button>
+        )}
         {offerSignIn && (
           <button
             type="button"
@@ -288,6 +408,11 @@ export function ViewerChip(props: {
         {failed && (
           <span role="alert" className="mostra-warn">
             {HOSTED_WORDS.signInFailed}
+          </span>
+        )}
+        {signOutFailed && (
+          <span role="alert" className="mostra-warn">
+            {HOSTED_WORDS.signOutFailed}
           </span>
         )}
       </div>
@@ -353,7 +478,7 @@ export function MadeWith(props: { readonly chrome: HostedChrome }): ReactElement
     <>
       <MostraMark />
       <span className="mostra-sr">{HOSTED_WORDS.madeWithPrefix}</span>
-      <b>Mostra</b>
+      <b className="mostra-footer-words">Mostra</b>
       <span className="mostra-made-line">{HOSTED_WORDS.madeWith}</span>
     </>
   );
@@ -420,13 +545,15 @@ export function HostedFooter(props: {
         type="button"
         className="mostra-footer-item mostra-footer-link"
         data-mostra-report=""
+        title={HOSTED_WORDS.reportTitle}
         onClick={() => {
           setOutcome(undefined);
           setOpen(true);
         }}
       >
         <FlagIcon />
-        {HOSTED_WORDS.report}
+        {/* On a phone the flag stands alone, its word kept for screen readers. */}
+        <span className="mostra-footer-words">{HOSTED_WORDS.report}</span>
       </button>
       <span role="status" className="mostra-footer-item" data-mostra-report-outcome={outcome}>
         {outcome === "sent"
@@ -492,5 +619,20 @@ export function HostedFooter(props: {
         </form>
       </dialog>
     </footer>
+  );
+}
+
+/**
+ * What a page shows while it opens (#289): a quiet mark and a line, fading in after a moment so a
+ * page that opens at once never flashes it, over the frame until the page says it is ready (and
+ * on the shell's own page until the frame is made, where `index.html` shows the mark from the
+ * first paint). Pointer events pass through it.
+ */
+export function PageLoading(props: { readonly label: string }): ReactElement {
+  return (
+    <div className="mostra-loading" role="status" aria-live="polite" data-mostra-loading="">
+      <span className="mostra-loading-mark" aria-hidden="true" />
+      <span className="mostra-loading-text">{props.label}</span>
+    </div>
   );
 }

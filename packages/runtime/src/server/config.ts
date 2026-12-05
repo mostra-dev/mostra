@@ -5,6 +5,7 @@
  * never code (D137, D165 item 0a): the dossier and this code name only `example` hosts.
  */
 import { readFileSync } from "node:fs";
+import { isIP } from "node:net";
 import { createDiagnostic, Duration, RpcError } from "@mostra/protocol";
 import { safeHref } from "@mostra/themes";
 import * as z from "zod";
@@ -108,6 +109,45 @@ export function verifierLabel(label: unknown): string | undefined {
   return label;
 }
 
+/**
+ * A Client ID Metadata Document client the server's operator vouches for (MT-05): the consent page
+ * names it by `name`, as the server's own, never "unverified". Its redirect URIs still come from its
+ * document, and consent is still asked once per account.
+ */
+export interface OperatorClient {
+  /** The client's ID: its metadata document's `https:` URL, exactly as the client sends it. */
+  readonly clientId: string;
+  /** What the consent page calls it. */
+  readonly name: string;
+}
+
+/**
+ * A client ID that names a metadata document (`https:` with a path and no fragment, on a name: a
+ * document is never fetched from an address, MT-05's review), written as the URL normalizes it
+ * (a lower-case host, no default port, no `.` or `..`), since a client's `client_id` is matched
+ * with it once normalized.
+ */
+const MetadataClientId: z.ZodType<string> = z.string().refine(
+  (value) => {
+    try {
+      const url = new URL(value);
+      return (
+        url.href === value &&
+        url.protocol === "https:" &&
+        url.pathname.length > 1 &&
+        url.hash === "" &&
+        isIP(url.hostname.replace(/^\[|\]$/g, "")) === 0
+      );
+    } catch {
+      return false;
+    }
+  },
+  {
+    message:
+      "must be a metadata document's https: URL on a host name, with a path, written in its normal form",
+  },
+);
+
 /** Claim names that would reach an object's prototype rather than a key of its own. */
 const RESERVED_CLAIMS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -139,9 +179,22 @@ export interface RemoteServerConfig {
   readonly homes?: { readonly idleCloseMinutes?: number | undefined } | undefined;
   readonly framing?: { readonly frameAncestors: "'none'" } | undefined;
   readonly operator?: string | undefined;
+  /**
+   * How each chat host shows pages and what a quota message there may say (D160), by the host
+   * name its OAuth client redirects to (`claude.ai`); the operator's `policy.chatHost` answers
+   * first.
+   */
   readonly chatHosts?: Record<string, unknown> | undefined;
+  /** The operator's own clients, named as the server's own on the consent page (MT-05). */
+  readonly operatorClients?: OperatorClient[] | undefined;
   /** How the server's own pages look and name themselves (D171). */
   readonly appearance?: AppearanceConfig | undefined;
+  /**
+   * The operator's metering (MT-06): how long a window of counters lasts, in seconds. A length
+   * that divides an hour, at most 3,600, 60 by default; windows start on its multiples since the
+   * epoch.
+   */
+  readonly metering?: { readonly windowSeconds?: number | undefined } | undefined;
 }
 
 /** The schema of {@link RemoteServerConfig}. */
@@ -205,7 +258,26 @@ const Config: z.ZodType<RemoteServerConfig> & { readonly shape: Record<string, u
     homes: z.strictObject({ idleCloseMinutes: z.number().positive().optional() }).optional(),
     framing: z.strictObject({ frameAncestors: z.literal("'none'") }).optional(),
     operator: z.string().optional(),
+    // Read as openly as before (D32): `chat-hosts.ts` uses the entries it can and logs the rest.
     chatHosts: z.record(z.string(), z.unknown()).optional(),
+    metering: z
+      .strictObject({
+        windowSeconds: z
+          .int()
+          .min(60)
+          .max(3_600)
+          .refine((seconds) => seconds % 60 === 0 && 3_600 % seconds === 0, {
+            message:
+              "must be whole minutes that divide an hour (60, 120, 180, 240, 300, 360, 600, 720, 900, 1200, 1800 or 3600)",
+          })
+          .optional(),
+      })
+      .optional(),
+    operatorClients: z
+      .array(z.strictObject({ clientId: MetadataClientId, name: PageName }))
+      .min(1)
+      .max(16)
+      .optional(),
     appearance: z
       .strictObject({
         theme: z.enum(["studio", "mostra"]).optional(),
@@ -321,6 +393,24 @@ export function readServerConfig(file: string | undefined, env: Environment): Re
   }
   if (new Set(domains).size !== domains.length) {
     throw invalid("The configuration key `domains` names one domain twice.");
+  }
+  const clients = (config.operatorClients ?? []).map((client) => client.clientId);
+  const twice = clients.findIndex((client, index) => clients.indexOf(client) !== index);
+  if (twice >= 0) {
+    throw invalid(
+      `The configuration key \`operatorClients.${twice}.clientId\` names a client an earlier entry names.`,
+    );
+  }
+  // A document on a user-content domain is a tenant's (or a hosted shell's own client): never one
+  // the operator can vouch for (MT-05's review).
+  const tenant = clients.findIndex((client) => {
+    const host = new URL(client).host;
+    return domains.some((domain) => host === domain || host.endsWith(`.${domain}`));
+  });
+  if (tenant >= 0) {
+    throw invalid(
+      `The configuration key \`operatorClients.${tenant}.clientId\` is on a user-content domain, whose pages are the tenants'.`,
+    );
   }
   return config;
 }

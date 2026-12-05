@@ -8,7 +8,6 @@
 
 import { type ReactElement, useEffect, useState } from "react";
 import {
-  type Access,
   type Conflict,
   exchange,
   type FrameTicket,
@@ -18,10 +17,20 @@ import {
   type ShellSession,
   signInFinish,
 } from "./api.ts";
-import { enterRoute, forgetSession, keepSession, takeSignIn } from "./hosted.ts";
+import { bootMark } from "./boot-marks.ts";
+import { PageLoading } from "./chrome.tsx";
+import {
+  clearSignedOut,
+  enterRoute,
+  forgetSession,
+  keepSession,
+  takeSignIn,
+  takeSignOut,
+} from "./hosted.ts";
 import { type Credential, credentialFrom, parseTarget, type ShellTarget } from "./location.ts";
-import { describeAccess, explain } from "./messages.ts";
+import { describeLink, explain, prefersOffered } from "./messages.ts";
 import { mark, ViewerPage } from "./viewer.tsx";
+import { LOADING_WORDS } from "./words.ts";
 
 /**
  * What the shell exposes on `<html>` for people's tools and Mostra's tests: `data-shell` is
@@ -83,6 +92,7 @@ async function signInReturn(): Promise<State> {
   try {
     const session = await readSession(apiBase);
     await signInFinish(apiBase, session.csrf, { code, verifier: pending.verifier, state });
+    clearSignedOut(pending.routeId);
   } catch {
     return { kind: "error", code: "SIGN_IN_FAILED" };
   }
@@ -94,6 +104,14 @@ async function signInReturn(): Promise<State> {
 /** Opens the page: exchanges the link's token, or reads the session the browser has. */
 async function open(): Promise<State> {
   if (location.pathname === "/_mostra/signin") return signInReturn();
+  // Back from the API origin's own sign-out (MT-06): to the page that started it, once.
+  if (location.pathname === "/_mostra/signed-out") {
+    const back = takeSignOut(new URLSearchParams(location.search).get("state"));
+    history.replaceState(null, "", location.pathname);
+    if (back === undefined) return { kind: "error", code: "SIGN_OUT_RETURN" };
+    location.replace(back);
+    return { kind: "loading" };
+  }
   const target = parseTarget(location.pathname);
   if (!target) return { kind: "error", code: "NO_ARTIFACT" };
   const token = credentialFrom(location.hash);
@@ -104,10 +122,12 @@ async function open(): Promise<State> {
   const strip = (): void => history.replaceState(null, "", location.pathname + location.search);
   if (token !== undefined && target.routeId === undefined) strip();
   try {
+    bootMark("session-asked");
     const session =
       token !== undefined
         ? await exchange(target.apiBase, token, false, target.routeId)
         : await readSession(target.apiBase);
+    bootMark("session-read");
     if (target.routeId !== undefined && token !== undefined) {
       const kept = session.session !== undefined && keepSession(session.session);
       if (kept) strip();
@@ -134,27 +154,45 @@ async function open(): Promise<State> {
   }
 }
 
-/** The choice between the link the browser has and the link just opened (D98 item 8). */
+/**
+ * The choice between the link the browser has and the link just opened (D98 item 8). Each says
+ * whose it is; when the opened link is someone's personal link and the open one isn't, using it
+ * is the first choice, since keeping a shared link answers as nobody in particular (#184).
+ */
 function Choice(props: {
-  readonly current: Access;
-  readonly offered: Access;
+  readonly current: Conflict["current"];
+  readonly offered: Conflict["offered"];
   readonly onKeep: () => void;
   readonly onReplace: () => void;
 }): ReactElement {
+  const personalFirst = prefersOffered(props);
+  const keep = (
+    <button
+      key="keep"
+      type="button"
+      className={personalFirst ? "mostra-button" : "mostra-button mostra-primary"}
+      onClick={props.onKeep}
+    >
+      Keep the link I have
+    </button>
+  );
+  const replace = (
+    <button
+      key="replace"
+      type="button"
+      className={personalFirst ? "mostra-button mostra-primary" : "mostra-button"}
+      onClick={props.onReplace}
+    >
+      {personalFirst ? "Use the personal link" : "Use the new link"}
+    </button>
+  );
   return (
     <main className="mostra-shell mostra-notice">
       <div className="mostra-card">
         <h1>This artifact is already open here with another link</h1>
-        <p>The link you have open: {describeAccess(props.current)}</p>
-        <p>The link you just opened: {describeAccess(props.offered)}</p>
-        <div className="mostra-actions">
-          <button type="button" className="mostra-button mostra-primary" onClick={props.onKeep}>
-            Keep the link I have
-          </button>
-          <button type="button" className="mostra-button" onClick={props.onReplace}>
-            Use the new link
-          </button>
-        </div>
+        <p>The link you have open: {describeLink(props.current)}</p>
+        <p>The link you just opened: {describeLink(props.offered)}</p>
+        <div className="mostra-actions">{personalFirst ? [replace, keep] : [keep, replace]}</div>
       </div>
     </main>
   );
@@ -170,9 +208,22 @@ export function Shell(): ReactElement {
   };
   useEffect(() => {
     mark("loading");
+    // A page the browser brings back from its back/forward cache shows what it showed when it was
+    // left: a viewer since signed out (MT-06), a ticket long spent. A hosted shell starts again.
+    const restored = (event: PageTransitionEvent): void => {
+      if (event.persisted && location.pathname.startsWith("/a/rte_")) location.reload();
+    };
+    window.addEventListener("pageshow", restored);
     void open().then(show);
+    return () => window.removeEventListener("pageshow", restored);
   }, []);
-  if (state.kind === "loading") return <main className="mostra-shell" aria-busy="true" />;
+  if (state.kind === "loading") {
+    return (
+      <main className="mostra-shell" aria-busy="true">
+        <PageLoading label={LOADING_WORDS.page} />
+      </main>
+    );
+  }
   if (state.kind === "choosing") {
     const { target, token, conflict } = state;
     const choose = (session: Promise<ShellSession>): void => {

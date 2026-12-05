@@ -3,7 +3,8 @@
  * documentation: its frontmatter meets the Agent Skills specification (agentskills.io), every
  * relative link and anchor resolves, every `mostra …` it shows parses under the command
  * definitions, every author-facing export and every command an author uses is documented, and the
- * examples carry the baseline stylesheet unchanged. Mechanism only: the prose is Mirza's to accept
+ * examples wear a theme they name, built into them rather than copied (D181 item 2). Mechanism
+ * only: the prose is Mirza's to accept
  * (D149), never tested by its wording.
  */
 import { readdirSync, readFileSync } from "node:fs";
@@ -111,6 +112,7 @@ const OTHER_HOOKS: Readonly<Record<string, string>> = {
   useReactTable: "TanStack Table 8's, named as what not to write",
   useReducedMotion: "Motion's",
   useFieldArray: "react-hook-form's",
+  useTokens: "the kit's (`@mostra/kit/tokens`, re-exported by `@mostra/kit/scene`)",
 };
 
 /** The names of Mostra's MCP tools this release serves (D164). */
@@ -290,14 +292,94 @@ describe("the Agent Skill (AX-06)", () => {
       expect(COMMANDS.map(commandName)).toContain(name);
   });
 
-  it("gives every example the baseline stylesheet unchanged", () => {
-    const studio = read("assets/studio.css");
+  it("has every example name its theme, with no copy of a theme's stylesheet", () => {
     const examples = readdirSync(join(SKILL, "assets", "examples"));
     expect(examples.length).toBeGreaterThan(0);
     for (const example of examples) {
-      const css = join(SKILL, "assets", "examples", example, "styles.css");
-      expect(readFileSync(css, "utf8"), relative(SKILL, css)).toBe(studio);
+      const dir = join(SKILL, "assets", "examples", example);
+      expect(read(relative(SKILL, join(dir, "index.tsx"))), example).toMatch(/kit: \{[^}]*theme: /);
+      // A theme is built into the page from its stack: no example carries one as a stylesheet.
+      for (const file of readdirSync(dir).filter((name) => name.endsWith(".css"))) {
+        expect(read(relative(SKILL, join(dir, file))), `${example}/${file}`).not.toContain(
+          "@theme",
+        );
+      }
     }
+  });
+});
+
+describe("the templates' notes (AU-06, AX-06)", () => {
+  // Each template's AGENTS.md is the first thing an agent reads in a page made from it: its
+  // commands parse, and it names only flags, conditions, topics, tools and hooks this release has.
+  const TEMPLATES = join(REPO, "templates");
+  const notes = readdirSync(TEMPLATES).map((name) => ({
+    name,
+    text: readFileSync(join(TEMPLATES, name, "AGENTS.md"), "utf8"),
+  }));
+
+  it("show only commands that exist, with flags they take", () => {
+    const shown = notes.flatMap(({ name, text }) =>
+      shownCommands(text).map((command) => ({ name, command })),
+    );
+    expect(shown.length).toBeGreaterThan(20);
+    expect(shown.filter(({ command }) => !parsesAsShown(command))).toEqual([]);
+  });
+
+  it("name only what this release has", () => {
+    const topics = new Set(docsIndex().map((topic) => topic.topic));
+    expect(topics).toContain("templates");
+    const mostra = new Set(authorExports());
+    const problems = notes.flatMap(({ name, text }) =>
+      [
+        ...flagProblems(text),
+        ...shownCommands(text).flatMap((command) => shownProblem(command, topics) ?? []),
+        ...[...text.matchAll(/\buse[A-Z][A-Za-z0-9]*\b/g)]
+          .map((match) => match[0])
+          .filter((hook) => !mostra.has(hook) && !(hook in OTHER_HOOKS))
+          .map((hook) => `${hook} isn't a hook @mostra/react exports`),
+      ].map((problem) => `templates/${name}: ${problem}`),
+    );
+    expect(problems).toEqual([]);
+  });
+});
+
+describe("the docs site's own pages (AX-07)", () => {
+  // The hand-written pages of docs.mostradev.com show commands people and agents run as written:
+  // each parses, and names only flags, conditions, topics, tools and hooks this release has.
+  const CONTENT = join(REPO, "apps", "docs", "src", "content", "docs");
+  const pages = [
+    "index.md",
+    "quickstart.md",
+    "remote-servers.md",
+    "teams.md",
+    "hosted.md",
+    "security.md",
+  ]
+    .concat(readdirSync(join(CONTENT, "how-to")).map((name) => `how-to/${name}`))
+    .map((name) => ({ name, text: readFileSync(join(CONTENT, name), "utf8") }));
+
+  it("show only commands that exist, with flags they take", () => {
+    const shown = pages.flatMap(({ name, text }) =>
+      shownCommands(text).map((command) => ({ name, command })),
+    );
+    expect(shown.length).toBeGreaterThan(20);
+    expect(shown.filter(({ command }) => !parsesAsShown(command))).toEqual([]);
+  });
+
+  it("name only what this release has", () => {
+    const topics = new Set(docsIndex().map((topic) => topic.topic));
+    const mostra = new Set(authorExports());
+    const problems = pages.flatMap(({ name, text }) =>
+      [
+        ...flagProblems(text),
+        ...shownCommands(text).flatMap((command) => shownProblem(command, topics) ?? []),
+        ...[...text.matchAll(/\buse[A-Z][A-Za-z0-9]*\b/g)]
+          .map((match) => match[0])
+          .filter((hook) => !mostra.has(hook) && !(hook in OTHER_HOOKS))
+          .map((hook) => `${hook} isn't a hook @mostra/react exports`),
+      ].map((problem) => `apps/docs/${name}: ${problem}`),
+    );
+    expect(problems).toEqual([]);
   });
 });
 

@@ -3,6 +3,36 @@
 // host-protocol revision 2026-10-10
 
 //! Every method and notification of the host protocol, as the schema lists them.
+///`app/open`.
+#[derive(Clone, Copy, Debug)]
+pub struct AppOpen;
+impl super::Method for AppOpen {
+    const NAME: &'static str = "app/open";
+    const DIRECTION: super::Direction = super::Direction::ClientToInstance;
+    const MUTATING: bool = true;
+    type Params = super::generated::AppOpenParams;
+    type Result = super::generated::AppOpenResult;
+}
+///`app/page`.
+#[derive(Clone, Copy, Debug)]
+pub struct AppPage;
+impl super::Method for AppPage {
+    const NAME: &'static str = "app/page";
+    const DIRECTION: super::Direction = super::Direction::ClientToInstance;
+    const MUTATING: bool = false;
+    type Params = super::generated::AppPageParams;
+    type Result = super::generated::AppPageResult;
+}
+///`app/request`.
+#[derive(Clone, Copy, Debug)]
+pub struct AppRequest;
+impl super::Method for AppRequest {
+    const NAME: &'static str = "app/request";
+    const DIRECTION: super::Direction = super::Direction::ClientToInstance;
+    const MUTATING: bool = true;
+    type Params = super::generated::AppRequestParams;
+    type Result = super::generated::AppRequestResult;
+}
 ///`artifact/create`.
 #[derive(Clone, Copy, Debug)]
 pub struct ArtifactCreate;
@@ -82,6 +112,16 @@ impl super::Method for ArtifactVerify {
     const MUTATING: bool = false;
     type Params = super::generated::ArtifactVerifyParams;
     type Result = super::generated::VerifyVerdict;
+}
+///`demo/build`.
+#[derive(Clone, Copy, Debug)]
+pub struct DemoBuild;
+impl super::Method for DemoBuild {
+    const NAME: &'static str = "demo/build";
+    const DIRECTION: super::Direction = super::Direction::ClientToInstance;
+    const MUTATING: bool = false;
+    type Params = super::generated::DemoBuildParams;
+    type Result = super::generated::DemoBuildResult;
 }
 ///`deps/add`.
 #[derive(Clone, Copy, Debug)]
@@ -173,6 +213,16 @@ impl super::Method for HostedPush {
     type Params = super::generated::HostedPushParams;
     type Result = super::generated::HostedPushResult;
 }
+///`hosted/release`.
+#[derive(Clone, Copy, Debug)]
+pub struct HostedRelease;
+impl super::Method for HostedRelease {
+    const NAME: &'static str = "hosted/release";
+    const DIRECTION: super::Direction = super::Direction::ClientToInstance;
+    const MUTATING: bool = true;
+    type Params = super::generated::HostedReleaseParams;
+    type Result = super::generated::HostedReleaseResult;
+}
 ///`hosted/submission`.
 #[derive(Clone, Copy, Debug)]
 pub struct HostedSubmission;
@@ -243,6 +293,16 @@ impl super::Method for PackAdd {
     type Params = super::generated::PackAddParams;
     type Result = super::generated::PackAddResult;
 }
+///`pack/kit`.
+#[derive(Clone, Copy, Debug)]
+pub struct PackKit;
+impl super::Method for PackKit {
+    const NAME: &'static str = "pack/kit";
+    const DIRECTION: super::Direction = super::Direction::ClientToInstance;
+    const MUTATING: bool = false;
+    type Params = super::generated::PackKitParams;
+    type Result = super::generated::PackKitResult;
+}
 ///`plugin/add`.
 #[derive(Clone, Copy, Debug)]
 pub struct PluginAdd;
@@ -312,6 +372,16 @@ impl super::Method for PortAddressingExternalBase {
     const MUTATING: bool = false;
     type Params = super::generated::PortAddressingExternalBaseParams;
     type Result = super::generated::PortAddressingExternalBaseResult;
+}
+///`port/capture.screenshot`.
+#[derive(Clone, Copy, Debug)]
+pub struct PortCaptureScreenshot;
+impl super::Method for PortCaptureScreenshot {
+    const NAME: &'static str = "port/capture.screenshot";
+    const DIRECTION: super::Direction = super::Direction::InstanceToHost;
+    const MUTATING: bool = false;
+    type Params = super::generated::CaptureRequest;
+    type Result = super::generated::PortCaptureScreenshotResult;
 }
 ///`port/drafts.mirror`.
 #[derive(Clone, Copy, Debug)]
@@ -393,6 +463,16 @@ impl super::Method for PortRelayRun {
     type Params = super::generated::PortRelayRunParams;
     type Result = super::generated::PortRelayRunResult;
 }
+///`port/reviews.mirror`.
+#[derive(Clone, Copy, Debug)]
+pub struct PortReviewsMirror;
+impl super::Method for PortReviewsMirror {
+    const NAME: &'static str = "port/reviews.mirror";
+    const DIRECTION: super::Direction = super::Direction::InstanceToHost;
+    const MUTATING: bool = false;
+    type Params = super::generated::ReviewEnvelope;
+    type Result = ::serde_json::Value;
+}
 ///`port/secrets.get`.
 #[derive(Clone, Copy, Debug)]
 pub struct PortSecretsGet;
@@ -432,6 +512,16 @@ impl super::Method for PortTrustedControlsPolicy {
     const MUTATING: bool = false;
     type Params = super::generated::PortTrustedControlsPolicyParams;
     type Result = super::generated::ControlsPolicy;
+}
+///`relay/author.progress`.
+#[derive(Clone, Copy, Debug)]
+pub struct RelayAuthorProgress;
+impl super::Method for RelayAuthorProgress {
+    const NAME: &'static str = "relay/author.progress";
+    const DIRECTION: super::Direction = super::Direction::ClientToInstance;
+    const MUTATING: bool = false;
+    type Params = super::generated::RelayAuthorProgressParams;
+    type Result = super::generated::RelayAuthorProgressResult;
 }
 ///`relay/call.batch`.
 #[derive(Clone, Copy, Debug)]
@@ -553,6 +643,16 @@ impl super::Method for ResultsList {
     type Params = super::generated::ResultsListParams;
     type Result = super::generated::ResultsListResult;
 }
+///`review/export`.
+#[derive(Clone, Copy, Debug)]
+pub struct ReviewExport;
+impl super::Method for ReviewExport {
+    const NAME: &'static str = "review/export";
+    const DIRECTION: super::Direction = super::Direction::ClientToInstance;
+    const MUTATING: bool = false;
+    type Params = super::generated::ReviewExportParams;
+    type Result = super::generated::ReviewExportResult;
+}
 ///`roster/add`.
 #[derive(Clone, Copy, Debug)]
 pub struct RosterAdd;
@@ -663,6 +763,26 @@ impl super::Method for StatePatch {
     type Params = super::generated::StatePatchParams;
     type Result = super::generated::MutationResult;
 }
+///`theme/list`.
+#[derive(Clone, Copy, Debug)]
+pub struct ThemeList;
+impl super::Method for ThemeList {
+    const NAME: &'static str = "theme/list";
+    const DIRECTION: super::Direction = super::Direction::ClientToInstance;
+    const MUTATING: bool = false;
+    type Params = super::generated::ThemeListParams;
+    type Result = super::generated::ThemeListResult;
+}
+///`theme/show`.
+#[derive(Clone, Copy, Debug)]
+pub struct ThemeShow;
+impl super::Method for ThemeShow {
+    const NAME: &'static str = "theme/show";
+    const DIRECTION: super::Direction = super::Direction::ClientToInstance;
+    const MUTATING: bool = false;
+    type Params = super::generated::ThemeShowParams;
+    type Result = super::generated::ThemeShowResult;
+}
 ///`view/default`.
 #[derive(Clone, Copy, Debug)]
 pub struct ViewDefault;
@@ -747,6 +867,21 @@ impl super::Notification for EventsNotify {
 /// Every method, in name order.
 pub const METHODS: &[super::MethodInfo] = &[
     super::MethodInfo {
+        name: "app/open",
+        direction: super::Direction::ClientToInstance,
+        mutating: true,
+    },
+    super::MethodInfo {
+        name: "app/page",
+        direction: super::Direction::ClientToInstance,
+        mutating: false,
+    },
+    super::MethodInfo {
+        name: "app/request",
+        direction: super::Direction::ClientToInstance,
+        mutating: true,
+    },
+    super::MethodInfo {
         name: "artifact/create",
         direction: super::Direction::ClientToInstance,
         mutating: true,
@@ -783,6 +918,11 @@ pub const METHODS: &[super::MethodInfo] = &[
     },
     super::MethodInfo {
         name: "artifact/verify",
+        direction: super::Direction::ClientToInstance,
+        mutating: false,
+    },
+    super::MethodInfo {
+        name: "demo/build",
         direction: super::Direction::ClientToInstance,
         mutating: false,
     },
@@ -832,6 +972,11 @@ pub const METHODS: &[super::MethodInfo] = &[
         mutating: true,
     },
     super::MethodInfo {
+        name: "hosted/release",
+        direction: super::Direction::ClientToInstance,
+        mutating: true,
+    },
+    super::MethodInfo {
         name: "hosted/submission",
         direction: super::Direction::ClientToInstance,
         mutating: false,
@@ -867,6 +1012,11 @@ pub const METHODS: &[super::MethodInfo] = &[
         mutating: true,
     },
     super::MethodInfo {
+        name: "pack/kit",
+        direction: super::Direction::ClientToInstance,
+        mutating: false,
+    },
+    super::MethodInfo {
         name: "plugin/add",
         direction: super::Direction::ClientToInstance,
         mutating: true,
@@ -898,6 +1048,11 @@ pub const METHODS: &[super::MethodInfo] = &[
     },
     super::MethodInfo {
         name: "port/addressing.externalBase",
+        direction: super::Direction::InstanceToHost,
+        mutating: false,
+    },
+    super::MethodInfo {
+        name: "port/capture.screenshot",
         direction: super::Direction::InstanceToHost,
         mutating: false,
     },
@@ -942,6 +1097,11 @@ pub const METHODS: &[super::MethodInfo] = &[
         mutating: false,
     },
     super::MethodInfo {
+        name: "port/reviews.mirror",
+        direction: super::Direction::InstanceToHost,
+        mutating: false,
+    },
+    super::MethodInfo {
         name: "port/secrets.get",
         direction: super::Direction::InstanceToHost,
         mutating: false,
@@ -959,6 +1119,11 @@ pub const METHODS: &[super::MethodInfo] = &[
     super::MethodInfo {
         name: "port/trustedControls.policy",
         direction: super::Direction::InstanceToHost,
+        mutating: false,
+    },
+    super::MethodInfo {
+        name: "relay/author.progress",
+        direction: super::Direction::ClientToInstance,
         mutating: false,
     },
     super::MethodInfo {
@@ -1022,6 +1187,11 @@ pub const METHODS: &[super::MethodInfo] = &[
         mutating: false,
     },
     super::MethodInfo {
+        name: "review/export",
+        direction: super::Direction::ClientToInstance,
+        mutating: false,
+    },
+    super::MethodInfo {
         name: "roster/add",
         direction: super::Direction::ClientToInstance,
         mutating: true,
@@ -1075,6 +1245,16 @@ pub const METHODS: &[super::MethodInfo] = &[
         name: "state/patch",
         direction: super::Direction::ClientToInstance,
         mutating: true,
+    },
+    super::MethodInfo {
+        name: "theme/list",
+        direction: super::Direction::ClientToInstance,
+        mutating: false,
+    },
+    super::MethodInfo {
+        name: "theme/show",
+        direction: super::Direction::ClientToInstance,
+        mutating: false,
     },
     super::MethodInfo {
         name: "view/default",

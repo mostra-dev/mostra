@@ -25,7 +25,9 @@ import {
   type HostedPushResult,
   type HostedRoute,
   hostedPushMethod,
+  hostedReleaseMethod,
   hostedSubmissionMethod,
+  isLoopbackHost,
   LinkId,
   type ListingEntry,
   type MethodDefinition,
@@ -46,11 +48,23 @@ import {
   SubmissionEnvelope,
   type SubmissionPolicy,
   type SubmissionsDeliverResult,
+  stateGetMethod,
   type VersionPush,
   viewRevokeMethod,
   viewUrlMethod,
 } from "@mostra/protocol";
-import { appendEvent, followEvents, type ImportSource } from "../interaction/index.ts";
+import {
+  appendEvent,
+  followEvents,
+  forgetHostedOrder,
+  holdBehind,
+  type ImportSource,
+  noteMissing,
+  readState,
+  replaceState,
+  type StateSnapshot,
+  waitingMissing,
+} from "../interaction/index.ts";
 import type { Ledger, LedgerDb } from "../ledger/index.ts";
 import type { Environment, Log } from "../log.ts";
 import { renamePathSync } from "../platform/index.ts";
@@ -59,6 +73,7 @@ import { listingDigest } from "../publish/index.ts";
 import type { RemoteShares } from "../share/index.ts";
 import { type Binding, type BindingSession, ownerInitialize, startBinding } from "./binding.ts";
 import { postForm, type RemoteAddress, remoteRequest, testServerAddress } from "./http.ts";
+import { createReimportLine, type ReimportLine, refusedForGood } from "./reimport.ts";
 import { createOwnerRelay, type OwnerRelayOptions } from "./relay.ts";
 
 /** The CLI's client ID at every server's authorization server (D166 item 5). */
@@ -110,16 +125,10 @@ export function serverOrigin(value: string): string {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:")
     throw invalid(`${value} isn't an https: address.`);
-  if (url.protocol === "http:" && !loopbackName(url.hostname)) {
+  if (url.protocol === "http:" && !isLoopbackHost(url.hostname)) {
     throw invalid(`${value} must be https: (plain http is only for a server on this machine).`);
   }
   return url.origin;
-}
-
-function loopbackName(host: string): boolean {
-  return (
-    host === "localhost" || host.endsWith(".localhost") || host === "127.0.0.1" || host === "[::1]"
-  );
 }
 
 function invalid(message: string): RpcError {
@@ -205,7 +214,11 @@ export interface Link {
    * Hosts an artifact on a server: records it as hosted there and pushes its latest version, so
    * every later publish follows (D165 item 3). Resolves once the server holds the version.
    */
-  host(artifactId: string, server: string): Promise<Pushed>;
+  host(
+    artifactId: string,
+    server: string,
+    state?: "carry" | "hosted",
+  ): Promise<Pushed & { readonly started: boolean }>;
   /** A publish of an artifact hosted somewhere: queue its push to every such server. */
   published(artifactId: string, versionId: string): void;
   /** The open session with a server's hosted home, waiting for one up to `timeoutMs`. */
@@ -280,6 +293,30 @@ export function createLink(options: LinkOptions): Link {
   const connections = new Map<string, Connection>();
   const logins = new Map<string, Login>();
   let stopped = false;
+
+  // A share that began hosting an artifact and never finished (its first push never completed:
+  // the process stopped mid-share, or a release before MT-09 left the row when the share failed)
+  // isn't hosting it: no share is under way at start, so the row and its first push go, and the
+  // home takes its own shared-state writes again (the review of #321, finding 7).
+  ledger.write((db) => {
+    const unfinished = db.all<{ artifact_id: string; server: string }>(
+      "SELECT artifact_id, server FROM hosted_artifact WHERE route_id = '' AND stopped_at IS NULL",
+    );
+    for (const row of unfinished) {
+      db.run(
+        "DELETE FROM version_push WHERE artifact_id = ? AND server = ? AND state = 'pending'",
+        row.artifact_id,
+        row.server,
+      );
+      db.run(
+        "DELETE FROM hosted_artifact WHERE artifact_id = ? AND server = ? AND route_id = ''",
+        row.artifact_id,
+        row.server,
+      );
+    }
+    if (unfinished.length > 0)
+      log.info("link.unfinished_shares_dropped", { count: unfinished.length });
+  });
 
   const credentialsFile = (server: string): string => join(keysDir, `${serverKey(server)}.json`);
   const readCredentials = (server: string): Credentials | undefined => {
@@ -451,10 +488,16 @@ export function createLink(options: LinkOptions): Link {
    * Reads again each followed submission this home doesn't hold (restored from a backup taken
    * before it, or a delivery it committed and then lost) and imports it as a delivery would, keeping
    * its IDs; its local deliveries repeat their derived IDs (FAILURE_MODEL §11.2). The IDs wait in
-   * `remote_missing`, written with the cursor that passed them, until imported: a read that fails
-   * is tried again on the next page and the next session (Opus review of WP-29, 3).
+   * `remote_missing`, written with the cursor that passed them and their own hosted cursor, until
+   * imported: a read that fails is tried again on the next page and the next session (Opus review
+   * of WP-29, 3). One line per server (`reimport.ts`) reads them one at a time in the hosted
+   * order, the first that fails holding the rest back (#139); each read uses the server's newest
+   * session, so a line a reconnect left resumes on the new one.
    */
-  const reimporting = new Set<string>();
+  const lines = new Map<
+    string,
+    { line: ReimportLine; session: BindingSession; source: ImportSource }
+  >();
   /** Tests: the one submission whose first read again fails (`MOSTRA_TEST_REIMPORT_FAIL`). */
   let failOnce = options.env["MOSTRA_TEST_REIMPORT_FAIL"];
   const reimport = (
@@ -462,52 +505,81 @@ export function createLink(options: LinkOptions): Link {
     session: BindingSession,
     source: ImportSource,
   ): void => {
-    const missing = ledger.read((db) =>
-      db
-        .all<{ submission_id: string }>(
-          "SELECT submission_id FROM remote_missing WHERE server = ? ORDER BY noted_at, submission_id",
-          connection.server,
-        )
-        .map((row) => row.submission_id),
-    );
-    for (const submissionId of missing) {
-      const key = `${connection.server} ${submissionId}`;
-      if (reimporting.has(key)) continue;
-      reimporting.add(key);
-      void (async () => {
-        try {
+    const server = connection.server;
+    let entry = lines.get(server);
+    if (entry === undefined) {
+      const line = createReimportLine({
+        waiting: () => ledger.read((db) => waitingMissing(db, server)),
+        read: async ({ submissionId, envelope: held }) => {
+          const current = lines.get(server);
+          if (current === undefined) return "retry";
           if (failOnce === submissionId) {
             failOnce = undefined;
             throw new Error("a test's failed read");
           }
-          const envelope = await session.call(
-            hostedSubmissionMethod,
-            { submissionId },
-            { timeoutMs: 30_000 },
-          );
-          const answer = options.importSubmission(envelope, source);
-          // Imported, or refused for good (it can never be held here): it waits no longer.
-          if (answer.accepted || !answer.retry) {
+          const forget = (): void => {
             ledger.write((db) =>
               db.run(
                 "DELETE FROM remote_missing WHERE server = ? AND submission_id = ?",
-                connection.server,
+                server,
                 submissionId,
               ),
             );
+          };
+          // A delivery held for its turn has its envelope; any other is read again.
+          let envelope: SubmissionEnvelope;
+          if (held !== undefined) {
+            const parsed = SubmissionEnvelope.safeParse(JSON.parse(held));
+            if (!parsed.success) {
+              log.warn("link.submission_unreadable", { server, submissionId, why: "envelope" });
+              forget();
+              return "done";
+            }
+            envelope = parsed.data;
+          } else {
+            try {
+              envelope = await current.session.call(
+                hostedSubmissionMethod,
+                { submissionId },
+                { timeoutMs: 30_000 },
+              );
+            } catch (error) {
+              // The hosted home holds no such submission for this instance, for good (it went
+              // elsewhere, or a restore lost it): it waits no longer, and holds nothing back
+              // (review finding R01-3). A transport failure or a timeout is tried again.
+              const refused = refusedForGood(error);
+              if (refused !== undefined) {
+                log.warn("link.submission_unreadable", { server, submissionId, code: refused });
+                forget();
+                return "done";
+              }
+              throw error;
+            }
           }
+          const answer = options.importSubmission(envelope, current.source);
           log.info("link.submission_reimported", {
-            server: connection.server,
+            server,
             submissionId,
             accepted: answer.accepted,
           });
-        } catch (error) {
-          log.warn("link.reimport_failed", { server: connection.server, submissionId, error });
-        } finally {
-          reimporting.delete(key);
-        }
-      })();
+          if (!answer.accepted && answer.retry) return "retry";
+          // Imported, or refused for good (it can never be held here): it waits no longer.
+          forget();
+          return "done";
+        },
+        failed: (missing, error) =>
+          log.warn("link.reimport_failed", {
+            server,
+            submissionId: missing.submissionId,
+            error,
+          }),
+      });
+      entry = { line, session, source };
+      lines.set(server, entry);
     }
+    entry.session = session;
+    entry.source = source;
+    entry.line.kick();
   };
 
   /** Copies one page of followed events, then acknowledges it (the sync cursor, §18.2). */
@@ -537,14 +609,7 @@ export function createLink(options: LinkOptions): Link {
         incarnation,
         connection.server,
       );
-      for (const submissionId of followed.missing) {
-        db.run(
-          "INSERT OR IGNORE INTO remote_missing (server, submission_id, noted_at) VALUES (?, ?, ?)",
-          connection.server,
-          submissionId,
-          new Date(now()).toISOString(),
-        );
-      }
+      noteMissing(db, connection.server, followed.missing, new Date(now()).toISOString());
       return followed;
     });
     reimport(connection, session, source);
@@ -614,6 +679,26 @@ export function createLink(options: LinkOptions): Link {
           return { accepted: false, reason: "invalid: not a submission envelope", retry: false };
         if (!connection.home || !connection.incarnation) {
           return { accepted: false, reason: "the session isn't open yet", retry: true };
+        }
+        // An earlier submission still waits to be imported: this one joins the line behind it,
+        // held durably with its envelope, so the log takes them in the hosted order (#139,
+        // review findings R01-5, R02-3). Held is delivered: the line imports it in its turn.
+        const held = ledger.write((db) =>
+          holdBehind(
+            db,
+            connection.server,
+            parsed.data,
+            JSON.stringify(parsed.data),
+            new Date(now()).toISOString(),
+          ),
+        );
+        if (held) {
+          log.info("link.submission_held", {
+            server: connection.server,
+            submissionId: parsed.data.submissionId,
+          });
+          lines.get(connection.server)?.line.kick();
+          return { accepted: true };
         }
         return options.importSubmission(parsed.data, {
           server: connection.server,
@@ -709,6 +794,8 @@ export function createLink(options: LinkOptions): Link {
               connection.incarnation ?? null,
               server,
             );
+            // What waits from before the restore came first: its cursors aren't the new ones'.
+            forgetHostedOrder(db, server);
           });
           log.warn("link.home_regressed", { server, from: row?.follow_cursor, to: head });
         }
@@ -781,6 +868,7 @@ export function createLink(options: LinkOptions): Link {
     connection: Connection,
     artifactId: string,
     versionId: string,
+    state?: StateSnapshot,
   ): Promise<Pushed> => {
     const row = ledger.read((db) =>
       db.get<{ number: number; source_digest: string; env_digest: string; output_digest: string }>(
@@ -825,7 +913,10 @@ export function createLink(options: LinkOptions): Link {
       })(),
     };
     const session = await connection.binding.ready();
-    let answer: HostedPushResult = await session.call(hostedPushMethod, { artifactId, version });
+    // A share's first push carries the shared state (MT-09, #232), in every round, since the
+    // round that completes the push is the one that seeds it.
+    const params = { artifactId, version, ...(state !== undefined ? { state } : {}) };
+    let answer: HostedPushResult = await session.call(hostedPushMethod, params);
     for (let round = 0; answer.status === "missing" && round < 3; round += 1) {
       const wanted = new Set(answer.files);
       const token = await accessToken(connection);
@@ -849,7 +940,7 @@ export function createLink(options: LinkOptions): Link {
           );
         }
       }
-      answer = await session.call(hostedPushMethod, { artifactId, version });
+      answer = await session.call(hostedPushMethod, params);
     }
     if (answer.status !== "complete") {
       throw new RpcError(
@@ -1328,8 +1419,11 @@ export function createLink(options: LinkOptions): Link {
       connections.clear();
     },
     resolveServer,
-    async host(artifactId, server) {
-      const latest = ledger.write((db) => {
+    async host(artifactId, server, carry = "carry") {
+      // Where the artifact's shared state lives before this share: another server hosting it
+      // now, else this home (D165 item 1).
+      const elsewhere = self.hostedServers(artifactId).find((other) => other !== server);
+      const begun = ledger.write((db) => {
         const link = linkRow(db, server);
         if (link?.state !== "signed-in") {
           throw loginFailed(
@@ -1342,6 +1436,20 @@ export function createLink(options: LinkOptions): Link {
         );
         if (!artifact?.latest_version_id)
           throw invalid(`${artifactId} has no published version to share.`);
+        const before = db.get<{ route_id: string; stopped_at: string | null }>(
+          "SELECT route_id, stopped_at FROM hosted_artifact WHERE artifact_id = ? AND server = ?",
+          artifactId,
+          server,
+        );
+        // A share that starts hosting the artifact there carries its shared state (MT-09, #232),
+        // read in the transaction that moves it: from here on this home takes no shared-state
+        // write (`refuseElsewhere`), so none made meanwhile is lost.
+        const starting =
+          before === undefined || before.stopped_at !== null || before.route_id === "";
+        const seed =
+          starting && carry === "carry" && elsewhere === undefined
+            ? readState(db, artifactId)
+            : undefined;
         db.run(
           `INSERT INTO hosted_artifact (artifact_id, server, hosted_home, route_id, label, shared_at) VALUES (?, ?, '', '', '', ?)
            ON CONFLICT (artifact_id, server) DO UPDATE SET stopped_at = NULL`,
@@ -1349,19 +1457,94 @@ export function createLink(options: LinkOptions): Link {
           server,
           new Date(now()).toISOString(),
         );
+        const queued =
+          db.get(
+            "SELECT 1 FROM version_push WHERE artifact_id = ? AND version_id = ? AND server = ? AND state = 'pending'",
+            artifactId,
+            artifact.latest_version_id,
+            server,
+          ) !== undefined;
         queuePush(db, artifactId, artifact.latest_version_id, server);
-        return artifact.latest_version_id;
+        return { latest: artifact.latest_version_id, starting, seed, before, queued };
       });
+      const latest = begun.latest;
       const connection = connections.get(server) ?? connect(server);
+      /** A share that started hosting and failed changes nothing: as it was before (#232). */
+      const undo = (): void => {
+        if (!begun.starting) return;
+        ledger.write((db) => {
+          if (begun.before === undefined || begun.before.route_id === "") {
+            db.run(
+              "DELETE FROM hosted_artifact WHERE artifact_id = ? AND server = ? AND route_id = ''",
+              artifactId,
+              server,
+            );
+          } else {
+            db.run(
+              "UPDATE hosted_artifact SET stopped_at = ? WHERE artifact_id = ? AND server = ?",
+              begun.before.stopped_at,
+              artifactId,
+              server,
+            );
+          }
+          if (!begun.queued) {
+            db.run(
+              "DELETE FROM version_push WHERE artifact_id = ? AND version_id = ? AND server = ? AND state = 'pending'",
+              artifactId,
+              latest,
+              server,
+            );
+          }
+        });
+      };
       let pushed: Pushed;
       try {
-        pushed = await pushVersion(connection, artifactId, latest);
+        let seed = begun.seed;
+        if (begun.starting && carry === "carry" && elsewhere !== undefined) {
+          // Hosted elsewhere now: that server's copy is the state to carry.
+          seed = await self.forward(elsewhere, stateGetMethod, { artifact: { artifactId } });
+        }
+        if (
+          begun.starting &&
+          carry === "hosted" &&
+          begun.before !== undefined &&
+          begun.before.route_id !== ""
+        ) {
+          // Keeping the hosted copy's own state: it is sent back as the seed, which takes up
+          // hosting there again with nothing changed and ends a hand-back (the review of #321,
+          // finding 1). A server older than this release never handed anything back.
+          const session = await connection.binding.ready();
+          if (session.result.capabilities.methods.includes(hostedReleaseMethod.method)) {
+            seed = await session.call(stateGetMethod, { artifact: { artifactId } });
+          }
+        }
+        if (seed !== undefined) {
+          const session = await connection.binding.ready();
+          if (!session.result.capabilities.methods.includes(hostedReleaseMethod.method)) {
+            // A server older than this release would start an empty copy: refused only when
+            // there is something to carry, so a page with no shared state shares as before.
+            if (Object.keys(seed.fields).length > 0) {
+              throw new RpcError(
+                createDiagnostic("MOSTRA_REMOTE_STATE_NOT_CARRIED", {
+                  message: `${server} is older than this release and can't take the artifact's shared state (${Object.keys(seed.fields).length} fields), so the share was refused and nothing changed.`,
+                }),
+              );
+            }
+            seed = undefined;
+          }
+        }
+        pushed = await pushVersion(connection, artifactId, latest, seed);
       } catch (error) {
-        if (refusedForGood(error)) refusePush(connection, artifactId, latest, error);
+        // A version the server refused for good is recorded as such (`remote/status`'s
+        // `lastError`); a state it couldn't take refuses only the share.
+        if (refusedForGood(error) && error.diagnostic.code !== "MOSTRA_REMOTE_STATE_NOT_CARRIED") {
+          refusePush(connection, artifactId, latest, error);
+        }
+        if (begun.starting) undo();
         throw error;
       }
       void drainPushes(connection);
-      return pushed;
+      return { ...pushed, started: begun.starting };
     },
     published(artifactId, versionId) {
       const servers = ledger.write((db) => {
@@ -1474,14 +1657,35 @@ export function createLink(options: LinkOptions): Link {
     shares: () => ({
       mint: async (input) => {
         const server = resolveServer(input.server);
-        await self.host(input.artifactId, server);
-        const session = await self.session(server);
-        const minted = await session.call(viewUrlMethod, {
-          artifact: { artifactId: input.artifactId },
-          ...(input.scopes !== undefined ? { scopes: input.scopes } : {}),
-          ...(input.ttl !== undefined ? { ttl: input.ttl } : {}),
-          ...(input.viewer !== undefined ? { viewer: input.viewer } : {}),
-        });
+        const hosted = await self.host(input.artifactId, server, input.state ?? "carry");
+        const minted = await self
+          .session(server)
+          .then((session) =>
+            session.call(viewUrlMethod, {
+              artifact: { artifactId: input.artifactId },
+              ...(input.scopes !== undefined ? { scopes: input.scopes } : {}),
+              ...(input.ttl !== undefined ? { ttl: input.ttl } : {}),
+              ...(input.viewer !== undefined ? { viewer: input.viewer } : {}),
+            }),
+          )
+          .catch(async (error: unknown) => {
+            // A share that began hosting and got no link ends hosting again, its state brought
+            // home (the review of #321, finding 2). Should that fail too, the artifact stays
+            // hosted, its state there and reachable, and `share stop` of it brings it home later.
+            if (hosted.started) {
+              await self
+                .shares()
+                .release(server, input.artifactId, undefined)
+                .catch((undone: unknown) =>
+                  log.warn("link.unshare_failed", {
+                    server,
+                    artifactId: input.artifactId,
+                    error: (undone as Error).message,
+                  }),
+                );
+            }
+            throw error;
+          });
         protectLink(minted.url);
         writeLinks(server, { ...readLinks(server), [minted.tokenId]: minted.url });
         return {
@@ -1506,6 +1710,38 @@ export function createLink(options: LinkOptions): Link {
         return added.links;
       },
       url: (server, tokenId) => readLinks(server)[tokenId],
+      hosting: (artifactId) => self.hostedServers(artifactId),
+      release: async (server, artifactId, tokenId) => {
+        const session = await self.session(server);
+        if (!session.result.capabilities.methods.includes(hostedReleaseMethod.method)) {
+          // A server older than this release keeps the state: the link is revoked, and the
+          // artifact stays hosted there, as before (#232's shares made before it).
+          if (tokenId !== undefined) await self.shares().revoke(server, tokenId);
+          return false;
+        }
+        const answer = await session.call(hostedReleaseMethod, {
+          artifactId,
+          ...(tokenId !== undefined ? { tokenId } : {}),
+        });
+        // The hosted state comes home and hosting ends there in one transaction: this home's
+        // reads and writes are its own again from the next one on (MT-09, #232).
+        ledger.write((db) => {
+          replaceState(db, artifactId, answer.state, { kind: "host" });
+          db.run(
+            "UPDATE hosted_artifact SET stopped_at = ? WHERE artifact_id = ? AND server = ? AND stopped_at IS NULL",
+            new Date(now()).toISOString(),
+            artifactId,
+            server,
+          );
+        });
+        if (tokenId !== undefined) {
+          const links = readLinks(server);
+          delete links[tokenId];
+          writeLinks(server, links);
+        }
+        log.info("link.state_returned", { server, artifactId, revision: answer.state.revision });
+        return true;
+      },
       revoke: async (server, tokenId) => {
         const session = await self.session(server);
         await session.call(viewRevokeMethod, { tokenId });

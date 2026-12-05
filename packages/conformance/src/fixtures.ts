@@ -52,6 +52,46 @@ export const FORM_V2: Fixture = {
 };
 
 /**
+ * A long-lived page (LL-06, J11 and J12): today's priorities and a team's tasks, all shared state
+ * the agent and every viewer write, with no Submit.
+ */
+export const TASKS: Fixture = {
+  "index.tsx": `import { defineArtifact, useField } from "@mostra/react";
+
+export const artifact = defineArtifact({
+  title: "Conformance board",
+  description: "A page kept open for days: priorities and tasks everyone edits.",
+  submission: { policy: "none" },
+});
+
+type Task = { title: string; status: string; note?: string };
+
+export default function Board() {
+  const [priorities, setPriorities] = useField<string[]>("priorities", [], { label: "Today's priorities", scope: "artifact" });
+  const [venue, setVenue] = useField<Task>("tasks.venue", { title: "Book the venue", status: "todo" }, { label: "Book the venue", scope: "artifact" });
+  const [agenda, setAgenda] = useField<Task>("tasks.agenda", { title: "Draft the agenda", status: "todo" }, { label: "Draft the agenda", scope: "artifact" });
+  return (
+    <main>
+      <h1>Conformance board</h1>
+      <ul>{priorities.map((item) => <li key={item}>{item}</li>)}</ul>
+      <button type="button" onClick={() => setPriorities([])}>Clear priorities</button>
+      <button type="button" onClick={() => setVenue({ ...venue, status: "done" })}>{venue.title}: {venue.status}</button>
+      <button type="button" onClick={() => setAgenda({ ...agenda, status: "done" })}>{agenda.title}: {agenda.status}</button>
+    </main>
+  );
+}
+`,
+};
+
+/** The board with one more panel: a second version of {@link TASKS}. */
+export const TASKS_V2: Fixture = {
+  "index.tsx": (TASKS["index.tsx"] as string).replace(
+    "<h1>Conformance board</h1>",
+    "<h1>Conformance board</h1>\n      <p>This week: three days left.</p>",
+  ),
+};
+
+/**
  * Server code: an action that raises a signal and emits a host event (AC-05), and one that reads
  * a secret through `secret()` (D131) and returns only its length, never the value.
  */
@@ -84,4 +124,6 @@ export const FIXTURES: Readonly<Record<string, Fixture>> = {
   form: FORM,
   "form-v2": FORM_V2,
   actions: ACTIONS,
+  tasks: TASKS,
+  "tasks-v2": TASKS_V2,
 };

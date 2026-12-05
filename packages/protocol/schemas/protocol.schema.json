@@ -5,6 +5,36 @@
     "host-protocol": "2026-10-10"
   },
   "x-mostra-methods": {
+    "app/open": {
+      "direction": "client-to-instance",
+      "mutating": true,
+      "params": {
+        "$ref": "#/$defs/AppOpenParams"
+      },
+      "result": {
+        "$ref": "#/$defs/AppOpenResult"
+      }
+    },
+    "app/page": {
+      "direction": "client-to-instance",
+      "mutating": false,
+      "params": {
+        "$ref": "#/$defs/AppPageParams"
+      },
+      "result": {
+        "$ref": "#/$defs/AppPageResult"
+      }
+    },
+    "app/request": {
+      "direction": "client-to-instance",
+      "mutating": true,
+      "params": {
+        "$ref": "#/$defs/AppRequestParams"
+      },
+      "result": {
+        "$ref": "#/$defs/AppRequestResult"
+      }
+    },
     "artifact/create": {
       "direction": "client-to-instance",
       "mutating": true,
@@ -83,6 +113,16 @@
       },
       "result": {
         "$ref": "#/$defs/VerifyVerdict"
+      }
+    },
+    "demo/build": {
+      "direction": "client-to-instance",
+      "mutating": false,
+      "params": {
+        "$ref": "#/$defs/DemoBuildParams"
+      },
+      "result": {
+        "$ref": "#/$defs/DemoBuildResult"
       }
     },
     "deps/add": {
@@ -175,6 +215,16 @@
         "$ref": "#/$defs/HostedPushResult"
       }
     },
+    "hosted/release": {
+      "direction": "client-to-instance",
+      "mutating": true,
+      "params": {
+        "$ref": "#/$defs/HostedReleaseParams"
+      },
+      "result": {
+        "$ref": "#/$defs/HostedReleaseResult"
+      }
+    },
     "hosted/submission": {
       "direction": "client-to-instance",
       "mutating": false,
@@ -245,6 +295,16 @@
         "$ref": "#/$defs/PackAddResult"
       }
     },
+    "pack/kit": {
+      "direction": "client-to-instance",
+      "mutating": false,
+      "params": {
+        "$ref": "#/$defs/PackKitParams"
+      },
+      "result": {
+        "$ref": "#/$defs/PackKitResult"
+      }
+    },
     "plugin/add": {
       "direction": "client-to-instance",
       "mutating": true,
@@ -313,6 +373,16 @@
       },
       "result": {
         "$ref": "#/$defs/PortAddressingExternalBaseResult"
+      }
+    },
+    "port/capture.screenshot": {
+      "direction": "instance-to-host",
+      "mutating": false,
+      "params": {
+        "$ref": "#/$defs/CaptureRequest"
+      },
+      "result": {
+        "$ref": "#/$defs/PortCaptureScreenshotResult"
       }
     },
     "port/drafts.mirror": {
@@ -393,6 +463,14 @@
         "$ref": "#/$defs/PortRelayRunResult"
       }
     },
+    "port/reviews.mirror": {
+      "direction": "instance-to-host",
+      "mutating": false,
+      "params": {
+        "$ref": "#/$defs/ReviewEnvelope"
+      },
+      "result": {}
+    },
     "port/secrets.get": {
       "direction": "instance-to-host",
       "mutating": false,
@@ -429,6 +507,16 @@
       },
       "result": {
         "$ref": "#/$defs/ControlsPolicy"
+      }
+    },
+    "relay/author.progress": {
+      "direction": "client-to-instance",
+      "mutating": false,
+      "params": {
+        "$ref": "#/$defs/RelayAuthorProgressParams"
+      },
+      "result": {
+        "$ref": "#/$defs/RelayAuthorProgressResult"
       }
     },
     "relay/call.batch": {
@@ -551,6 +639,16 @@
         "$ref": "#/$defs/ResultsListResult"
       }
     },
+    "review/export": {
+      "direction": "client-to-instance",
+      "mutating": false,
+      "params": {
+        "$ref": "#/$defs/ReviewExportParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ReviewExportResult"
+      }
+    },
     "roster/add": {
       "direction": "client-to-instance",
       "mutating": true,
@@ -659,6 +757,26 @@
       },
       "result": {
         "$ref": "#/$defs/MutationResult"
+      }
+    },
+    "theme/list": {
+      "direction": "client-to-instance",
+      "mutating": false,
+      "params": {
+        "$ref": "#/$defs/ThemeListParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ThemeListResult"
+      }
+    },
+    "theme/show": {
+      "direction": "client-to-instance",
+      "mutating": false,
+      "params": {
+        "$ref": "#/$defs/ThemeShowParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ThemeShowResult"
       }
     },
     "view/default": {
@@ -812,6 +930,414 @@
       ],
       "description": "A package deps/add settled: its name, exact version and whether it is warm."
     },
+    "AnchorRect": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000000
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000000
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "description": "A rectangle in CSS pixels."
+    },
+    "AnchorSelector": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "CssSelector"
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "TextQuoteSelector"
+            },
+            "exact": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "prefix": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "suffix": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          },
+          "required": [
+            "type",
+            "exact"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "FragmentSelector"
+            },
+            "conformsTo": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "type",
+            "conformsTo",
+            "value"
+          ]
+        }
+      ],
+      "description": "A W3C Web Annotation selector: CSS, a text quote, or a media fragment."
+    },
+    "AppOpenParams": {
+      "type": "object",
+      "properties": {
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId"
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "artifactId",
+        "token"
+      ]
+    },
+    "AppOpenResult": {
+      "type": "object",
+      "properties": {
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId"
+        },
+        "viewId": {
+          "$ref": "#/$defs/ViewId"
+        },
+        "version": {
+          "$ref": "#/$defs/VersionRef"
+        },
+        "latest": {
+          "$ref": "#/$defs/VersionRef"
+        },
+        "policy": {
+          "$ref": "#/$defs/SubmissionPolicy"
+        },
+        "submitChannels": {
+          "readOnly": true,
+          "minItems": 1,
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SubmitChannel"
+          }
+        },
+        "controls": {
+          "readOnly": true,
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrustedControl"
+          }
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "live",
+            "static",
+            "mcp-app",
+            "verify"
+          ]
+        },
+        "session": {
+          "type": "string",
+          "minLength": 26,
+          "maxLength": 26
+        },
+        "scopes": {
+          "readOnly": true,
+          "maxItems": 256,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "viewer": {
+          "$ref": "#/$defs/Viewer"
+        },
+        "follow": {
+          "type": "boolean"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "serverParked": {
+          "type": "boolean",
+          "const": true
+        },
+        "paused": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "enum": [
+                "owner",
+                "operator"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "maxLength": 500
+            }
+          },
+          "required": [
+            "by"
+          ]
+        }
+      },
+      "required": [
+        "artifactId",
+        "viewId",
+        "version",
+        "latest",
+        "policy",
+        "submitChannels",
+        "controls",
+        "target",
+        "session",
+        "scopes",
+        "viewer",
+        "follow",
+        "pinned"
+      ],
+      "description": "An inline page's view (target mcp-app) and the app session it acts through."
+    },
+    "AppPageParams": {
+      "type": "object",
+      "properties": {
+        "versionId": {
+          "$ref": "#/$defs/VersionId"
+        }
+      },
+      "required": [
+        "versionId"
+      ]
+    },
+    "AppPageResult": {
+      "type": "object",
+      "properties": {
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId"
+        },
+        "uri": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "html": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16777216
+        },
+        "meta": {
+          "type": "object",
+          "properties": {
+            "csp": {
+              "type": "object",
+              "properties": {
+                "connectDomains": {
+                  "readOnly": true,
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  }
+                },
+                "resourceDomains": {
+                  "readOnly": true,
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  }
+                },
+                "frameDomains": {
+                  "readOnly": true,
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  }
+                },
+                "baseUriDomains": {
+                  "readOnly": true,
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  }
+                }
+              },
+              "additionalProperties": {}
+            },
+            "prefersBorder": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "artifactId",
+        "uri",
+        "html",
+        "meta"
+      ]
+    },
+    "AppRequestParams": {
+      "type": "object",
+      "properties": {
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId"
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "route": {
+          "type": "string",
+          "enum": [
+            "fields",
+            "submit",
+            "signal",
+            "call",
+            "runs",
+            "runs/attach",
+            "runs/cancel",
+            "live",
+            "respondents",
+            "events/poll"
+          ]
+        },
+        "body": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "fnId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "view": {
+          "$ref": "#/$defs/ViewId"
+        },
+        "cursor": {
+          "type": "string",
+          "pattern": "^[0-9]{1,20}$"
+        },
+        "wait": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 25
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+      },
+      "required": [
+        "artifactId",
+        "session",
+        "route"
+      ]
+    },
+    "AppRequestResult": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "body": {},
+        "lines": {
+          "readOnly": true,
+          "type": "array",
+          "items": {}
+        }
+      },
+      "required": [
+        "status"
+      ]
+    },
     "ArtifactCreateParams": {
       "type": "object",
       "properties": {
@@ -946,6 +1472,20 @@
         "out": {
           "type": "string",
           "minLength": 1
+        },
+        "base": {
+          "type": "string",
+          "pattern": "^\\/([^/?#\\s]+\\/)*$"
+        },
+        "strict": {
+          "type": "boolean"
+        },
+        "submission": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sharedState": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -966,6 +1506,16 @@
         },
         "versionId": {
           "type": "string"
+        },
+        "report": {
+          "$ref": "#/$defs/ExportReport"
+        },
+        "warnings": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          }
         }
       },
       "required": [
@@ -1094,7 +1644,18 @@
               ]
             },
             "theme": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "readOnly": true,
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
             }
           }
         },
@@ -1155,6 +1716,56 @@
           },
           "additionalProperties": {
             "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "build": {
+                    "readOnly": true,
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "output": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "env": {
+                    "readOnly": true,
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "routing": {
+                    "type": "string",
+                    "enum": [
+                      "history",
+                      "hash"
+                    ]
+                  },
+                  "bridge": {
+                    "type": "boolean"
+                  },
+                  "timeout": {
+                    "$ref": "#/$defs/Duration"
+                  }
+                },
+                "required": [
+                  "source",
+                  "build",
+                  "output"
+                ]
+              },
               {
                 "type": "object",
                 "properties": {
@@ -1442,6 +2053,25 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200
+        },
+        "theme": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "readOnly": true,
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          ]
         }
       },
       "required": [
@@ -1849,6 +2479,38 @@
       "pattern": "^(view|draft|submit|review|signal|action:(\\*|[^\\s#*]+(#[^\\s#*]+)?))$",
       "description": "A capability token's scope: view, draft, submit, review, signal, action:*, action:<export> or action:<module path>#<export>."
     },
+    "CaptureRequest": {
+      "type": "object",
+      "properties": {
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId"
+        },
+        "versionId": {
+          "$ref": "#/$defs/VersionId"
+        },
+        "viewId": {
+          "$ref": "#/$defs/ViewId"
+        },
+        "viewerId": {
+          "$ref": "#/$defs/ViewerId"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "anchor": {
+          "$ref": "#/$defs/ReviewAnchor"
+        }
+      },
+      "required": [
+        "artifactId",
+        "versionId",
+        "viewId",
+        "viewerId",
+        "threadId",
+        "anchor"
+      ],
+      "description": "A comment thread's place for a host to photograph: its view and its anchor."
+    },
     "CarryOver": {
       "type": "object",
       "properties": {
@@ -2099,6 +2761,79 @@
         "updatedAt"
       ],
       "description": "One submission's delivery to one host: owner, state, attempts and reason."
+    },
+    "DemoBuildOutcome": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "built",
+            "cached",
+            "failed"
+          ]
+        },
+        "digest": {
+          "type": "string"
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "diagnostics": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "status",
+        "diagnostics"
+      ]
+    },
+    "DemoBuildParams": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SourceRef"
+        },
+        "demo": {
+          "type": "string",
+          "minLength": 1
+        },
+        "force": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source"
+      ]
+    },
+    "DemoBuildResult": {
+      "type": "object",
+      "properties": {
+        "demos": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DemoBuildOutcome"
+          }
+        }
+      },
+      "required": [
+        "demos"
+      ]
     },
     "DependencyPolicy": {
       "type": "string",
@@ -2815,9 +3550,154 @@
     "ExportClass": {
       "type": "string",
       "enum": [
-        "bundle"
+        "bundle",
+        "static",
+        "html",
+        "snapshot"
       ],
       "description": "An export class (VR-07)."
+    },
+    "ExportReport": {
+      "type": "object",
+      "properties": {
+        "as": {
+          "$ref": "#/$defs/ExportClass"
+        },
+        "unavailable": {
+          "type": "object",
+          "properties": {
+            "actions": {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "live": {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "submit": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "actions",
+            "live",
+            "submit"
+          ]
+        },
+        "notInlined": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "demos": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExportedDemo"
+          }
+        },
+        "snapshot": {
+          "type": "object",
+          "properties": {
+            "answers": {
+              "type": "string",
+              "enum": [
+                "viewer",
+                "submission"
+              ]
+            },
+            "submission": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            },
+            "sharedState": {
+              "type": "object",
+              "properties": {
+                "included": {
+                  "type": "boolean"
+                },
+                "people": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "included",
+                "people"
+              ]
+            },
+            "live": {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "leftOut": {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "answers",
+            "at",
+            "sharedState",
+            "live",
+            "leftOut"
+          ]
+        }
+      },
+      "required": [
+        "as",
+        "unavailable",
+        "notInlined",
+        "demos"
+      ]
+    },
+    "ExportedDemo": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "routing": {
+          "type": "string",
+          "enum": [
+            "history",
+            "hash"
+          ]
+        },
+        "carried": {
+          "type": "string",
+          "enum": [
+            "full",
+            "root",
+            "folder-only"
+          ]
+        },
+        "base": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "routing",
+        "carried"
+      ]
     },
     "ExternalBase": {
       "type": "object",
@@ -2889,12 +3769,47 @@
         },
         "sensitive": {
           "type": "boolean"
+        },
+        "options": {
+          "readOnly": true,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FieldOption"
+          }
         }
       },
       "required": [
         "id"
       ],
       "description": "One change to one field: a value or a delete, with optional label, required and sensitive."
+    },
+    "FieldOption": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 1024
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "recommended": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "description": "One option a field's value is chosen from: its value, its label, and whether it was recommended."
     },
     "FieldState": {
       "type": "object",
@@ -2919,6 +3834,13 @@
         },
         "sensitive": {
           "type": "boolean"
+        },
+        "options": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FieldOption"
+          }
         }
       },
       "required": [
@@ -3192,11 +4114,34 @@
               "required": [
                 "kind"
               ]
+            },
+            "performance": {
+              "type": "boolean",
+              "const": true
             }
           },
           "required": [
             "viewer",
             "signIn"
+          ]
+        },
+        "hostStyles": {
+          "type": "object",
+          "properties": {
+            "variables": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^--[A-Za-z0-9-]{1,64}$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 1024
+              }
+            }
+          },
+          "required": [
+            "variables"
           ]
         }
       },
@@ -3510,14 +4455,55 @@
         },
         "licenses": {
           "$ref": "#/$defs/LicensePolicy"
+        },
+        "look": {
+          "$ref": "#/$defs/HostLook"
         }
       },
-      "description": "Home settings from a spawning host; path is a check against the instance's home (D84), dependencies the dependency policy (D43), submission the home's policy (D102), ports those the host always provides (D105), licenses those it accepts for every install (D31)."
+      "description": "Home settings from a spawning host; path is a check against the instance's home (D84), dependencies the dependency policy (D43), submission the home's policy (D102), ports those the host always provides (D105), licenses those it accepts for every install (D31), look its look for the home's pages (D181)."
     },
     "HomeId": {
       "type": "string",
       "pattern": "^hom_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
       "description": "Hosted home ID: \"hom_\" followed by a 26-character ULID."
+    },
+    "HostLook": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "readOnly": true,
+              "minItems": 1,
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          ]
+        },
+        "variables": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^--[A-Za-z0-9-]{1,64}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 1024,
+            "pattern": "^[^;{}<>]*$"
+          }
+        }
+      },
+      "description": "A host's look for a home's pages (D181 item 5): the theme stack pages naming none wear, and MCP Apps style variables that pages naming \"host\" take."
     },
     "HostedPushParams": {
       "type": "object",
@@ -3527,6 +4513,27 @@
         },
         "version": {
           "$ref": "#/$defs/VersionPush"
+        },
+        "state": {
+          "type": "object",
+          "properties": {
+            "revision": {
+              "$ref": "#/$defs/DocumentRevision"
+            },
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/FieldState"
+              }
+            }
+          },
+          "required": [
+            "revision",
+            "fields"
+          ]
         },
         "requestId": {
           "type": "string",
@@ -3593,6 +4600,55 @@
         }
       ],
       "description": "A push's state: the client files the server still lacks, or the hosted version."
+    },
+    "HostedReleaseParams": {
+      "type": "object",
+      "properties": {
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId"
+        },
+        "tokenId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "artifactId"
+      ]
+    },
+    "HostedReleaseResult": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "object",
+          "properties": {
+            "revision": {
+              "$ref": "#/$defs/DocumentRevision"
+            },
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/FieldState"
+              }
+            }
+          },
+          "required": [
+            "revision",
+            "fields"
+          ]
+        }
+      },
+      "required": [
+        "state"
+      ]
     },
     "HostedRoute": {
       "type": "object",
@@ -3830,6 +4886,9 @@
         },
         "idleExitAt": {
           "type": "string"
+        },
+        "idleExits": {
+          "type": "boolean"
         },
         "shares": {
           "readOnly": true,
@@ -4507,6 +5566,37 @@
         "source"
       ]
     },
+    "PackKitParams": {
+      "type": "object",
+      "properties": {
+        "artifact": {
+          "$ref": "#/$defs/SourceRef"
+        }
+      }
+    },
+    "PackKitResult": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "type": "string",
+          "enum": [
+            "base",
+            "radix"
+          ]
+        },
+        "items": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "base",
+        "items"
+      ]
+    },
     "PluginAddParams": {
       "type": "object",
       "properties": {
@@ -4886,9 +5976,10 @@
       "type": "string",
       "enum": [
         "artifact",
-        "home"
+        "home",
+        "bundled"
       ],
-      "description": "Where a plugin is installed: one artifact, or the whole home (exporters and CLI commands)."
+      "description": "Where a plugin is installed: one artifact, the whole home (exporters and CLI commands), or the runtime itself (bundled)."
     },
     "PluginSummary": {
       "type": "object",
@@ -5097,6 +6188,32 @@
       ],
       "description": "The external origin a host gives a listener, or null for loopback."
     },
+    "PortCaptureScreenshotResult": {
+      "type": "object",
+      "properties": {
+        "png": {
+          "type": "string",
+          "maxLength": 8388608,
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        }
+      },
+      "required": [
+        "png",
+        "width",
+        "height"
+      ],
+      "description": "A comment thread's crop as a base64 PNG, with its size in pixels."
+    },
     "PortIdentityResolveParams": {
       "type": "object",
       "properties": {
@@ -5154,7 +6271,9 @@
             "workspace/allocate",
             "workspace/read",
             "workspace/apply",
-            "verify/screenshot"
+            "workspace/fingerprint",
+            "verify/screenshot",
+            "review/crop"
           ]
         },
         "params": {}
@@ -5671,6 +6790,34 @@
         "reused"
       ],
       "description": "The receipt of artifact/publish: artifact, version, number, capability URL when served, event cursor, reuse."
+    },
+    "RelayAuthorProgressParams": {
+      "type": "object",
+      "properties": {
+        "progressToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "fraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "progressToken",
+        "stage"
+      ]
+    },
+    "RelayAuthorProgressResult": {
+      "type": "object",
+      "properties": {}
     },
     "RelayCallBatchParams": {
       "type": "object",
@@ -6485,6 +7632,16 @@
               },
               "text": {
                 "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "mentions": {
+                "readOnly": true,
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Viewer"
+                }
               }
             },
             "required": [
@@ -6494,11 +7651,20 @@
             ]
           }
         },
+        "messagesOmitted": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
         "anchor": {
           "type": "object",
           "properties": {
             "reviewId": {
               "type": "string"
+            },
+            "selection": {
+              "type": "boolean",
+              "const": true
             },
             "selectors": {
               "readOnly": true,
@@ -6624,6 +7790,87 @@
                 "index",
                 "step"
               ]
+            },
+            "reviewSetId": {
+              "type": "string"
+            },
+            "point": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            },
+            "scroll": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            },
+            "provider": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "data"
+              ]
+            },
+            "frames": {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "selector": {
+                    "type": "string"
+                  },
+                  "served": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "selector",
+                  "served"
+                ]
+              }
+            },
+            "label": {
+              "type": "string"
             }
           }
         },
@@ -6642,6 +7889,17 @@
               "type": "integer",
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "captured",
+                "pending",
+                "failed"
+              ]
+            },
+            "reason": {
+              "type": "string"
             }
           },
           "required": [
@@ -6649,6 +7907,9 @@
             "width",
             "height"
           ]
+        },
+        "versionId": {
+          "type": "string"
         }
       },
       "required": [
@@ -6821,6 +8082,13 @@
                   "viewer",
                   "artifact"
                 ]
+              },
+              "options": {
+                "readOnly": true,
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/FieldOption"
+                }
               }
             },
             "required": [
@@ -6950,6 +8218,11 @@
         "signalsCompacted": {
           "type": "boolean",
           "const": true
+        },
+        "commentsOmitted": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         }
       },
       "required": [
@@ -7060,6 +8333,700 @@
         "markdown"
       ],
       "description": "A submission's results as Markdown for agents."
+    },
+    "ReviewAnchor": {
+      "type": "object",
+      "properties": {
+        "reviewId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "selectors": {
+          "readOnly": true,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AnchorSelector"
+          }
+        },
+        "rect": {
+          "$ref": "#/$defs/AnchorRect"
+        },
+        "point": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": -10000000,
+              "maximum": 10000000
+            },
+            "y": {
+              "type": "number",
+              "minimum": -10000000,
+              "maximum": 10000000
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "viewport": {
+          "type": "object",
+          "properties": {
+            "width": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000
+            },
+            "height": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000
+            },
+            "dpr": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 16
+            }
+          },
+          "required": [
+            "width",
+            "height",
+            "dpr"
+          ]
+        },
+        "appearance": {
+          "type": "string",
+          "enum": [
+            "light",
+            "dark"
+          ]
+        },
+        "scroll": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": -10000000,
+              "maximum": 10000000
+            },
+            "y": {
+              "type": "number",
+              "minimum": -10000000,
+              "maximum": 10000000
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "page": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "reviewSetId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "candidateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "provider": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            },
+            "kind": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            },
+            "data": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "data"
+          ]
+        },
+        "frames": {
+          "readOnly": true,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "selector": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048
+              },
+              "served": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "selector",
+              "served"
+            ]
+          }
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "slide": {
+          "type": "object",
+          "properties": {
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "step": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "index",
+            "step"
+          ]
+        },
+        "time": {
+          "type": "number",
+          "minimum": 0
+        },
+        "selection": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "description": "Where a comment points: provider data, data-review-id, W3C selectors, coordinates with viewport, page and candidate."
+    },
+    "ReviewEnvelope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "thread"
+            },
+            "artifactId": {
+              "$ref": "#/$defs/ArtifactId"
+            },
+            "viewerId": {
+              "$ref": "#/$defs/ViewerId"
+            },
+            "thread": {
+              "$ref": "#/$defs/ResultComment"
+            }
+          },
+          "required": [
+            "kind",
+            "artifactId",
+            "viewerId",
+            "thread"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "choice"
+            },
+            "artifactId": {
+              "$ref": "#/$defs/ArtifactId"
+            },
+            "viewerId": {
+              "$ref": "#/$defs/ViewerId"
+            },
+            "reviewSetId": {
+              "type": "string"
+            },
+            "candidateId": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "artifactId",
+            "viewerId",
+            "reviewSetId"
+          ]
+        }
+      ],
+      "description": "A comment thread or a review-set choice mirrored to a host; never a submission."
+    },
+    "ReviewExport": {
+      "type": "object",
+      "properties": {
+        "artifact": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/ArtifactId"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "title"
+          ]
+        },
+        "submission": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/SubmissionId"
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "viewer": {
+              "$ref": "#/$defs/Viewer"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "id",
+            "at",
+            "viewer",
+            "version"
+          ]
+        },
+        "choices": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "reviewSetId": {
+                "type": "string"
+              },
+              "candidateId": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "viewer": {
+                "$ref": "#/$defs/Viewer"
+              }
+            },
+            "required": [
+              "reviewSetId",
+              "candidateId"
+            ]
+          }
+        },
+        "comments": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ResultComment"
+          }
+        }
+      },
+      "required": [
+        "artifact",
+        "choices",
+        "comments"
+      ],
+      "description": "An artifact's review for agents: its choices and comment threads with every anchor layer and crop path."
+    },
+    "ReviewExportParams": {
+      "type": "object",
+      "properties": {
+        "artifact": {
+          "$ref": "#/$defs/ArtifactRef"
+        },
+        "submission": {
+          "$ref": "#/$defs/SubmissionId"
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "md",
+            "json"
+          ]
+        },
+        "out": {
+          "type": "string",
+          "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\])"
+        }
+      },
+      "required": [
+        "artifact"
+      ]
+    },
+    "ReviewExportResult": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "string",
+          "enum": [
+            "md",
+            "json"
+          ]
+        },
+        "threads": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "crops": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "path": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "threads",
+        "crops"
+      ]
+    },
+    "ReviewPerson": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "local",
+            "tailnet",
+            "token",
+            "host",
+            "account",
+            "anonymous"
+          ]
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "self": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "key",
+        "kind",
+        "self"
+      ],
+      "description": "A person as a page may know them: their key on the artifact and display name."
+    },
+    "ReviewReplyRequest": {
+      "type": "object",
+      "properties": {
+        "viewId": {
+          "$ref": "#/$defs/ViewId"
+        },
+        "commentId": {
+          "$ref": "#/$defs/CommentId"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10000
+        },
+        "mentions": {
+          "readOnly": true,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "key"
+            ]
+          }
+        }
+      },
+      "required": [
+        "viewId",
+        "commentId",
+        "text"
+      ],
+      "description": "A reply to a comment thread, under a client-made comment ID."
+    },
+    "ReviewStatusRequest": {
+      "type": "object",
+      "properties": {
+        "viewId": {
+          "$ref": "#/$defs/ViewId"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "resolved"
+          ]
+        }
+      },
+      "required": [
+        "viewId",
+        "status"
+      ],
+      "description": "Resolves or reopens a comment thread."
+    },
+    "ReviewThread": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "versionId": {
+          "$ref": "#/$defs/VersionId"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "resolved"
+          ]
+        },
+        "anchor": {
+          "$ref": "#/$defs/ReviewAnchor"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
+        "messages": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/CommentId"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "author": {
+                "$ref": "#/$defs/ReviewPerson"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 10000
+              },
+              "mentions": {
+                "readOnly": true,
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ReviewPerson"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "at",
+              "author",
+              "text"
+            ]
+          }
+        },
+        "resolved": {
+          "type": "object",
+          "properties": {
+            "at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "by": {
+              "$ref": "#/$defs/ReviewPerson"
+            }
+          },
+          "required": [
+            "at",
+            "by"
+          ]
+        },
+        "crop": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "captured",
+                "failed"
+              ]
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "reason": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "withheld": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "state"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "versionId",
+        "version",
+        "status",
+        "anchor",
+        "createdAt",
+        "messages",
+        "crop"
+      ],
+      "description": "A comment thread as a page sees it: anchor, messages, status and crop state."
+    },
+    "ReviewThreadRequest": {
+      "type": "object",
+      "properties": {
+        "viewId": {
+          "$ref": "#/$defs/ViewId"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "commentId": {
+          "$ref": "#/$defs/CommentId"
+        },
+        "anchor": {
+          "$ref": "#/$defs/ReviewAnchor"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10000
+        },
+        "mentions": {
+          "readOnly": true,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "key"
+            ]
+          }
+        }
+      },
+      "required": [
+        "viewId",
+        "threadId",
+        "commentId",
+        "anchor",
+        "text"
+      ],
+      "description": "A new comment thread: the view, client-made IDs, its anchor and first comment."
+    },
+    "ReviewThreads": {
+      "type": "object",
+      "properties": {
+        "threads": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReviewThread"
+          }
+        },
+        "people": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReviewPerson"
+          }
+        },
+        "writable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "threads",
+        "people",
+        "writable"
+      ],
+      "description": "The threads a page may see, the people it may mention, and whether it may write."
     },
     "Revision": {
       "type": "string",
@@ -7788,6 +9755,13 @@
             "$ref": "#/$defs/RespondentSpec"
           }
         },
+        "state": {
+          "type": "string",
+          "enum": [
+            "carry",
+            "hosted"
+          ]
+        },
         "requestId": {
           "type": "string",
           "minLength": 1
@@ -8386,6 +10360,224 @@
       ],
       "description": "What viewers see of each other: private, counts or names (D168)."
     },
+    "ThemeListParams": {
+      "type": "object",
+      "properties": {
+        "artifact": {
+          "$ref": "#/$defs/SourceRef"
+        }
+      }
+    },
+    "ThemeListResult": {
+      "type": "object",
+      "properties": {
+        "themes": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ThemeSummary"
+          }
+        },
+        "artifact": {
+          "type": "object",
+          "properties": {
+            "stack": {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "default": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "stack",
+            "default"
+          ]
+        }
+      },
+      "required": [
+        "themes"
+      ]
+    },
+    "ThemeShowParams": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "readOnly": true,
+              "minItems": 1,
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          ]
+        },
+        "artifact": {
+          "$ref": "#/$defs/SourceRef"
+        },
+        "css": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ThemeShowResult": {
+      "type": "object",
+      "properties": {
+        "stack": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "faces": {
+          "type": "object",
+          "properties": {
+            "sans": {
+              "type": "string"
+            },
+            "display": {
+              "type": "string"
+            },
+            "mono": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "sans",
+            "display",
+            "mono"
+          ]
+        },
+        "values": {
+          "type": "object",
+          "properties": {
+            "base": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "light": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "dark": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "base",
+            "light",
+            "dark"
+          ]
+        },
+        "files": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "host": {
+          "type": "string",
+          "enum": [
+            "over",
+            "under"
+          ]
+        },
+        "css": {
+          "type": "string"
+        },
+        "warnings": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          }
+        }
+      },
+      "required": [
+        "stack",
+        "default",
+        "files",
+        "warnings"
+      ]
+    },
+    "ThemeSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "built-in",
+            "plugin"
+          ]
+        },
+        "package": {
+          "type": "string"
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "default": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "source",
+        "complete",
+        "default"
+      ]
+    },
     "ThreadId": {
       "type": "string",
       "pattern": "^thr_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
@@ -8602,6 +10794,28 @@
             "type": "number",
             "minimum": 0
           }
+        },
+        "theme": {
+          "type": "object",
+          "properties": {
+            "stack": {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "default": {
+              "type": "boolean"
+            },
+            "requested": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "stack",
+            "default"
+          ]
         }
       },
       "required": [

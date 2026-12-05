@@ -126,6 +126,8 @@ export interface CiMatrix extends CiScope {
   readonly e2e: readonly Leg[];
   readonly rust: readonly Leg[];
   readonly conformance: readonly Leg[];
+  /** Linux only, where the baselines were made: two machines, each half of the entries. */
+  readonly examples: readonly Leg[];
   /** Absent when no published package or distribution file changed. */
   readonly release: Rehearsal | null;
   /** Legs this pull request leaves to the merge queue, which runs every leg (the summary's). */
@@ -160,6 +162,13 @@ const POSIX_GROUPS = [
   "verify-failures",
   "extensions",
   "clients",
+  // The conformance kit's TypeScript reference host, apart from the other clients' suites: beside
+  // them on macOS it brought `clients` to its 10-minute deadline (WP-18, as `windows-conformance`).
+  "conformance",
+  // Its other modes, apart since WP-20's review ports brought Windows arm64 past its deadline.
+  "conformance-adapters",
+  // The kit's on-demand libraries (WP-19): real installs from a mirror and WebGL pages in verify.
+  "kit",
 ] as const;
 const WINDOWS_GROUPS = [
   "windows",
@@ -171,6 +180,9 @@ const WINDOWS_GROUPS = [
   "windows-remote",
   "windows-extensions",
   "windows-clients",
+  "windows-conformance",
+  "windows-conformance-adapters",
+  "windows-kit",
 ] as const;
 
 /**
@@ -305,11 +317,18 @@ export function ciMatrix(scope: CiScope, plan: Plan, runners: Runners): CiMatrix
           ),
         ),
         // Windows runs one test at a time, so its slowest engines are split across machines:
-        // Firefox on x64 (7 min alone) and emulated Chromium on arm64 (10 min).
-        { os: "windows-x64", runner: runners.windows.x64, browser: "chromium" },
+        // Firefox on x64 (7 min alone), and emulated Chromium on arm64 in four parts (five, below): in three, its
+        // third took the job's whole 25 minutes with WP-20's review suites (merge queue 45463515020,
+        // 17.5 minutes of tests after 7 of setup), as its second of two had with WP-18's kit suite.
+        // Each part takes whole spec files dealt by their length (tests/e2e/support/parts.ts).
+        // Chromium on x64 in two parts too: with WP-19's kit suites (its library pages and AC-08's
+        // live chart) it reached the job's 25 minutes in one (PR #255's run 45982399448), and
+        // emulated Chromium on arm64 in five with them: in four, a part passed its 925 s of tests
+        // after a five-minute install and met the job's 25 minutes (PR #255's queue run 46158071139).
+        ...shards({ os: "windows-x64", runner: runners.windows.x64, browser: "chromium" }, 2),
         ...shards({ os: "windows-x64", runner: runners.windows.x64, browser: "firefox" }, 2),
         ...(all
-          ? shards({ os: "windows-arm64", runner: runners.windows.arm64, browser: "chromium" }, 2)
+          ? shards({ os: "windows-arm64", runner: runners.windows.arm64, browser: "chromium" }, 5)
           : []),
       ]
     : [];
@@ -320,11 +339,16 @@ export function ciMatrix(scope: CiScope, plan: Plan, runners: Runners): CiMatrix
   const rust = has("rust") ? [...posix, ...windowsOs] : [];
   const conformance = has("conformance") ? [...posix, ...windowsOs] : [];
   // macOS legs in the order they are kept: the suites through real processes, Safari's engine,
-  // then the remote server's suites and the plugins' and packs' (platform-neutral network and
-  // install code Linux and Windows still run, WP-29, WP-16), the Rust crate and the conformance kit
-  // (POSIX like Linux, where they still run).
+  // then the remote server's suites and the plugins', packs' and dependencies' (platform-neutral
+  // network and install code Linux and Windows still run, WP-29, WP-16, WP-17), the conformance
+  // kit's TypeScript reference host (a host's view, the same on every platform, WP-18), the kit's
+  // on-demand libraries (installs and pages, the same on every platform, WP-19), the Rust crate and
+  // the conformance kit (POSIX like Linux, where they still run).
   const remoteGroup = (leg: Leg): boolean =>
-    String(leg["group"]).startsWith("remote") || leg["group"] === "extensions";
+    String(leg["group"]).startsWith("remote") ||
+    leg["group"] === "extensions" ||
+    String(leg["group"]).startsWith("conformance") ||
+    leg["group"] === "kit";
   const macos: { readonly list: string; readonly leg: Leg }[] = [
     ...integration.filter((leg) => !remoteGroup(leg)).map((leg) => ({ list: "integration", leg })),
     ...e2e.map((leg) => ({ list: "e2e", leg })),
@@ -371,6 +395,10 @@ export function ciMatrix(scope: CiScope, plan: Plan, runners: Runners): CiMatrix
     e2e: cached("e2e", twins(keep(e2e))),
     rust: cached("rust", twins(keep(rust))),
     conformance: cached("conformance", twins(keep(conformance))),
+    examples: cached(
+      "examples",
+      twins(has("examples") ? shards({ os: "linux", runner: runners.linux.large }, 2) : []),
+    ),
     release: scope.run ? rehearsal(plan, all, runners) : null,
     deferred,
   };

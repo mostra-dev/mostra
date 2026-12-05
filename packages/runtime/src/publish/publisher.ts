@@ -29,11 +29,12 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createZstdCompress } from "node:zlib";
 import {
+  ARTIFACT_TEMPLATES,
   type ArtifactCreateParams,
   type ArtifactCreateResult,
   type ArtifactDetail,
@@ -47,9 +48,13 @@ import {
   type ArtifactVerifyParams,
   BROWSER_PROTOCOL_REVISION,
   createDiagnostic,
+  type DemoBuildOutcome,
+  type DemoBuildParams,
+  type DemoBuildResult,
   type DepsAddParams,
   type DepsAddResult,
   type Diagnostic,
+  isDemoBuild,
   type PublishReceipt,
   RpcError,
   type SourceRef,
@@ -59,13 +64,28 @@ import {
 } from "@mostra/protocol";
 import type { RenderMode } from "../builder/index.ts";
 import {
+  type DemoInputs,
+  type Demos,
+  demoBuilds,
+  demoDigestOf,
+  demoProblems,
+  injectDemoAgent,
+} from "../demos/index.ts";
+import {
   type Dependencies,
   type DependencyTarget,
   lockKey,
+  parseLock,
   type Resolution,
 } from "../deps/index.ts";
 import { type Faults, noFaults } from "../faults.ts";
 import type { Gate } from "../gate.ts";
+import {
+  contributedAnchorProviders,
+  contributedThemes,
+  kitBuildFor,
+  kitVersionOf,
+} from "../kit/index.ts";
 import {
   InflightRequests,
   type Ledger,
@@ -95,7 +115,7 @@ import {
   versionIdFor,
 } from "./digest.ts";
 import { extractManifest } from "./manifest.ts";
-import { SCAFFOLD_PATHS, type ScaffoldInput, scaffoldFiles } from "./scaffold.ts";
+import { type ScaffoldInput, scaffoldFiles } from "./scaffold.ts";
 import {
   copySnapshot,
   listSource,
@@ -104,6 +124,7 @@ import {
   resolveSource,
 } from "./source.ts";
 import { TAR_END, tarFile } from "./tar.ts";
+import { isTemplate, readTemplate } from "./templates.ts";
 
 /** Options for {@link createPublisher}. */
 export interface PublisherOptions {
@@ -119,6 +140,13 @@ export interface PublisherOptions {
   readonly faults?: Faults;
   /** The home's submission policy (`HomeConfig.submission`, D102), read at each publish. */
   readonly homePolicy?: () => SubmissionPolicy | undefined;
+  /**
+   * The theme stack a page that names none wears in this home (`HomeConfig.look.theme`, D181
+   * item 5), read at each publish and verify; absent, Studio.
+   */
+  readonly homeTheme?: () => string | readonly string[] | undefined;
+  /** Builds the page's demos (D185 item 4); absent, a page with demos fails to build. */
+  readonly demos?: Demos;
   /** The verifier, made on first use: publish's gate and `artifact/verify` (D41, D138). */
   readonly verifier: () => Verifier;
   /**
@@ -154,6 +182,9 @@ export interface Publisher {
   exportBundle(params: ArtifactExportParams): Promise<ArtifactExportResult>;
   /** `artifact/import`: makes a bundle a version of this home, with its identity (RM-01). */
   importBundle(params: ArtifactImportParams): Promise<PublishReceipt>;
+  /** `demo/build`: builds an artifact's demos into the cache now (D185 item 4). */
+  /** `demo/build`; `signal` ends a running build with everything it started (Ctrl-C). */
+  buildDemos(params: DemoBuildParams, signal?: AbortSignal): Promise<DemoBuildResult>;
   /** A published version, checked whole, as an export reads it (`artifact/export`, `plugin/export`). */
   exportable(params: {
     readonly artifact: ArtifactRef;
@@ -326,6 +357,7 @@ async function writeScaffold(dir: string, files: Readonly<Record<string, string>
   for (const [path, text] of Object.entries(files)) {
     const expected = Buffer.from(text, "utf8");
     const file = join(dir, path);
+    await mkdir(dirname(file), { recursive: true });
     let current: Buffer | undefined;
     try {
       current = await readFile(file);
@@ -475,6 +507,34 @@ export function createPublisher(options: PublisherOptions): Publisher {
     return bound;
   };
 
+  /**
+   * The folders of the artifact that are a demo's (D185 item 4), relative to its root: a demo's
+   * project inside it, or its output when the project is the artifact's own folder. Read from the
+   * entry as it is on disk, before the snapshot; a manifest that doesn't parse names none.
+   */
+  const demoFolders = async (source: ResolvedSource): Promise<string[]> => {
+    if (source.kind === "file") return [];
+    let builds: ReturnType<typeof demoBuilds>;
+    try {
+      builds = demoBuilds(extractManifest(source.entry, await readEntry(source)).manifest?.demos);
+    } catch {
+      return [];
+    }
+    const inside = (path: string): string | undefined => {
+      const rel = relative(source.root, path).replaceAll("\\", "/");
+      return rel === "" || rel.startsWith("../") || rel === ".." || isAbsolute(rel)
+        ? undefined
+        : rel;
+    };
+    const folders: string[] = [];
+    for (const [, spec] of builds) {
+      const project = resolve(source.root, spec.source);
+      const folder = inside(project) ?? inside(resolve(project, spec.output));
+      if (folder !== undefined) folders.push(folder.normalize("NFC"));
+    }
+    return folders;
+  };
+
   /** What {@link prepare} read of a snapshot, besides the {@link PreparedSource}. */
   interface Staged {
     readonly prepared: PreparedSource;
@@ -483,6 +543,8 @@ export function createPublisher(options: PublisherOptions): Publisher {
     readonly entryHasDefault: boolean;
     readonly environment: BuildEnvironment;
     readonly deps: Resolution;
+    /** Each demo's inputs, or why it has none (D185 item 4). */
+    readonly demos: readonly (DemoInputs | Diagnostic)[];
   }
 
   /**
@@ -496,9 +558,11 @@ export function createPublisher(options: PublisherOptions): Publisher {
     provisional: string,
     identityKnown: boolean,
     staging: string,
+    themeOverride?: string | readonly string[],
   ): Promise<Staged> => {
-    // 1. Snapshot, then read the manifest from the snapshot: what is built is what was read.
-    const files = await listSource(source);
+    // 1. Snapshot, then read the manifest from the snapshot: what is built is what was read. A
+    // demo's project or output inside the artifact is the demo's, never the page's (D185).
+    const files = await listSource(source, await demoFolders(source));
     const listed = await copySnapshot(files, join(staging, "source"));
     faults.at("publish:after-snapshot");
     const extracted = extractManifest(
@@ -523,6 +587,7 @@ export function createPublisher(options: PublisherOptions): Publisher {
       sourceDir: join(staging, "source"),
       artifactDir: source.root,
       artifactPath: path,
+      kitBase: manifest.kit?.base ?? "base",
     });
     // A lockfile that names plugins passed the plugin gate inside `resolve` (D172 item 5): its
     // ranges, conflicts and licenses, then its entries, so no version records plugins this release
@@ -531,9 +596,35 @@ export function createPublisher(options: PublisherOptions): Publisher {
 
     // 3. Digests (DATA_MODEL §2).
     const sourceDigest = listingDigest(listed);
-    const environment: BuildEnvironment = {
+    // The kit and the theme stack (D181): the stack is the manifest's, so the snapshot's digest
+    // covers it and the artifact's own layers; the kit's registry is the layout's, named by its
+    // version; the theme's stylesheet is this release's `@mostra/themes`, named by Mostra's.
+    // `verify --theme` builds in another stack for that run only (D181 item 6): the theme's
+    // digest below covers the stack built, so its verdict is never a publish's.
+    // A page that names no theme wears the home's default (a host's, D181 item 5), else Studio.
+    const homeTheme = options.homeTheme?.();
+    const { kit, theme } = kitBuildFor({
+      manifest,
+      ...(homeTheme !== undefined ? { homeTheme } : {}),
+      ...(themeOverride !== undefined ? { override: themeOverride } : {}),
+      sourceDir: join(staging, "source"),
+      nodeModules: deps.nodeModules,
+      // Themes the artifact's plugins contribute (D181 item 4), from the layout the build reads.
+      contributed: contributedThemes(deps.nodeModules, parseLock(deps.lock).plugins ?? []),
+      // And their anchor providers, which the page registers (WP-20).
+      anchorProviders: contributedAnchorProviders(
+        deps.nodeModules,
+        parseLock(deps.lock).plugins ?? [],
+      ),
+    });
+    let environment: BuildEnvironment = {
       mostraVersion: options.runtimeVersion,
-      kitVersion: null,
+      kitVersion: kitVersionOf(deps.nodeModules),
+      themeDigest: sha256Hex(
+        [kit.themeCss, ...kit.themeFiles, kit.host ?? "", themeOverride ? "requested" : ""].join(
+          "\0",
+        ),
+      ),
       kitBase: manifest.kit?.base ?? "base",
       mode: manifest.mode ?? "spa",
       lockDigest: deps.lockDigest,
@@ -541,6 +632,26 @@ export function createPublisher(options: PublisherOptions): Publisher {
       // The browser protocol the version's client runtime speaks (VR-10, D106).
       browserProtocolRevision: BROWSER_PROTOCOL_REVISION,
     };
+    // Each demo's inputs (D185 item 4): what it is built from joins the version's identity.
+    const demos: (DemoInputs | Diagnostic)[] = [];
+    for (const [name, spec] of demoBuilds(manifest.demos)) {
+      if (!options.demos) {
+        demos.push(
+          createDiagnostic("MOSTRA_DEMO_BUILD_FAILED", {
+            message: `This runtime builds no demos, so the demo "${name}" can't be built here.`,
+          }),
+        );
+        continue;
+      }
+      try {
+        demos.push(await options.demos.inputs(name, spec, source.root));
+      } catch (error) {
+        if (!(error instanceof RpcError)) throw error;
+        demos.push(error.diagnostic);
+      }
+    }
+    const demoDigest = demoDigestOf(demos.filter((one): one is DemoInputs => "digest" in one));
+    if (demoDigest !== undefined) environment = { ...environment, demoDigest };
     const envDigest = environmentDigest(environment);
     const versionId = versionIdFor(artifactId, sourceDigest, envDigest);
     faults.at("publish:after-digests");
@@ -550,19 +661,27 @@ export function createPublisher(options: PublisherOptions): Publisher {
         stagingDir: staging,
         sourceDir: source.root,
         manifest,
-        warnings: extracted.warnings,
+        warnings: [...extracted.warnings, ...theme.warnings],
         artifactId,
         identityKnown,
         sourceDigest,
         envDigest,
         versionId,
         nodeModules: deps.nodeModules,
+        kit,
+        theme: {
+          stack: theme.stack,
+          // The page named none: it wears the home's default, or Studio.
+          default: theme.default,
+          ...(themeOverride !== undefined ? { requested: true } : {}),
+        },
       },
       source,
       listed,
       entryHasDefault: extracted.hasDefaultExport,
       environment,
       deps,
+      demos,
     };
   };
 
@@ -581,8 +700,31 @@ export function createPublisher(options: PublisherOptions): Publisher {
       versionId: prepared.versionId,
       nodeModules: staged.deps.nodeModules,
       outDir: out,
+      kit: prepared.kit,
     });
-    if (!built.ok) return { ok: false, diagnostics: built.diagnostics };
+    const unsupported = demoProblems(prepared.manifest.demos);
+    if (!built.ok) return { ok: false, diagnostics: [...built.diagnostics, ...unsupported] };
+    // The demos (D185 item 4): built, or found built, and kept with the version's client build.
+    const demoFailures: Diagnostic[] = [...unsupported];
+    for (const demo of staged.demos) {
+      if (!("digest" in demo)) {
+        demoFailures.push(demo);
+        continue;
+      }
+      // Copied into the version while the cache keeps the build (review of WP-24, finding 2).
+      const kept = join(out, "client", "_mostra", "demos", demo.name);
+      const outcome = await (options.demos as Demos).build(demo, { into: kept });
+      if (outcome.status === "failed") demoFailures.push(outcome.diagnostic);
+      else {
+        // Comments anchor inside the demo (D183 item 7), unless it turned the bridge off.
+        const agent = built.registry.reviewAgent;
+        if (demo.spec.bridge !== false && agent !== undefined) {
+          const code = await readFile(join(out, "client", agent), "utf8").catch(() => undefined);
+          if (code !== undefined) await injectDemoAgent(kept, code, agent);
+        }
+      }
+    }
+    if (demoFailures.length > 0) return { ok: false, diagnostics: demoFailures };
     faults.at("publish:after-build");
     await writeFile(join(out, "registry.json"), `${JSON.stringify(built.registry, null, 2)}\n`);
     await writeFile(join(out, "lock.yaml"), staged.deps.lock);
@@ -690,12 +832,12 @@ export function createPublisher(options: PublisherOptions): Publisher {
         progress?.("prepare");
         let ready: Staged;
         try {
-          ready = await prepare(path, source, provisional, identityKnown, staging);
+          ready = await prepare(path, source, provisional, identityKnown, staging, params.theme);
         } catch (error) {
           // A manifest or the dependencies that can't be read are the verdict, not a failure of verify.
           if (
             error instanceof RpcError &&
-            /^MOSTRA_(MANIFEST|DEP|ARTIFACT|BUILD|PLUGIN|LICENSE)_/.test(error.diagnostic.code)
+            /^MOSTRA_(MANIFEST|DEP|ARTIFACT|BUILD|PLUGIN|LICENSE|KIT)_/.test(error.diagnostic.code)
           ) {
             return failedVerdict(path, error.diagnostic);
           }
@@ -916,6 +1058,7 @@ export function createPublisher(options: PublisherOptions): Publisher {
     // gc removes files no kept version names: an export reads a version's files, and an import
     // writes them, so both hold the gate shared like a publish (D140 item 14).
     exportBundle: (params) => gated(() => exportBundle(params)),
+    buildDemos: (params, signal) => gated(() => buildDemos(params, signal)),
     importBundle: (params) =>
       gated(() => idempotent(requestKey("artifact/import", params), () => importBundle(params))),
     exportable: (params) => gated(() => exportable(params)),
@@ -979,6 +1122,65 @@ export function createPublisher(options: PublisherOptions): Publisher {
       );
     }
     return { detail, summary, versionDir };
+  }
+
+  /** `demo/build` (D185 item 4): the source's demos, built or found built, one by one. */
+  async function buildDemos(
+    params: DemoBuildParams,
+    signal?: AbortSignal,
+  ): Promise<DemoBuildResult> {
+    const source = await resolveSource(pathOf(params.source));
+    const manifest = extractManifest(source.entry, await readEntry(source)).manifest;
+    const builds = demoBuilds(manifest?.demos);
+    if (params.demo !== undefined && manifest?.demos?.[params.demo] === undefined) {
+      throw new RpcError(
+        createDiagnostic("MOSTRA_DEMO_UNKNOWN", {
+          message: `The artifact declares no demo "${params.demo}" to build${builds.length > 0 ? `; it declares ${builds.map(([name]) => name).join(", ")}` : ""}.`,
+        }),
+      );
+    }
+    const outcomes: DemoBuildOutcome[] = [];
+    for (const [name, spec] of Object.entries(manifest?.demos ?? {})) {
+      if (isDemoBuild(spec) || (params.demo !== undefined && name !== params.demo)) continue;
+      outcomes.push({ name, status: "failed", diagnostics: demoProblems({ [name]: spec }) });
+    }
+    for (const [name, spec] of builds) {
+      if (params.demo !== undefined && name !== params.demo) continue;
+      if (!options.demos) {
+        outcomes.push({
+          name,
+          status: "failed",
+          diagnostics: [
+            createDiagnostic("MOSTRA_DEMO_BUILD_FAILED", {
+              message: `This runtime builds no demos, so the demo "${name}" can't be built here.`,
+            }),
+          ],
+        });
+        continue;
+      }
+      let inputs: DemoInputs;
+      try {
+        inputs = await options.demos.inputs(name, spec, source.root);
+      } catch (error) {
+        if (!(error instanceof RpcError)) throw error;
+        outcomes.push({ name, status: "failed", diagnostics: [error.diagnostic] });
+        continue;
+      }
+      const built = await options.demos.build(inputs, { force: params.force === true, signal });
+      outcomes.push(
+        built.status === "failed"
+          ? { name, status: "failed", digest: inputs.digest, diagnostics: [built.diagnostic] }
+          : {
+              name,
+              status: built.status,
+              digest: inputs.digest,
+              files: built.files,
+              ms: built.ms,
+              diagnostics: [],
+            },
+      );
+    }
+    return { demos: outcomes };
   }
 
   async function exportBundle(params: ArtifactExportParams): Promise<ArtifactExportResult> {
@@ -1110,13 +1312,14 @@ export function createPublisher(options: PublisherOptions): Publisher {
         return recorded;
       }
     }
-    if (params.template !== undefined) {
+    if (params.template !== undefined && !isTemplate(params.template)) {
       throw new RpcError(
         createDiagnostic("MOSTRA_ARTIFACT_TEMPLATE_UNKNOWN", {
-          message: `This Mostra release provides no template "${params.template}"; create the artifact without one.`,
+          message: `This Mostra release has no template "${params.template}". Its templates: ${ARTIFACT_TEMPLATES.join(", ")}.`,
         }),
       );
     }
+    const template = params.template === undefined ? undefined : readTemplate(params.template);
     if (existsSync(params.dir)) {
       const info = await stat(params.dir);
       if (!info.isDirectory() || (await readdir(params.dir)).length > 0) {
@@ -1129,16 +1332,17 @@ export function createPublisher(options: PublisherOptions): Publisher {
     }
     await mkdir(params.dir, { recursive: true });
     const dir = await realpath(params.dir);
-    const result: ArtifactCreateResult = {
-      artifactId: ArtifactId.create(),
-      dir,
-      files: [...SCAFFOLD_PATHS],
-    };
-    const files = scaffoldText(result.files, {
-      artifactId: result.artifactId,
-      title: params.title ?? basename(dir),
+    const artifactId = ArtifactId.create();
+    // Without a template the title defaults to the directory's name; a template keeps its own.
+    const title = params.title ?? (template ? undefined : basename(dir));
+    const scaffold = scaffoldFiles({
+      artifactId,
       version: options.runtimeVersion,
+      ...(title !== undefined ? { title } : {}),
+      ...(template ? { template } : {}),
     });
+    const result: ArtifactCreateResult = { artifactId, dir, files: [...scaffold.keys()] };
+    const files = Object.fromEntries(scaffold);
     const recordedCreate: CreateRecord = { result, scaffold: { files } };
     record(key, recordedCreate);
     faults.at("create:after-record");

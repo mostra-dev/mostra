@@ -4,9 +4,11 @@
 
 ```ts
 
+import { AnchorRect } from '@mostra/protocol';
 import { ArtifactManifest } from '@mostra/protocol';
 import { Bridge } from '@mostra/protocol';
 import { ComponentType } from 'react';
+import { FieldOption } from '@mostra/protocol';
 import { FieldScope } from '@mostra/protocol';
 import { Peer } from '@mostra/protocol';
 import { PresenceCursor } from '@mostra/protocol';
@@ -27,6 +29,7 @@ import { ViewerKind } from '@mostra/protocol';
 
 // @public
 export interface ActionHandle<A extends unknown[], R> {
+    readonly available: boolean;
     cancel(): void;
     readonly data?: R;
     readonly error?: {
@@ -40,6 +43,7 @@ export interface ActionHandle<A extends unknown[], R> {
     run(...args: A): Promise<R>;
     readonly runId?: string;
     readonly status: "idle" | RunStatus;
+    readonly unavailable?: string;
 }
 
 export { ArtifactManifest }
@@ -82,6 +86,26 @@ export function createServerReference(id: string): ServerReference;
 export function defineArtifact<const M extends ArtifactManifest>(manifest: M): M;
 
 // @public
+export interface DemoHandle {
+    loaded(): void;
+    readonly name: string;
+    readonly routing: DemoRouting;
+    readonly src?: string;
+    readonly status: DemoStatus;
+}
+
+// @public
+export interface DemoOptions {
+    readonly path?: string;
+}
+
+// @public
+export type DemoRouting = "history" | "hash";
+
+// @public
+export type DemoStatus = "ready" | "unknown" | "folder-only" | "unavailable";
+
+// @public
 export interface DiagnosticLike {
     readonly code: string;
     readonly docs?: string;
@@ -110,6 +134,7 @@ export interface FieldMeta<T> {
 // @public
 export interface FieldOptions<T> {
     readonly label?: string;
+    readonly options?: readonly FieldOption[];
     readonly required?: boolean;
     readonly scope?: FieldScope;
     readonly sensitive?: boolean;
@@ -124,6 +149,7 @@ export interface LiveResult<T> {
     readonly at?: string;
     readonly data: T | undefined;
     readonly error?: Error;
+    readonly frozen?: boolean;
     readonly isLoading: boolean;
     readonly ownerOffline?: boolean;
     refresh(): void;
@@ -164,6 +190,38 @@ export function mountArtifact(options: {
 // @public
 export function openLink(url: string): Promise<boolean>;
 
+// @public
+export interface PageAnchorProvider {
+    readonly id: string;
+    readonly kind: string;
+    matches?(input: {
+        target: Element;
+        point?: {
+            x: number;
+            y: number;
+        };
+    }, context: unknown): boolean;
+    resolve(input: {
+        anchor: Record<string, unknown>;
+        root: Element;
+    }, context: unknown): {
+        element?: Element;
+        rect?: AnchorRect;
+        label?: string;
+    } | undefined;
+    serialize(input: {
+        target: Element;
+        point?: {
+            x: number;
+            y: number;
+        };
+        selection?: Range;
+    }, context: unknown): {
+        anchor: Record<string, unknown>;
+        label?: string;
+    } | undefined;
+}
+
 export { Peer }
 
 // @public
@@ -188,6 +246,9 @@ export { PresencePeer }
 export { PresenceSelection }
 
 // @public
+export function registerAnchorProvider(provider: PageAnchorProvider): void;
+
+// @public
 export function reportReady(): void;
 
 export { RespondentForPage }
@@ -209,6 +270,14 @@ export interface Respondents {
 }
 
 export { RespondentStatus }
+
+// @public
+export interface ReviewSurfaceSpec {
+    readonly candidates: readonly ChoiceCandidate[];
+    readonly current?: string;
+    readonly id: string;
+    readonly layout: "gallery" | "focus" | "compare";
+}
 
 export { RosterCounts }
 
@@ -307,6 +376,9 @@ export function useChoice(reviewSetId: string, options?: {
 };
 
 // @public
+export function useDemo(name: string, options?: DemoOptions): DemoHandle;
+
+// @public
 export function useField<T>(id: string, initial: T, options?: FieldOptions<NoInfer<T>>): [T, (next: T | ((previous: T) => T)) => void, FieldMeta<T>];
 
 // @public
@@ -326,6 +398,9 @@ export function usePresence(options?: PresenceOptions): Presence;
 
 // @public
 export function useRespondents(): Respondents;
+
+// @public
+export function useReviewSurface(surface: ReviewSurfaceSpec): void;
 
 // @public
 export function useSignal(name: string): {

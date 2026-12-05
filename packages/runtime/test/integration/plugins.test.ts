@@ -16,15 +16,20 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { BROWSER_PROTOCOL_REVISION, CommentId, ThreadId } from "@mostra/protocol";
+import { cssColor } from "@mostra/themes";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { implemented, pluginFixtures } from "../plugin-fixtures.ts";
+import { Browser, openLink } from "../browser-client.ts";
+import { HARBOR_FACE, HARBOR_PRIMARY, implemented, pluginFixtures } from "../plugin-fixtures.ts";
 import { type FakeRegistry, FIXTURE_PACKAGES, startRegistry } from "../registry.ts";
 import {
   connectTo,
   type DaemonStatus,
+  eventually,
   initializeParams,
   type LineClient,
   type Message,
+  playwrightBrowsers,
   type RuntimeProcess,
   startDaemon,
   type TestHome,
@@ -123,7 +128,7 @@ interface AddResult {
     package: string;
     status: string;
     scope: string;
-    diagnostics: { code: string }[];
+    diagnostics: { code: string; message: string }[];
   }[];
   readonly added: readonly string[];
   readonly licenses: readonly { id: string; class: string; acknowledgment: string }[];
@@ -523,6 +528,44 @@ describe("contracts at install and at load (EX-01)", () => {
     );
     expect(exported.exporter.package).toBe("mostra-fixture-words-twin");
     expect(code(await target.client.call("plugin/list", {}))).toBe("MOSTRA_PLUGIN_SCOPE_INVALID");
+  });
+
+  it("lets the home's own MCP App exporter take the bundled one's place (D175 item 3)", async () => {
+    const target = await start();
+    const added = ok<AddResult>(
+      await target.client.call("plugin/add", {
+        home: true,
+        packages: ["mostra-fixture-own-app@1.0.0"],
+      }),
+    );
+    const shadowed = added.plugins[0]?.diagnostics.find(
+      (diagnostic) => diagnostic.code === "MOSTRA_PLUGIN_SHADOWED",
+    );
+    expect(shadowed?.message).toContain("Mostra's bundled @mostra/plugin-mcp-app");
+    const receipt = ok<{ artifactId: string; versionId: string }>(
+      await target.client.call("artifact/publish", { source: { path: artifact() } }),
+    );
+    const page = ok<{ html: string; meta: unknown }>(
+      await target.client.call("app/page", { versionId: receipt.versionId }),
+    );
+    expect(page.html).toBe("<!doctype html><title>own app</title>");
+    expect(page.meta).toEqual({ prefersBorder: true });
+    // Removing it brings the bundled one back, for versions whose page wasn't kept yet.
+    ok(
+      await target.client.call("plugin/remove", {
+        home: true,
+        packages: ["mostra-fixture-own-app"],
+      }),
+    );
+    const second = ok<{ versionId: string }>(
+      await target.client.call("artifact/publish", {
+        source: { path: artifact({ "index.tsx": "export default () => <p>two</p>;\n" }) },
+      }),
+    );
+    const bundled = ok<{ html: string }>(
+      await target.client.call("app/page", { versionId: second.versionId }, 120_000),
+    );
+    expect(bundled.html).toContain('<meta name="mostra-target" content="mcp-app" />');
   });
 });
 
@@ -939,5 +982,173 @@ describe("the plugin gate on every change (WP-16 review)", () => {
     );
     expect(commands.commands).toEqual([]);
     expect(readdirSync(locks)).toEqual([]);
+  });
+});
+
+describe("an anchor provider a plugin carries (WP-20, D172)", () => {
+  it("is registered by the page, so a comment on its content is found again in its terms", async () => {
+    // The crop renders in the verify runner's browser, which Playwright keeps under the person's
+    // own home: this suite's daemon runs with a home of its own.
+    const browsers = playwrightBrowsers();
+    const target = await start({ env: { PLAYWRIGHT_BROWSERS_PATH: browsers } });
+    const dir = artifact({
+      "index.tsx": `import { defineArtifact } from "@mostra/react";
+
+export const artifact = defineArtifact({ title: "Seats" });
+
+export default function Page() {
+  return (
+    <main>
+      <h1>Seats</h1>
+      <div data-seat="B2" style={{ width: 400, height: 300, marginTop: 1200, background: "#2340c8" }} />
+    </main>
+  );
+}
+`,
+    });
+    const added = ok<AddResult>(
+      await target.client.call("plugin/add", {
+        artifact: { path: dir },
+        packages: ["mostra-fixture-anchors@1.0.0"],
+      }),
+    );
+    expect(added.plugins).toMatchObject([
+      { package: "mostra-fixture-anchors", status: "ok", scope: "artifact", diagnostics: [] },
+    ]);
+    const receipt = ok<{ artifactId: string; url: string }>(
+      await target.client.call("artifact/publish", { source: { path: dir } }, 180_000),
+    );
+    const browser = new Browser();
+    const opened = await openLink(browser, receipt.url);
+    const threadId = ThreadId.create();
+    // The anchor names the seat in the provider's terms alone: only the page's provider finds it.
+    const made = await browser.fetchJson(
+      opened.link.shell,
+      `/a/${receipt.artifactId}/_mostra/v/${BROWSER_PROTOCOL_REVISION}/review/threads`,
+      {
+        csrf: opened.shellCsrf,
+        body: {
+          viewId: opened.viewId,
+          threadId,
+          commentId: CommentId.create(),
+          anchor: {
+            provider: { id: "fixture-seat", kind: "seat", data: { seat: "B2" }, label: "Seat" },
+            viewport: { width: 1280, height: 800, dpr: 1 },
+          },
+          text: "This seat is taken.",
+        },
+      },
+    );
+    expect(made.status, made.body).toBe(200);
+    // Its crop is the seat with the crop's margin around it: 400 × 300 and 24 px each side.
+    let crop: { state?: string; width: number; height: number } | undefined;
+    await eventually(
+      async () => {
+        const review = ok<{ content: string }>(
+          await target.client.call("review/export", {
+            artifact: { artifactId: receipt.artifactId },
+            format: "json",
+          }),
+        );
+        crop = (
+          JSON.parse(review.content) as {
+            comments: { crop: { state?: string; width: number; height: number } }[];
+          }
+        ).comments[0]?.crop;
+        return crop !== undefined && crop.state !== "pending";
+      },
+      150_000,
+      "the seat's crop",
+    );
+    expect(crop, JSON.stringify(crop)).toMatchObject({ width: 448, height: 348 });
+    expect(crop?.state ?? "captured").toBe("captured");
+  }, 300_000);
+});
+
+describe("a theme a plugin carries (D181 item 4)", () => {
+  /** Every file under `dir` whose name ends in `suffix`. */
+  const files = (dir: string, suffix: string): string[] =>
+    existsSync(dir)
+      ? readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+          entry.isDirectory()
+            ? files(join(dir, entry.name), suffix)
+            : entry.name.endsWith(suffix)
+              ? [join(dir, entry.name)]
+              : [],
+        )
+      : [];
+  const themed = (): Record<string, string> => ({
+    "index.tsx": `import { defineArtifact } from "@mostra/react";
+
+export const artifact = defineArtifact({ title: "Harbor", kit: { theme: ["studio", "harbor"] } });
+
+export default function Page() {
+  return <h1>Harbor</h1>;
+}
+`,
+  });
+
+  it("installs with its plugin, is listed, and builds into the page with its own face", async () => {
+    const target = await start();
+    const dir = artifact(themed());
+    const added = ok<AddResult>(
+      await target.client.call("plugin/add", {
+        artifact: { path: dir },
+        packages: ["mostra-fixture-theme@1.0.0"],
+      }),
+    );
+    expect(added.plugins).toMatchObject([
+      { package: "mostra-fixture-theme", status: "ok", scope: "artifact", diagnostics: [] },
+    ]);
+    const listed = ok<{
+      themes: { id: string; source: string; package?: string; complete: boolean }[];
+      artifact?: { stack: string[]; default: boolean };
+    }>(await target.client.call("theme/list", { artifact: { path: dir } }));
+    expect(listed.themes).toContainEqual(
+      expect.objectContaining({
+        id: "harbor",
+        source: "plugin",
+        package: "mostra-fixture-theme",
+        complete: false,
+      }),
+    );
+    expect(listed.artifact).toEqual({ stack: ["studio", "harbor"], default: false });
+
+    const receipt = ok<{ versionId: string }>(
+      await target.client.call("artifact/publish", { source: { path: dir } }),
+    );
+    const client = join(target.home.home, "versions", receipt.versionId, "client");
+    const css = files(client, ".css")
+      .map((file) => readFileSync(file, "utf8"))
+      .join("\n");
+    // The layer's colour over Studio's, and its face beside Studio's own.
+    // As numbers: the build's minifier writes `oklch(42% .09 200)` for `oklch(0.42 0.09 200)`.
+    const numbers = (color: string): number[] =>
+      [...color.matchAll(/(-?[\d.]+)(%?)/g)].map((match) =>
+        match[2] === "%" ? Number(match[1]) / 100 : Number(match[1]),
+      );
+    const primaries = [...css.matchAll(/--primary:\s*(oklch\([^)]*\))/g)].map((match) =>
+      numbers(match[1] as string),
+    );
+    expect(primaries).toContainEqual(numbers(cssColor(HARBOR_PRIMARY)));
+    expect(css).toContain("Harbor Display");
+    expect(css).toContain("Figtree");
+    // The face's file came from the plugin's own package, byte for byte.
+    const faces = files(client, ".woff2").map((file) => readFileSync(file, "utf8"));
+    expect(faces).toContain(HARBOR_FACE);
+    // And Studio's own faces, from @mostra/themes, beside it.
+    expect(files(client, ".woff2").some((file) => /figtree-latin-wght/.test(file))).toBe(true);
+    expect(css).not.toContain("@mostra:face/");
+    // The page wears the stack's last theme.
+    expect(readFileSync(join(client, "index.html"), "utf8")).toContain('data-theme="harbor"');
+  });
+
+  it("names a theme no installed plugin carries, and builds nothing", async () => {
+    const target = await start();
+    const refused = await target.client.call("artifact/publish", {
+      source: { path: artifact(themed()) },
+    });
+    expect(code(refused)).toBe("MOSTRA_KIT_THEME_UNKNOWN");
+    expect(refused.error?.data.message).toContain("harbor");
   });
 });

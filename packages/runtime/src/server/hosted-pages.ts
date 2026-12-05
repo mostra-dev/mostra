@@ -3,7 +3,8 @@
  * §18.4, D161, D165 items 8, 9, 13, 14): who a browser is on a link minted without a viewer, what
  * the trusted chrome shows around a view, which views and submissions the server's rules refuse
  * before they reach the ledger, and the shell routes of a hosted home of its own (the report
- * control, an anonymous viewer's name; sign-in arrives with the authorization server).
+ * control, an anonymous viewer's name, sign-in through the authorization server, and signing out
+ * of the page, MT-06).
  *
  * Everything here answers through the gateway's one checked route table and its hooks
  * (`HostedAddressing`), so every rule is applied in the same order as every other route's (D96).
@@ -13,6 +14,7 @@ import {
   type ArtifactDetail,
   createDiagnostic,
   type HostedChrome,
+  PerformanceReport,
   type Refusal,
   refusal,
 } from "@mostra/protocol";
@@ -72,6 +74,7 @@ export interface HostedPagesOptions {
     readonly start: (
       signin: { homeId: string; routeId: string; sessionId: string; shellOrigin: string },
       challenge: string,
+      prompt?: "consent",
     ) => { readonly url: string; readonly state: string };
     readonly finish: (input: {
       state: string;
@@ -82,12 +85,27 @@ export interface HostedPagesOptions {
     }) =>
       | { readonly accountId: string; readonly name?: string; readonly provider?: string }
       | { readonly refused: string };
+    /** The API origin's sign-out page a page's sign-out sends the person on to (MT-06). */
+    readonly signOutUrl?: (shellOrigin: string) => string;
   };
   /** Told each view the server admitted, for metering (`views`). */
   readonly viewed?: (input: { readonly artifactId: string; readonly viewerId: string }) => void;
+  /**
+   * Told a page view's performance report, where the operator asks for them (#167): counted into
+   * `page.loads` and `page.errors`, never stored.
+   */
+  readonly performed?: (input: {
+    readonly artifactId: string;
+    readonly versionId: string;
+    readonly loadMs: number;
+    readonly errors: number;
+  }) => void;
   readonly log: Log;
   readonly now?: () => number;
 }
+
+/** How many shell sessions' performance reports are remembered, so each counts once (#167). */
+const REPORTED_SESSIONS_MAX = 100_000;
 
 /** A refusal with any cataloged code (the gateway's own `refusal` takes HYGIENE codes only). */
 function refuseWith(
@@ -102,6 +120,26 @@ function refuseWith(
 function durationMs(text: string): number {
   const unit = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 }[text.slice(-1)] ?? 0;
   return Number(text.slice(0, -1)) * unit;
+}
+
+/**
+ * Why the operator holds an artifact or one of its versions under review (D165 item 9): the whole
+ * artifact's quarantine, or this version's; `undefined` when neither is. The one query every
+ * hosted surface asks (its pages, frames and MCP Apps).
+ */
+export function quarantineReasonOf(
+  ledger: Ledger,
+  artifactId: string,
+  versionId: string,
+): string | undefined {
+  return ledger.read(
+    (db) =>
+      db.get<{ reason: string }>(
+        "SELECT reason FROM quarantine WHERE artifact_id = ? AND version_id IN ('', ?) LIMIT 1",
+        artifactId,
+        versionId,
+      )?.reason,
+  );
 }
 
 /** The gateway hooks of one hosted home's pages. */
@@ -122,16 +160,8 @@ export function hostedPages(
   const { ledger, interaction, capabilities, operator, log } = options;
   const now = options.now ?? (() => Date.now());
 
-  /** A route's quarantine: the whole route's, or this version's (D165 item 9). */
   const quarantineOf = (artifactId: string, versionId: string): string | undefined =>
-    ledger.read(
-      (db) =>
-        db.get<{ reason: string }>(
-          "SELECT reason FROM quarantine WHERE artifact_id = ? AND version_id IN ('', ?) LIMIT 1",
-          artifactId,
-          versionId,
-        )?.reason,
-    );
+    quarantineReasonOf(ledger, artifactId, versionId);
 
   const underReview = (): Refusal =>
     refuseWith(
@@ -207,6 +237,8 @@ export function hostedPages(
     retryAfter: retryAfterS,
   });
 
+  /** The shell sessions that sent their one performance report (#167), oldest first. */
+  const reported = new Set<string>();
   const shellRoutes = (helpers: Parameters<NonNullable<HostedAddressing["shellRoutes"]>>[0]) => {
     const meta = (context: RouteContext) => ({
       method: context.request.method,
@@ -262,6 +294,48 @@ export function hostedPages(
       return jsonResponse({}, { status: 202 });
     };
 
+    /**
+     * A page view's performance report (#167), where the operator's policy asks for them: one per
+     * shell session, its version this route's, counted and forgotten. Without the policy, or past
+     * the first, it is taken (204) and nothing is counted.
+     */
+    const performance = async (context: RouteContext): Promise<Response> => {
+      const artifactId = context.artifactId as string;
+      const body = await readJsonObject(context.request, 1024);
+      if (isRefusal(body)) return helpers.refuse(body, meta(context));
+      const parsed = PerformanceReport.safeParse(body);
+      if (!parsed.success) {
+        return helpers.refuse(
+          refusal(
+            "MOSTRA_HYGIENE_REQUEST_MALFORMED",
+            "A performance report names `versionId`, `loadMs` and `errors`, each within bounds.",
+          ),
+          meta(context),
+        );
+      }
+      const session = context.session;
+      if (!session || reported.has(session.id)) return new Response(null, { status: 204 });
+      const policy = await policyFor(artifactId, session.grant.tokenId);
+      if (policy.performance?.report !== true) return new Response(null, { status: 204 });
+      const known = ledger.read(
+        (db) =>
+          db.get<{ id: string }>(
+            "SELECT id FROM version WHERE id = ? AND artifact_id = ?",
+            parsed.data.versionId,
+            artifactId,
+          ) !== undefined,
+      );
+      if (!known) return new Response(null, { status: 204 });
+      reported.add(session.id);
+      // Bounded: the oldest sessions are forgotten first; a forgotten one could report once more.
+      if (reported.size > REPORTED_SESSIONS_MAX) {
+        const oldest = reported.values().next().value;
+        if (oldest !== undefined) reported.delete(oldest);
+      }
+      options.performed?.({ artifactId, ...parsed.data });
+      return new Response(null, { status: 204 });
+    };
+
     /** An anonymous viewer's self-chosen name, recorded unverified (D165 item 8). */
     const name = async (context: RouteContext): Promise<Response> => {
       const body = await readJsonObject(context.request, 4 * 1024);
@@ -300,10 +374,12 @@ export function hostedPages(
       const body = await readJsonObject(context.request, 4 * 1024);
       if (isRefusal(body)) return helpers.refuse(body, meta(context));
       const challenge = body["challenge"];
+      const prompt = body["prompt"];
       const route = options.routeOf(context.artifactId as string);
       if (
         typeof challenge !== "string" ||
         !/^[A-Za-z0-9_-]{43}$/.test(challenge) ||
+        (prompt !== undefined && prompt !== "consent") ||
         !route ||
         !options.signin ||
         !context.session
@@ -325,8 +401,71 @@ export function hostedPages(
           shellOrigin: context.request.headers.get("origin") ?? "",
         },
         challenge,
+        // After the page signed out here, the sign-in asks again ("Answer as yourself") whoever the
+        // API origin still has signed in (MT-06).
+        ...(prompt === "consent" ? (["consent"] as const) : []),
       );
       return jsonResponse(started);
+    };
+
+    /**
+     * Signing out of this page (MT-06): the route's shell session goes back to the route's
+     * anonymous viewer, by the browser's key for this route (`browser`, as at the session's
+     * exchange, D165 item 8), or a fresh one when the shell has none, and the frame sessions of this
+     * link that acted as the account end with it (their secrets, still in the browser, open
+     * nothing; another browser's frame of the same account enters again by its own shell). What the
+     * account drafted and submitted stays the account's. A link minted for a named person keeps
+     * acting as that person (D104): there, nothing changes. The answer names the API origin's own
+     * sign-out page (`signOut`), where the shell sends the person on, so the browser's sign-in
+     * there ends too and the next person at it signs in through their provider (MT-06's review).
+     */
+    const signout = async (context: RouteContext): Promise<Response> => {
+      const body = await readJsonObject(context.request, 4 * 1024);
+      if (isRefusal(body)) return helpers.refuse(body, meta(context));
+      const browser = body["browser"];
+      if (
+        (browser !== undefined &&
+          (typeof browser !== "string" || !/^[A-Za-z0-9_-]{16,64}$/.test(browser))) ||
+        !context.session
+      ) {
+        return helpers.refuse(
+          refusal(
+            "MOSTRA_HYGIENE_REQUEST_MALFORMED",
+            "A sign-out sends at most the browser's key for this page.",
+          ),
+          meta(context),
+        );
+      }
+      const session = context.session;
+      const shellOrigin = context.request.headers.get("origin") ?? "";
+      const signOut =
+        options.signin?.signOutUrl !== undefined && shellOrigin !== ""
+          ? { signOut: options.signin.signOutUrl(shellOrigin) }
+          : {};
+      if (session.grant.viewerId !== undefined) {
+        return jsonResponse({ viewer: interaction.viewer(session.grant.viewerId), ...signOut });
+      }
+      const was = session.viewerId;
+      const viewerId = interaction.viewerForAnonymous(
+        typeof browser === "string" ? browser : `session:${randomBytes(16).toString("hex")}`,
+      );
+      const ended = ledger.write((db) => {
+        db.run("UPDATE session SET viewer_id = ? WHERE id = ?", viewerId, session.id);
+        // The frames that acted as the account on this link: their sessions end now, whether or
+        // not the frame ever enters again (the tab closed at once, the network dropped).
+        return was === undefined || was === viewerId
+          ? 0
+          : db.run(
+              "DELETE FROM session WHERE token_id = ? AND viewer_id = ? AND mode = 'worker'",
+              session.grant.tokenId,
+              was,
+            ).changes;
+      });
+      log.info("hosted.signed_out", {
+        routeId: options.routeOf(context.artifactId as string)?.id,
+        frames: ended,
+      });
+      return jsonResponse({ viewer: interaction.viewer(viewerId), ...signOut });
     };
 
     /** The code back from the authorization server: the session acts as the account from now on. */
@@ -395,10 +534,24 @@ export function hostedPages(
       },
       {
         method: "POST",
+        path: "/a/:artifactId/_mostra/session/signout",
+        intent: "mutation",
+        auth: "session",
+        handler: signout,
+      },
+      {
+        method: "POST",
         path: "/a/:artifactId/_mostra/report",
         intent: "mutation",
         auth: "session",
         handler: report,
+      },
+      {
+        method: "POST",
+        path: "/a/:artifactId/_mostra/performance",
+        intent: "mutation",
+        auth: "session",
+        handler: performance,
       },
       {
         method: "POST",
@@ -480,6 +633,7 @@ export function hostedPages(
             }
           : {}),
         ...(policy.interstitial !== undefined ? { interstitial: policy.interstitial } : {}),
+        ...(policy.performance?.report === true ? { performance: true as const } : {}),
       };
       return chrome;
     },

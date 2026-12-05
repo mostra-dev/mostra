@@ -162,6 +162,43 @@ export const DocumentRevision: z.ZodType<DocumentRevision> = z
     description: "A draft's or artifact state's revision: a non-negative decimal integer string.",
   });
 
+/** The most options one field may name (D181's questionnaire, and any choice an author makes). */
+export const FIELD_OPTIONS_MAX = 200;
+
+/**
+ * The most bytes of JSON one field's options may take (WP-18, after the Opus review): they are
+ * stored with the field and count toward its document's 16 MiB, so a field's labels stay a small
+ * part of it.
+ */
+export const FIELD_OPTIONS_MAX_BYTES: number = 64 * 1024;
+
+/**
+ * One of the options a field's value is chosen from, so results can name an answer by what the
+ * person saw and say whether they took the recommended one (KT-05). A field whose value is an
+ * array (several choices, a ranking) names each of its values the same way.
+ */
+export interface FieldOption {
+  /** The value the field holds when this option is chosen. */
+  readonly value: string | number;
+  /** What the person saw. */
+  readonly label?: string;
+  /** The option the page recommended. */
+  readonly recommended?: boolean;
+}
+
+/** The Zod schema of the `FieldOption` type. */
+export const FieldOption: z.ZodType<FieldOption> = z
+  .object({
+    value: z.union([z.string().max(1024), z.number()]),
+    label: z.string().max(1024).exactOptional(),
+    recommended: z.boolean().exactOptional(),
+  })
+  .register(wireRegistry, {
+    id: "FieldOption",
+    description:
+      "One option a field's value is chosen from: its value, its label, and whether it was recommended.",
+  }) as z.ZodType<FieldOption>;
+
 /**
  * One change to one field. Exactly one of `value` and `delete` is given. The optional metadata
  * travels with the field into results and decides what events redact (D52, D106).
@@ -179,6 +216,8 @@ export interface FieldOp {
   readonly required?: boolean;
   /** Kept in submissions and results, redacted from events and logs (D52). */
   readonly sensitive?: boolean;
+  /** The options its value is chosen from, for results (KT-05, WP-18). */
+  readonly options?: readonly FieldOption[];
 }
 
 /** The Zod schema of the `FieldOp` type. */
@@ -190,6 +229,7 @@ export const FieldOp: z.ZodType<FieldOp> = z
     label: z.string().max(1024).exactOptional(),
     required: z.boolean().exactOptional(),
     sensitive: z.boolean().exactOptional(),
+    options: z.array(FieldOption).max(FIELD_OPTIONS_MAX).readonly().exactOptional(),
   })
   .register(wireRegistry, {
     id: "FieldOp",
@@ -213,6 +253,8 @@ export interface FieldState {
   readonly required?: boolean;
   /** Whether events and logs redact its value (D52). */
   readonly sensitive?: boolean;
+  /** The options its value is chosen from. */
+  readonly options?: readonly FieldOption[];
 }
 
 /** The Zod schema of the `FieldState` type. */
@@ -225,6 +267,7 @@ export const FieldState: z.ZodType<FieldState> = z
     label: z.string().exactOptional(),
     required: z.boolean().exactOptional(),
     sensitive: z.boolean().exactOptional(),
+    options: z.array(FieldOption).readonly().exactOptional(),
   })
   .register(wireRegistry, {
     id: "FieldState",
@@ -557,10 +600,22 @@ export interface ResultComment {
     readonly author: Viewer;
     readonly at: string;
     readonly text: string;
+    /** The comment's ID (WP-20). */
+    readonly id?: string;
+    /** The people it mentions (CO-06). */
+    readonly mentions?: readonly Viewer[];
   }[];
+  /**
+   * How many of the thread's messages the submission left out, oldest first (WP-20's review,
+   * finding 4): it keeps the submitter's own and the newest 50 of others' while they fit.
+   * `review/export` lists every message. Absent when none.
+   */
+  readonly messagesOmitted?: number;
   /** Every layer of the anchor that applies (D23). */
   readonly anchor: {
     readonly reviewId?: string;
+    /** The place is words the viewer selected, which the text quote holds (WP-20). */
+    readonly selection?: true;
     /** W3C Web Annotation selectors. */
     readonly selectors?: readonly unknown[];
     readonly rect?: Rect;
@@ -574,9 +629,37 @@ export interface ResultComment {
     };
     readonly time?: number;
     readonly slide?: { readonly index: number; readonly step: number };
+    /** The review set the target is in (WP-20). */
+    readonly reviewSetId?: string;
+    /** Where the viewer pointed, and the page's scroll then (document coordinates). */
+    readonly point?: { readonly x: number; readonly y: number };
+    readonly scroll?: { readonly x: number; readonly y: number };
+    /** An anchor provider's layer (a chart's series and datum). */
+    readonly provider?: {
+      readonly id: string;
+      readonly kind: string;
+      readonly data: Readonly<Record<string, unknown>>;
+      readonly label?: string;
+    };
+    /** The nested frames the target is in, outermost first. */
+    readonly frames?: readonly { readonly selector: string; readonly served: boolean }[];
+    /** What the target is, for people. */
+    readonly label?: string;
   };
-  /** The screenshot crop, always stored (D23). */
-  readonly crop: { readonly path: string; readonly width: number; readonly height: number };
+  /**
+   * The screenshot crop (D23). `state` says whether it was captured when the viewer submitted:
+   * `pending` (still being captured, as when a hosted page's owner was away) or `failed` (with
+   * `reason`) leave `path` empty and the size 0; the anchor's other layers still say where.
+   */
+  readonly crop: {
+    readonly path: string;
+    readonly width: number;
+    readonly height: number;
+    readonly state?: "captured" | "pending" | "failed";
+    readonly reason?: string;
+  };
+  /** The thread's version, when it differs from the submission's (WP-20). */
+  readonly versionId?: string;
 }
 
 /**
@@ -627,6 +710,8 @@ export interface Results {
     readonly required?: boolean;
     readonly sensitive?: boolean;
     readonly scope: FieldScope;
+    /** The options its value was chosen from, as the page named them (KT-05). */
+    readonly options?: readonly FieldOption[];
   }[];
   /** Artifact state at `stateRevision`, dotted IDs nested (D63). */
   readonly state?: Readonly<Record<string, unknown>>;
@@ -660,6 +745,11 @@ export interface Results {
   }[];
   /** How many older signals of the view the limit left out; absent when none. */
   readonly signalsOmitted?: number;
+  /**
+   * How many of the submitter's threads didn't fit the submission (WP-20's review, finding 4), so
+   * a submit is never refused for its comments; `review/export` lists them. Absent when none.
+   */
+  readonly commentsOmitted?: number;
   /** Set when compaction removed events of this view before it submitted, so signals may be missing. */
   readonly signalsCompacted?: true;
 }
@@ -677,10 +767,20 @@ export const ResultComment: z.ZodType<ResultComment> = z
     threadId: z.string(),
     status: z.enum(["open", "resolved"]),
     messages: z
-      .array(z.object({ author: Viewer, at: z.iso.datetime(), text: z.string() }))
+      .array(
+        z.object({
+          author: Viewer,
+          at: z.iso.datetime(),
+          text: z.string(),
+          id: z.string().exactOptional(),
+          mentions: z.array(Viewer).readonly().exactOptional(),
+        }),
+      )
       .readonly(),
+    messagesOmitted: z.int().min(1).exactOptional(),
     anchor: z.object({
       reviewId: z.string().exactOptional(),
+      selection: z.literal(true).exactOptional(),
       selectors: z.array(z.unknown()).readonly().exactOptional(),
       rect: RectSchema.exactOptional(),
       viewport: z
@@ -697,8 +797,31 @@ export const ResultComment: z.ZodType<ResultComment> = z
         .exactOptional(),
       time: z.number().exactOptional(),
       slide: z.object({ index: z.int(), step: z.int() }).exactOptional(),
+      reviewSetId: z.string().exactOptional(),
+      point: z.object({ x: z.number(), y: z.number() }).exactOptional(),
+      scroll: z.object({ x: z.number(), y: z.number() }).exactOptional(),
+      provider: z
+        .object({
+          id: z.string(),
+          kind: z.string(),
+          data: z.record(z.string(), z.unknown()),
+          label: z.string().exactOptional(),
+        })
+        .exactOptional(),
+      frames: z
+        .array(z.object({ selector: z.string(), served: z.boolean() }))
+        .readonly()
+        .exactOptional(),
+      label: z.string().exactOptional(),
     }),
-    crop: z.object({ path: z.string(), width: z.int(), height: z.int() }),
+    crop: z.object({
+      path: z.string(),
+      width: z.int(),
+      height: z.int(),
+      state: z.enum(["captured", "pending", "failed"]).exactOptional(),
+      reason: z.string().exactOptional(),
+    }),
+    versionId: z.string().exactOptional(),
   })
   .register(wireRegistry, {
     id: "ResultComment",
@@ -744,6 +867,7 @@ export const Results: z.ZodType<Results> = z
           required: z.boolean().exactOptional(),
           sensitive: z.boolean().exactOptional(),
           scope: z.enum(["viewer", "artifact"]),
+          options: z.array(FieldOption).readonly().exactOptional(),
         }),
       )
       .readonly(),
@@ -785,6 +909,7 @@ export const Results: z.ZodType<Results> = z
       .readonly(),
     signalsOmitted: z.int().min(1).exactOptional(),
     signalsCompacted: z.literal(true).exactOptional(),
+    commentsOmitted: z.int().min(1).exactOptional(),
   })
   .register(wireRegistry, {
     id: "Results",

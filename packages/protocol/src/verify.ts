@@ -5,6 +5,7 @@
  */
 import * as z from "zod";
 import { Diagnostic } from "./diagnostics/diagnostic.ts";
+import type { AnchorLayer, ReviewAnchor } from "./review.ts";
 import { wireRegistry } from "./wire-registry.ts";
 
 /** When a verdict's screenshots are handed to the caller (AX-05): images cost tokens. */
@@ -226,6 +227,22 @@ export interface VerifyVerdict {
   };
   /** How long each stage took, in milliseconds, and `total`. */
   readonly timingsMs: Readonly<Record<string, number>>;
+  /**
+   * The theme stack the page was built in (D181 items 2 and 6, WP-18): as the manifest writes it,
+   * or as `artifact/verify`'s `theme` gave it; `default` when the page names none and wears Studio.
+   * Absent when the source couldn't be read.
+   */
+  readonly theme?: VerdictTheme;
+}
+
+/** The theme stack a verdict's page was built in. */
+export interface VerdictTheme {
+  /** The stack's entries, in order. */
+  readonly stack: readonly string[];
+  /** The page names no theme and wears the default. */
+  readonly default: boolean;
+  /** The stack was the request's (`artifact/verify`'s `theme`), not the manifest's. */
+  readonly requested?: boolean;
 }
 
 const tokenEstimate: z.ZodType<TokenEstimate> = z.object({
@@ -276,6 +293,13 @@ export const VerifyVerdict: z.ZodType<VerifyVerdict> = z
       contracts: z.array(z.string()).readonly().exactOptional(),
     }),
     timingsMs: z.record(z.string(), z.number().min(0)),
+    theme: z
+      .object({
+        stack: z.array(z.string()).readonly(),
+        default: z.boolean(),
+        requested: z.boolean().exactOptional(),
+      })
+      .exactOptional(),
   })
   .register(wireRegistry, {
     id: "VerifyVerdict",
@@ -345,6 +369,8 @@ export const VERIFY_RUNNER_METHODS = {
   render: "verify/render",
   /** Compares two screenshots and writes their difference. */
   compare: "verify/compare",
+  /** Photographs the place a review anchor names, for a comment's crop (WP-20, HO-11). */
+  crop: "verify/crop",
 } as const;
 
 /** `verify/render`'s params; internal to Mostra. */
@@ -462,4 +488,32 @@ export function ariaSummary(text: string): string {
   ].filter((role) => counts.has(role));
   if (landmarks.length > 0) parts.push(`landmarks: ${landmarks.join(", ")}`);
   return parts.length > 0 ? parts.join(", ") : "no headings, controls or landmarks";
+}
+
+/** `verify/crop`'s params; internal to Mostra (WP-20). */
+export interface CropRenderRequest {
+  /** The capability link to open: the view's version, with the viewer's answers. */
+  readonly url: string;
+  /** The viewport of the view the comment was made in. */
+  readonly viewport: { readonly width: number; readonly height: number };
+  /** The fixed time `Date` reports, in ms since the epoch. */
+  readonly clockMs: number;
+  /** Where the comment points. */
+  readonly anchor: ReviewAnchor;
+  /** Where the PNG is written. */
+  readonly out: string;
+  /** When the crop must have ended, in ms since the epoch. */
+  readonly deadline: number;
+}
+
+/** `verify/crop`'s answer; internal to Mostra (WP-20). */
+export interface CropRenderResult {
+  /** Where the crop was written. */
+  readonly path: string;
+  /** Its width, in pixels. */
+  readonly width: number;
+  /** Its height, in pixels. */
+  readonly height: number;
+  /** The anchor's layer that found the place, or `rect` for the anchor's own box. */
+  readonly layer: AnchorLayer;
 }
