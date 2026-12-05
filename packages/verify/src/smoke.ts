@@ -15,9 +15,9 @@
  *   the refusal are attributed to it (see `judge`).
  */
 import { createDiagnostic, type Diagnostic } from "@mostra/protocol";
-import type { Frame, Locator, Page } from "playwright-core";
+import type { ElementHandle, Frame, Locator, Page } from "playwright-core";
 import type { NetworkWatch } from "./network.ts";
-import { judge, recorded, settle } from "./observe.ts";
+import { describeHold, judge, recorded, type SettleHold, settleFor } from "./observe.ts";
 
 /** One control the smoke test found. */
 interface Control {
@@ -53,6 +53,8 @@ export interface SmokeOutcome {
   readonly interactions: number;
   readonly stateChanges: number;
   readonly budget: boolean;
+  /** Interactions whose wait for the page to settle reached its limit (CP-07's request 18). */
+  readonly settleTimeouts: number;
 }
 
 const MARK = "data-mostra-smoke";
@@ -262,6 +264,8 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeOutcome> {
   let interactions = 0;
   let budget = false;
   let stopped = false;
+  /** What held each interaction whose wait for the page reached its limit. */
+  const holds: SettleHold[] = [];
   await frame.evaluate(countMutations).catch(() => undefined);
   const controls = await frame
     .evaluate(findControls, [MARK, 0] as const)
@@ -287,13 +291,43 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeOutcome> {
     if (frame.isDetached()) return none;
     const target: Locator = frame.locator(`[${MARK}="${control.index}"]`);
     if (!(await target.isVisible().catch(() => false))) return none;
-    const state = await target.evaluate(stateOf).catch(() => ({ disabled: true, active: false }));
+    // The control itself, read before and after it is used. A locator would wait for its element
+    // to be there again, and a control the interaction removed (a button that becomes the text
+    // box it opens) would hold the smoke test for Playwright's whole timeout, twice (CP-07's
+    // request 18): the element read is the one used, attached or not.
+    const element: ElementHandle | null = await target
+      .elementHandle({ timeout: 500 })
+      .catch(() => null);
+    if (!element) return none;
+    try {
+      return await interact(control, depth, target, element);
+    } finally {
+      await element.dispose().catch(() => undefined);
+    }
+  };
+
+  const interact = async (
+    control: Control,
+    depth: number,
+    target: Locator,
+    element: ElementHandle,
+  ): Promise<Use> => {
+    const none: Use = {
+      used: false,
+      changed: false,
+      valueChanged: false,
+      writes: 0,
+      navigated: false,
+      newDocument: false,
+      mark: network.mark(),
+    };
+    const state = await element.evaluate(stateOf).catch(() => ({ disabled: true, active: false }));
     if (state.disabled || state.active) return none;
     const mark = network.mark();
     const beforeMutations = await mutations(frame);
-    const beforeAttributes = await target.evaluate(attributesOf).catch(() => "");
+    const beforeAttributes = await element.evaluate(attributesOf).catch(() => "");
     const beforeUrl = frame.url();
-    const beforeValue = await target.evaluate(inputValueOf).catch(() => undefined);
+    const beforeValue = await element.evaluate(inputValueOf).catch(() => undefined);
     try {
       const timeout = Math.max(500, Math.min(2000, options.deadline - Date.now()));
       if (control.use === "hover") await target.hover({ timeout });
@@ -317,16 +351,17 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeOutcome> {
       return none; // Covered, moving or gone: not a control the smoke test could use.
     }
     interactions += 1;
-    await settle(frame, network, options.deadline, 2000, 5000);
+    const hold = await settleFor(frame, network, options.deadline, 2000, 5000);
+    if (hold) holds.push(hold);
     const navigated = frame.url() !== beforeUrl;
     const afterMutations = await mutations(frame);
     const newDocument = afterMutations === -1;
     const afterAttributes = newDocument
       ? beforeAttributes
-      : await target.evaluate(attributesOf).catch(() => beforeAttributes);
+      : await element.evaluate(attributesOf).catch(() => beforeAttributes);
     const afterValue = newDocument
       ? beforeValue
-      : await target.evaluate(inputValueOf).catch(() => beforeValue);
+      : await element.evaluate(inputValueOf).catch(() => beforeValue);
     // Whatever the page reported meanwhile (an error) is an effect too: judged as itself.
     const reported = (await recorded(frame, seen)).length > 0;
     const changed =
@@ -445,5 +480,22 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeOutcome> {
       }),
     );
   }
-  return { findings, interactions, stateChanges: network.writesSince(startMark), budget };
+  // A page that never settled after any interaction makes every check wait its longest: said
+  // once, as an observation (D72, D139), naming what held it last.
+  const last = holds.at(-1);
+  if (interactions > 0 && holds.length === interactions && last) {
+    findings.push(
+      createDiagnostic("MOSTRA_SMOKE_SLOW_SETTLE", {
+        message: `Observed: after each of its ${interactions} interactions the page was still busy when verify stopped waiting: ${describeHold(last)}.`,
+        location: { viewport },
+      }),
+    );
+  }
+  return {
+    findings,
+    interactions,
+    stateChanges: network.writesSince(startMark),
+    budget,
+    settleTimeouts: holds.length,
+  };
 }

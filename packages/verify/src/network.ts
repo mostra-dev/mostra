@@ -15,6 +15,8 @@ import type { Frame, Page, Request, Response } from "playwright-core";
 export interface NetworkWatch {
   /** Requests in flight, the page's event stream aside. */
   inflight(): number;
+  /** The paths of the requests in flight, for saying what held a wait (never a query string). */
+  inflightPaths(): string[];
   /** Server functions the sandbox refused since mark `from` (see {@link NetworkWatch.mark}). */
   skippedSince(from: number): string[];
   /** A mark for {@link NetworkWatch.skippedSince} and {@link NetworkWatch.writesSince}. */
@@ -181,6 +183,17 @@ export function watchNetwork(
 
   return {
     inflight: () => open.size + reading,
+    inflightPaths: () =>
+      [...open].map((request) => {
+        try {
+          const url = new URL(request.url());
+          // The page's own origin is a loopback address of the sandbox: its path says enough.
+          const local = url.hostname === "127.0.0.1" || url.hostname === "localhost";
+          return local || url.origin === "null" ? url.pathname : `${url.host}${url.pathname}`;
+        } catch {
+          return "a request";
+        }
+      }),
     mark: () => log.length,
     skippedSince: (from) => [
       ...new Set(log.slice(from).flatMap((entry) => (entry.kind === "skip" ? [entry.fn] : []))),

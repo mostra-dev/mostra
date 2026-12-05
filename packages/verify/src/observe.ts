@@ -22,6 +22,30 @@ export async function settle(
   maxMs = 3000,
   serverMaxMs = 10_000,
 ): Promise<boolean> {
+  return (await settleFor(frame, network, deadline, maxMs, serverMaxMs)) === undefined;
+}
+
+/** What kept a page from settling when a wait reached its limit (MT-09, CP-07's request 18). */
+export interface SettleHold {
+  /** The page's document changed within the last 200 ms. */
+  readonly changing: boolean;
+  /** The paths of its own requests still in flight. */
+  readonly requests: readonly string[];
+  /** Server work the client runtime still waited on (the probe's `pending`). */
+  readonly pending: number;
+}
+
+/**
+ * {@link settle}, saying what held the page when the wait reached its limit: `undefined` when the
+ * page became still (or the frame went away), else the conditions that still held.
+ */
+export async function settleFor(
+  frame: Frame,
+  network: NetworkWatch,
+  deadline: number,
+  maxMs = 3000,
+  serverMaxMs = 10_000,
+): Promise<SettleHold | undefined> {
   const start = Date.now();
   const end = (pending: boolean): number =>
     Math.min(start + (pending ? Math.max(maxMs, serverMaxMs) : maxMs), deadline);
@@ -47,14 +71,35 @@ export async function settle(
         const pending = (scope[probe] as { pending?: () => number } | undefined)?.pending?.() ?? 0;
         return { quiet, pending };
       }, VERIFY_PROBE);
-      if (state.quiet >= 200 && network.inflight() === 0 && state.pending === 0) return true;
-      if (Date.now() >= end(state.pending > 0)) return false;
+      if (state.quiet >= 200 && network.inflight() === 0 && state.pending === 0) return undefined;
+      if (Date.now() >= end(state.pending > 0)) {
+        return {
+          changing: state.quiet < 200,
+          requests: network.inflightPaths(),
+          pending: state.pending,
+        };
+      }
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   } catch {
     // The frame navigated or closed: nothing more to wait for.
   }
-  return false;
+  return undefined;
+}
+
+/** Says what held a page, for {@link SettleHold}'s diagnostic. */
+export function describeHold(hold: SettleHold): string {
+  const parts: string[] = [];
+  if (hold.changing) parts.push("the page kept changing");
+  if (hold.requests.length > 0) {
+    const shown = hold.requests.slice(0, 3).join(", ");
+    const more = hold.requests.length > 3 ? ` and ${hold.requests.length - 3} more` : "";
+    parts.push(
+      `${hold.requests.length === 1 ? "a request stayed open" : "requests stayed open"} (${shown}${more})`,
+    );
+  }
+  if (hold.pending > 0) parts.push("server work stayed pending");
+  return parts.length > 0 ? parts.join("; ") : "the page didn't become still";
 }
 
 /** Folds identical findings into one with a count. */

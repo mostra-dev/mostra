@@ -1577,6 +1577,49 @@ const SEEDS: readonly Seed[] = [
     to: "          throw error;",
     check: ["--project", "unit", "test/unit/audience.test.ts"],
   },
+  // MT-09's third part: CP-07's request 18.
+  {
+    requirement: "MT-09",
+    name: "request 18: the smoke test waits for a control its interaction removed",
+    file: "../verify/src/smoke.ts",
+    from: "      : await element.evaluate(attributesOf).catch(() => beforeAttributes);",
+    to: "      : await target.evaluate(attributesOf).catch(() => beforeAttributes);",
+    check: [
+      "--project",
+      "integration",
+      "test/integration/page-errors.test.ts",
+      "-t",
+      "questionnaire's controls",
+    ],
+  },
+  {
+    requirement: "MT-09",
+    name: "request 18: a wait that reached its limit isn't counted",
+    file: "../verify/src/smoke.ts",
+    from: "    if (hold) holds.push(hold);",
+    to: "    if (hold) void hold;",
+    check: [
+      "--project",
+      "integration",
+      "test/integration/page-errors.test.ts",
+      "-t",
+      "keeps changing",
+    ],
+  },
+  {
+    requirement: "MT-09",
+    name: "request 18: a page that never settles says nothing of it",
+    file: "../verify/src/smoke.ts",
+    from: "  if (interactions > 0 && holds.length === interactions && last) {",
+    to: "  if (false && interactions > 0 && holds.length === interactions && last) {",
+    check: [
+      "--project",
+      "integration",
+      "test/integration/page-errors.test.ts",
+      "-t",
+      "keeps changing",
+    ],
+  },
   {
     requirement: "MT-09",
     name: "#222: a store that never opens never says answers aren't kept on the device",
@@ -7781,8 +7824,8 @@ const SEEDS: readonly Seed[] = [
     requirement: "wp09-opus-1",
     name: "verify judges a page before the server work it started at mount arrives, on two boots only",
     file: "../verify/src/observe.ts",
-    from: "      if (state.quiet >= 200 && network.inflight() === 0 && state.pending === 0) return true;",
-    to: "      if (state.quiet >= 200 && network.inflight() === 0) return true;",
+    from: "      if (state.quiet >= 200 && network.inflight() === 0 && state.pending === 0) return undefined;",
+    to: "      if (state.quiet >= 200 && network.inflight() === 0) return undefined;",
     also: [
       {
         file: "src/verify/index.ts",
