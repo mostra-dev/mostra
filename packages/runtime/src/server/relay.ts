@@ -53,7 +53,7 @@ import {
 import type { Ledger, LedgerDb } from "../ledger/index.ts";
 import type { Log } from "../log.ts";
 import { handler, type MethodHandler, type Session } from "../protocol-server/index.ts";
-import type { LimitVerdict } from "./operator.ts";
+import { type LimitVerdict, limitDetails } from "./operator.ts";
 
 /** How long a relay port call may take: the owner answers once it recorded the run. */
 const PORT_CALL_MS = 30_000;
@@ -323,9 +323,11 @@ export function createHostedRelay(options: HostedRelayOptions): HostedRelay {
     if (!options.limit) return;
     const verdict = await options.limit(artifactId, operation);
     if (verdict.allowed !== false) return;
-    const error = failed(
-      operation === "run.wait" ? "MOSTRA_REMOTE_QUEUE_FULL" : "MOSTRA_REMOTE_LIMIT_REACHED",
-      verdict.message,
+    const error = new RpcError(
+      createDiagnostic(
+        operation === "run.wait" ? "MOSTRA_REMOTE_QUEUE_FULL" : "MOSTRA_REMOTE_LIMIT_REACHED",
+        limitDetails(verdict),
+      ),
     ) as RpcError & { retryAfter?: number };
     if (verdict.retryAfterMs !== undefined) {
       error.retryAfter = Math.max(1, Math.ceil(verdict.retryAfterMs / 1000));

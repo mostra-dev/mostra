@@ -1,7 +1,9 @@
 /**
  * What `verify` makes of the page's error events (MT-09, #288), through the real host protocol and
  * a real daemon's verify runner: one with no error object is named by its message, never "null",
- * and the browser's ResizeObserver loop notice is a hint. A suite of its own, in the `kit` group:
+ * and the browser's ResizeObserver loop notice is a hint; and a page that uses one field ID twice
+ * (#233) renders, sharing one value, with verify's hint, or names the ID when the two disagree.
+ * A suite of its own, in the `kit` group:
  * macOS `verify` reached its 10 minutes with it (CI run 47226995962).
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -129,6 +131,144 @@ export default function Page() {
       const reported = find(named, "MOSTRA_RUNTIME_PAGE_ERROR");
       expect(reported.some((d) => d.message.includes("The chart's worker stopped"))).toBe(true);
       expect(reported.filter((d) => /: null$/.test(d.message))).toEqual([]);
+    },
+    VERIFY_MS,
+  );
+});
+
+describe("one field ID used twice (#233)", () => {
+  /** A page whose two sections each ask a question on the same field. */
+  const page = (second: string): string => `import { useField } from "@mostra/react";
+function First() {
+  const [embed, setEmbed] = useField("q.embed", "", { label: "Embed it in the summary?" });
+  return (
+    <label>
+      Embed it in the summary?
+      <input value={embed} onChange={(event) => setEmbed(event.target.value)} />
+    </label>
+  );
+}
+function Second() {
+  ${second}
+}
+export default function Page() {
+  return (
+    <main style={{ fontFamily: "system-ui", padding: 24 }}>
+      <h1>Two sections</h1>
+      <section><h2>Summary</h2><First /></section>
+      <section><h2>Details</h2><Second /></section>
+    </main>
+  );
+}
+`;
+
+  it(
+    "renders with one shared value and verify's hint, or names the ID when the two disagree",
+    async () => {
+      const shared = await verify(
+        join(
+          artifact("shared-field", {
+            "page.tsx":
+              page(`const [embed, setEmbed] = useField("q.embed", "", { label: "Embed it here too?" });
+  return (
+    <label>
+      Embed it here too?
+      <input value={embed} onChange={(event) => setEmbed(event.target.value)} />
+    </label>
+  );`),
+          }),
+          "page.tsx",
+        ),
+      );
+      expect(codes(shared, "error")).toEqual([]);
+      expect(shared.status).toBe("pass");
+      expect(codes(shared, "hint")).toContain("MOSTRA_FIELD_SHARED");
+
+      const clash = await verify(
+        join(
+          artifact("clashing-field", {
+            "page.tsx":
+              page(`const [count, setCount] = useField("q.embed", 0, { label: "How many?" });
+  return (
+    <button type="button" onClick={() => setCount(count + 1)}>
+      How many? {count}
+    </button>
+  );`),
+          }),
+          "page.tsx",
+        ),
+      );
+      // The first error names the field: no blank page and no render loop before it.
+      expect(clash.status).toBe("fail");
+      expect(clash.diagnostics[0]?.message).toContain("q.embed");
+      expect(codes(clash, "error")).toContain("MOSTRA_FIELD_DUPLICATE_ID");
+      expect(codes(clash, "error")).not.toContain("MOSTRA_RUNTIME_BLANK");
+      expect(
+        find(clash, "MOSTRA_RUNTIME_PAGE_ERROR").filter((d) => d.message.includes("#185")),
+      ).toEqual([]);
+      expect(
+        find(clash, "MOSTRA_CONSOLE_ERROR").some((d) =>
+          d.message.includes('the field "q.embed" is declared twice'),
+        ),
+      ).toBe(true);
+    },
+    VERIFY_MS,
+  );
+});
+
+describe("a field used only inside a tab that isn't the default (#260)", () => {
+  /** A page whose shared field mounts only in its second and third tabs. */
+  const page = (
+    heading: string,
+  ): string => `import { defineArtifact, useField } from "@mostra/react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+export const artifact = defineArtifact({ title: "Lists in tabs" });
+
+function List(props: { readonly name: string }) {
+  const [done, setDone] = useField<Record<string, boolean>>("list.done", {}, { scope: "artifact" });
+  return (
+    <label>
+      <input
+        type="checkbox"
+        checked={done[props.name] === true}
+        onChange={(event) => setDone({ ...done, [props.name]: event.target.checked })}
+      />
+      {props.name} done
+    </label>
+  );
+}
+
+export default function Page() {
+  return (
+    <main style={{ padding: 24 }}>
+      <h1>${heading}</h1>
+      <Tabs defaultValue="a">
+        <TabsList>
+          <TabsTrigger value="a">Plan</TabsTrigger>
+          <TabsTrigger value="b">Week one</TabsTrigger>
+          <TabsTrigger value="c">Week two</TabsTrigger>
+        </TabsList>
+        <TabsContent value="a"><p>The plan, without a list.</p></TabsContent>
+        <TabsContent value="b"><List name="one" /></TabsContent>
+        <TabsContent value="c"><List name="two" /></TabsContent>
+      </Tabs>
+    </main>
+  );
+}
+`;
+
+  it(
+    "raises no regression for it",
+    async () => {
+      const dir = artifact("tab-field", { "index.tsx": page("Lists") });
+      const first = await client.call("artifact/publish", { source: { path: dir } }, VERIFY_MS);
+      result(first);
+      // Something unrelated changes; the field still mounts only in the other tabs.
+      writeFileSync(join(dir, "index.tsx"), page("Lists, renamed"));
+      const again = await verify(dir);
+      expect(find(again, "MOSTRA_REGRESSION_FIELD_REMOVED")).toEqual([]);
+      // A field really removed from the source still is reported: the unit suite's case.
     },
     VERIFY_MS,
   );

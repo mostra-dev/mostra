@@ -86,7 +86,7 @@ import {
   quarantineReasonOf,
 } from "./hosted-pages.ts";
 import type { Meter } from "./metering.ts";
-import type { Operator } from "./operator.ts";
+import { limitDetails, type Operator } from "./operator.ts";
 import { createHostedRelay } from "./relay.ts";
 import { purgeArtifact } from "./remove.ts";
 import type { Routing } from "./routing.ts";
@@ -182,6 +182,8 @@ export interface HostedHome {
   ): () => void;
   /** Whether a binding is open, a stream or poll is served, or a delivery waits. */
   busy(): boolean;
+  /** Whether it serves an open page now: a stream or a long poll a page holds (#251). */
+  serving(): boolean;
   /**
    * Serves a request the server's front routed here by its exact `Host` (INTERFACES §18.4): the
    * shell on a user-content domain's apex (`/a/<routeId>…`), or a route's frames on its label.
@@ -214,11 +216,11 @@ export interface HostedHomeOptions {
   readonly domains: { readonly active: string; readonly spares: readonly string[] };
   /** The shell's built files. */
   readonly shellDir: string | undefined;
-  /** The relay's server settings (`relay` in the configuration, D165 item 4). */
   /** The test fault points (`MOSTRA_TEST_FAULTS`); none by default. */
   readonly faults?: Faults;
   /** How often a session's activity is written at most (tests shorten it; an hour by default). */
   readonly sessionTouchMs?: number | undefined;
+  /** The relay's server settings (`relay` in the configuration, D165 item 4). */
   readonly relay?: {
     readonly waitingRunsPerArtifact?: number | undefined;
     readonly drainPerSecond?: number | undefined;
@@ -255,6 +257,11 @@ export interface HostedServices {
 
 function refuse(code: Parameters<typeof createDiagnostic>[0], message: string): RpcError {
   return new RpcError(createDiagnostic(code, { message }));
+}
+
+/** A refusal of the operator's `limits`, with its numbers when it gave them (#271). */
+function refuseLimit(verdict: Parameters<typeof limitDetails>[0]): RpcError {
+  return new RpcError(createDiagnostic("MOSTRA_REMOTE_LIMIT_REACHED", limitDetails(verdict)));
 }
 
 /** Opens the parts of a hosted home over its ledger. */
@@ -835,7 +842,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
         "The server's operator didn't answer in time; try minting the link again.",
       );
     }
-    if (verdict.allowed === false) throw refuse("MOSTRA_REMOTE_LIMIT_REACHED", verdict.message);
+    if (verdict.allowed === false) throw refuseLimit(verdict);
   };
   const limitedLinks = (method: MethodHandler): MethodHandler => ({
     definition: method.definition,
@@ -846,10 +853,6 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
     },
   });
 
-  /**
-   * A view for metering, under the viewer's monthly pseudonymous key (D167): the account for a
-   * signed-in viewer, the viewer for a link minted with one, the route's key for anyone else.
-   */
   /** A page view's performance report (#167): its load time's bucket, and its errors. */
   const performed = (input: {
     readonly artifactId: string;
@@ -878,6 +881,10 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       );
     }
   };
+  /**
+   * A view for metering, under the viewer's monthly pseudonymous key (D167): the account for a
+   * signed-in viewer, the viewer for a link minted with one, the route's key for anyone else.
+   */
   const metered = (artifactId: string, viewerId: string): void => {
     const meter = options.services?.meter;
     if (!meter?.on) return;
@@ -1104,7 +1111,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
           "The server's operator didn't answer in time; the share is tried again later.",
         );
       }
-      if (verdict.allowed === false) throw refuse("MOSTRA_REMOTE_LIMIT_REACHED", verdict.message);
+      if (verdict.allowed === false) throw refuseLimit(verdict);
     }
     const route = routeFor(params.artifactId, link);
     if (registry.hasVersion(version.versionId)) {
@@ -1174,7 +1181,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
             "The server's operator didn't answer in time; the push is tried again later.",
           );
         }
-        if (verdict.allowed === false) throw refuse("MOSTRA_REMOTE_LIMIT_REACHED", verdict.message);
+        if (verdict.allowed === false) throw refuseLimit(verdict);
       }
     }
     const missing = missingOf([...new Set(clientFiles.map(([, , sha]) => sha))]);
@@ -1638,6 +1645,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
         .at(-1)?.session;
     },
     busy: () => protocol.connections > 0 || bus.activeViews() > 0 || relay.busy(),
+    serving: () => bus.activeViews() > 0,
     serve,
     async stop() {
       feed?.stop();

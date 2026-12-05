@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * A whiteboard on Excalidraw (D26, D65): a hand-drawn canvas a person sketches on, saved as a field
- * like every kit input (`id`, D52), so the drawing comes back after a reload and arrives in results
+ * A whiteboard on Excalidraw: a hand-drawn canvas a person sketches on, saved as a field
+ * like every kit input (`id`), so the drawing comes back after a reload and arrives in results
  * under its label. It follows the page's light or dark and takes the theme's accent for its own
  * controls. Its fonts are served from the page's own origin (the build copies them beside the
  * version), so it draws offline; only the CJK handwriting font, loaded just for those characters,
  * comes from Excalidraw's CDN. Excalidraw installs on demand the first time a page uses the module,
- * at the version the kit pins. Takes `className`; `mostra add mostra-whiteboard` copies it (D68).
+ * at the version the kit pins. Takes `className`; `mostra add mostra-whiteboard` copies it.
  */
 
 import "@excalidraw/excalidraw/index.css";
@@ -39,7 +39,7 @@ export interface Drawing {
 
 /** {@link Whiteboard}'s props. */
 export interface WhiteboardProps extends Omit<React.ComponentProps<"div">, "id" | "children"> {
-  /** The field the drawing saves as (D52): stable, and unique on the page. */
+  /** The field the drawing saves as: stable, and unique on the page. */
   readonly id: string;
   /** What the drawing is, for the field's label in results and for screen readers. */
   readonly label: string;
@@ -89,8 +89,7 @@ export function Whiteboard({
   const [start] = React.useState(drawing);
   // The drawing the board holds, by its elements' ids and versions: what it last wrote to the field
   // or took from it. A field value that differs came from elsewhere (another tab, a conflict's
-  // "take theirs"), and the board shows it before the next stroke saves (Opus review of WP-19,
-  // finding 2).
+  // "take theirs"), and the board shows it before the next stroke saves.
   const held = React.useRef(hashElementsVersion(drawing.elements as never));
   const [api, setApi] = React.useState<ExcalidrawAPI | null>(null);
   React.useEffect(() => {

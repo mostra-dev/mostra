@@ -10,7 +10,7 @@ export const artifact = defineArtifact({
   description:
     "Three directions for the app's sidebar, built from the same content. Compare them, pin a comment on anything you'd change, and choose one.",
   family: "review",
-  submission: { policy: "once" },
+  submission: { policy: "once", scope: "per-artifact" },
   kit: { theme: "studio" },
 });
 

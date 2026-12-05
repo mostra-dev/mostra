@@ -53,6 +53,7 @@ export interface CommandDef {
     readonly exits: readonly number[];
     readonly flags?: readonly FlagDef[];
     readonly local?: boolean;
+    readonly notes?: readonly string[];
     readonly output: {
         readonly type: string;
         readonly topic: string;

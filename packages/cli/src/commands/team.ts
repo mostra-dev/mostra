@@ -147,6 +147,8 @@ export const rosterAddCommand: CommandDef = defineCommand({
     });
     const width = Math.max(0, ...result.links.map((entry) => entry.ref.length));
     const links = result.links.map((entry) => `${entry.ref.padEnd(width)}  ${entry.link.url}\n`);
+    // What the instance says about who can reach the page (a one-answer page shared, MT-09).
+    for (const warning of result.warnings ?? []) context.warn(warning);
     // Links on this computer's own address reach nobody else (#287), and stop when Mostra idles
     // out (#297): said beside them, never "send".
     const local = await localLinksWarning(

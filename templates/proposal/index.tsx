@@ -18,7 +18,7 @@ export const artifact = defineArtifact({
   description:
     "What we propose to build for Northwind's new customers, what it costs and when it lands. Choose a package and approve it here; the approval comes straight back to us.",
   family: "proposal",
-  submission: { policy: "once" },
+  submission: { policy: "once", scope: "per-artifact" },
   hosted: {
     actions: "link",
     offline: { actions: "queue", limit: "72h" },

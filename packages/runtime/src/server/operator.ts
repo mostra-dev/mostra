@@ -14,7 +14,7 @@
  * answer "allowed".
  */
 import { pathToFileURL } from "node:url";
-import { createDiagnostic, RpcError } from "@mostra/protocol";
+import { createDiagnostic, describeLimit, type LimitFigures, RpcError } from "@mostra/protocol";
 import {
   AccountResolution,
   AuthenticatedCredential,
@@ -50,8 +50,25 @@ export type LimitVerdict =
       readonly code: string;
       readonly message: string;
       readonly retryAfterMs?: number;
+      /** The limit's numbers, when the operator gave them (MT-09, #271). */
+      readonly limit?: LimitFigures;
     }
   | { readonly allowed: "unavailable" };
+
+/**
+ * What a refusal of `limits` says (MT-09, #271): the operator's words and, when it gave the
+ * limit's numbers, a sentence naming them in units a person reads; the numbers ride on the
+ * diagnostic too, for an agent to act on.
+ */
+export function limitDetails(verdict: {
+  readonly message: string;
+  readonly limit?: LimitFigures;
+}): { readonly message: string; readonly limit?: LimitFigures } {
+  if (verdict.limit === undefined) return { message: verdict.message };
+  const said = verdict.message.trim();
+  const joined = said === "" ? "" : /[.!?]$/.test(said) ? `${said} ` : `${said}. `;
+  return { message: `${joined}${describeLimit(verdict.limit)}`, limit: verdict.limit };
+}
 
 /** What `accounts.resolve` decided, or that the server's own accounts decide (no port). */
 export type ResolveVerdict = AccountResolution | { readonly default: true } | "unavailable";
@@ -396,6 +413,7 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
             ...(answer.value.retryAfterMs !== undefined
               ? { retryAfterMs: answer.value.retryAfterMs }
               : {}),
+            ...(answer.value.limit !== undefined ? { limit: answer.value.limit } : {}),
           };
       keep(key, verdict, answer.value.cacheForMs);
       return verdict;

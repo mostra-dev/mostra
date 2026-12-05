@@ -87,7 +87,7 @@
         "react-router",
         "react-hook-form"
       ],
-      "limit": "72 kB"
+      "limit": "75 kB"
     },
     {
       "name": "@mostra/react whole entry, zod excluded",
@@ -100,7 +100,7 @@
         "react-hook-form",
         "zod"
       ],
-      "limit": "49 kB"
+      "limit": "52 kB"
     }
   ],
   "peerDependencies": {

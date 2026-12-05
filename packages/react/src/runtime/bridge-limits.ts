@@ -1,5 +1,5 @@
 /**
- * What the page sends the shell, fitted to the bridge's limits (Claude review finding 11): a long
+ * What the page sends the shell, fitted to the bridge's limits: a long
  * label or validation message is shortened, and a page with more fields than one message lists
  * sends those that matter first. A report the bridge refuses would leave the shell's rail and its
  * blocker list stale, and a refused flush answer would stop every trusted Submit.

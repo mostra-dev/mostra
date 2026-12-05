@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * Charts in the page's theme (D26, D141): bar, line, area and donut charts on Recharts 3, the
+ * Charts in the page's theme: bar, line, area and donut charts on Recharts 3, the
  * library shadcn's chart builds on, for the charts most pages show. Series take the theme's series
  * colours in their fixed order (`--chart-1` to `--chart-6`), axes and grid its text and rules, the
  * tooltip its card; every series is named in a legend, so none is told apart by colour alone; and
  * each series' shapes carry `var(--color-<series>)`, so a comment on a bar or a point anchors to
- * its series and datum (WP-20). For anything else, Recharts itself is one import away. Every chart
- * takes `className`, and `mostra add mostra-charts` copies the module (D68).
+ * its series and datum. For anything else, Recharts itself is one import away. Every chart
+ * takes `className`, and `mostra add mostra-charts` copies the module.
  */
 
 import { cn } from "cn";
@@ -63,7 +63,7 @@ export interface CartesianChartProps extends Omit<React.ComponentProps<"figure">
   readonly legend?: boolean;
 }
 
-/** The CSS variable a series' colour lives in, from its key: what anchors read (WP-20). */
+/** The CSS variable a series' colour lives in, from its key: what anchors read. */
 const variableOf = (key: string): string => `--color-${key.replace(/[^A-Za-z0-9_-]/g, "_")}`;
 
 function seriesOf(series: CartesianChartProps["series"]): Required<ChartSeries>[] {

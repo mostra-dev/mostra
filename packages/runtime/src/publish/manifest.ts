@@ -325,6 +325,19 @@ function validate(
       at,
     );
   }
+  // A plain `once` takes one answer in total; nobody is expected yet, so this is a hint (MT-09):
+  // `publish`, `share` and the commands that mint personal links warn once someone else can reach
+  // the page (`MOSTRA_SUBMIT_ONCE_SHARED`).
+  const submission = checked.data.submission;
+  if (submission?.policy === "once" && submission.scope === undefined) {
+    warnings.push(
+      createDiagnostic("MOSTRA_SUBMIT_ONCE_UNSCOPED", {
+        message:
+          'The manifest asks for `submission: { policy: "once" }` with no scope: the page takes one answer in total, and the first answer closes it for everyone.',
+        location: { file: x.file, ...position(x.text, at) },
+      }),
+    );
+  }
   return { manifest: checked.data, warnings };
 }
 

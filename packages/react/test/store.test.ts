@@ -637,3 +637,56 @@ describe("Claude review findings (WP-07)", () => {
     expect(gateway.received.at(-1)?.viewId).toBe(older.viewId);
   });
 });
+
+describe("one field mounted twice, after the review of #341 (MT-09)", () => {
+  it("goes by every mount's rules: a later mount's required or message blocks a submit (finding 4)", async () => {
+    const store = open(new FakeGateway());
+    await store.whenReady();
+    const first = {};
+    const second = {};
+    const base = { id: "q.embed", scope: "viewer" as const, initial: "" };
+    const releaseFirst = store.register({ ...base, label: "Embed it?" }, first);
+    store.register({ ...base, label: "Embed it here too?", required: true }, second);
+    expect(store.registrations()).toEqual([
+      expect.objectContaining({ label: "Embed it?", required: true }),
+    ]);
+    expect(store.blockers()).toEqual([
+      expect.objectContaining({ fieldId: "q.embed", reason: "required" }),
+    ]);
+    store.updateRegistration(
+      { ...base, label: "Embed it here too?", required: true, error: "Say yes or no." },
+      second,
+    );
+    expect(store.registrations()[0]).toEqual(expect.objectContaining({ error: "Say yes or no." }));
+    // The second mount alone is left: the field goes by it now.
+    releaseFirst();
+    expect(store.registrations()).toEqual([
+      expect.objectContaining({
+        label: "Embed it here too?",
+        required: true,
+        error: "Say yes or no.",
+      }),
+    ]);
+  });
+
+  it("takes each mount's update into its own declaration, never another's (finding 5)", async () => {
+    const store = open(new FakeGateway());
+    await store.whenReady();
+    const formA = {};
+    const formB = {};
+    const base = { id: "q.name", scope: "viewer" as const, initial: "", hook: "useForm" as const };
+    store.register(base, formA);
+    const releaseB = store.register(base, formB);
+    // The first form's validation fails: its message is the field's, whatever the second says.
+    store.updateRegistration({ ...base, error: "A name is needed." }, formA);
+    expect(store.registrations()[0]).toEqual(
+      expect.objectContaining({ error: "A name is needed." }),
+    );
+    releaseB();
+    expect(store.registrations()[0]).toEqual(
+      expect.objectContaining({ error: "A name is needed." }),
+    );
+    store.updateRegistration(base, formA);
+    expect(store.registrations()[0]?.error).toBeUndefined();
+  });
+});

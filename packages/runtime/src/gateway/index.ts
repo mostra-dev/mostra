@@ -1359,7 +1359,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       if (options.shellDir === undefined) return shellMissing();
       const url = new URL(context.request.url);
       const path = safePath(url.pathname)?.slice("/_mostra/shell".length) ?? "";
-      const file = path.startsWith("/assets/") ? await findFile(options.shellDir, path) : undefined;
+      const file = servedShellFile(path) ? await findFile(options.shellDir, path) : undefined;
       if (!file) {
         return refuse(checks, refusal("MOSTRA_HYGIENE_NOT_SERVED", "No shell file at this path."), {
           method: context.request.method,
@@ -2799,12 +2799,6 @@ async function verifyDocument(
 }
 
 /**
- * Finds the shell's built files: `MOSTRA_SHELL_DIR`, else `shell/dist` beside the runtime package,
- * as the runtime bundle and this repository lay them out. `undefined` when they're missing: the
- * instance still starts, artifact frames are still served, and the shell's pages answer
- * `MOSTRA_ENV_SHELL_MISSING`.
- */
-/**
  * Answers a request for one of the shell's own built files (`/_mostra/shell/assets/*`): a remote
  * server's front serves them on every user-content domain's apex before any hosted home is
  * known, since they are the same for every route (INTERFACES §18.4).
@@ -2814,12 +2808,28 @@ export async function shellAssetResponse(
   request: Request,
 ): Promise<Response | undefined> {
   const path = safePath(new URL(request.url).pathname);
-  if (path === undefined || !path.startsWith("/_mostra/shell/assets/")) return undefined;
-  const file = await findFile(shellDir, path.slice("/_mostra/shell".length));
+  if (path === undefined || !path.startsWith("/_mostra/shell/")) return undefined;
+  const inShell = path.slice("/_mostra/shell".length);
+  if (!servedShellFile(inShell)) return undefined;
+  const file = await findFile(shellDir, inShell);
   if (!file) return undefined;
   return fileResponse(file, request, { "cache-control": "public, max-age=31536000, immutable" });
 }
 
+/**
+ * Whether a path inside the shell's build is one of the files the shell runs: its `assets/`, and
+ * never a source map, whatever a build left beside them (#269).
+ */
+function servedShellFile(path: string): boolean {
+  return path.startsWith("/assets/") && !path.endsWith(".map");
+}
+
+/**
+ * Finds the shell's built files: `MOSTRA_SHELL_DIR`, else `shell/dist` beside the runtime package,
+ * as the runtime bundle and this repository lay them out. `undefined` when they're missing: the
+ * instance still starts, artifact frames are still served, and the shell's pages answer
+ * `MOSTRA_ENV_SHELL_MISSING`.
+ */
 export function locateShell(env: Environment): string | undefined {
   const dir = env["MOSTRA_SHELL_DIR"] ?? resolve(runtimeRoot(), "..", "shell", "dist");
   return existsSync(join(dir, "index.html")) ? dir : undefined;
