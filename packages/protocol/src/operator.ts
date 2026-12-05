@@ -207,6 +207,12 @@ export interface SignInIdentity {
   readonly emailVerified?: boolean;
   /** The display name the provider gives. */
   readonly name?: string;
+  /**
+   * The handle the provider verifies as the person's own (GitHub's login), without an `@`: 1 to 64
+   * letters, digits, `.`, `_` or `-`. The sender line shows it beside the provider, never the
+   * display name, as what the provider verified (MT-08).
+   */
+  readonly handle?: string;
   /** What else the provider tells (an account's age as `createdAt`, chosen claims). */
   readonly facts?: Readonly<Record<string, unknown>>;
 }
@@ -218,6 +224,10 @@ export const SignInIdentity: z.ZodType<SignInIdentity> = z.object({
   email: z.string().max(320).exactOptional(),
   emailVerified: z.boolean().exactOptional(),
   name: z.string().max(256).exactOptional(),
+  handle: z
+    .string()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)
+    .exactOptional(),
   facts: z.record(z.string(), z.unknown()).exactOptional(),
 });
 
@@ -644,8 +654,15 @@ export interface Invitation {
   readonly title: string;
   /** Who is invited: the owner's key for them, their name and the address to write to. */
   readonly respondent: { readonly ref: string; readonly name?: string; readonly email: string };
-  /** Who invites: the owner's display name and the provider that verified it, when one did. */
-  readonly sender: { readonly name?: string; readonly verifiedBy?: string };
+  /**
+   * Who invites: the owner's display name (never verified), the provider they signed in with, and
+   * the handle it verified as theirs (MT-08), when it gives one.
+   */
+  readonly sender: {
+    readonly name?: string;
+    readonly verifiedBy?: string;
+    readonly handle?: string;
+  };
   /** The personal link. */
   readonly url: string;
   /** When the link stops working, when it has a lifetime. */

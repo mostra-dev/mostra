@@ -63,7 +63,12 @@ Three things to know when a page will be shown inline:
 
 ## Through a Mostra server in a chat app
 
-A chat app's connector reaches the person's own computer through their Mostra server. Creating, writing, verifying and publishing run there, in its workspace, so that computer must be on with Mostra running; otherwise those tools answer `MOSTRA_REMOTE_NO_INSTANCE`, while listing, waiting and reading results keep working. Answers people send wait on the server while that computer sleeps, and reach it when it's back.
+A chat app's connector builds pages on a computer linked to the person's Mostra server: creating, writing, verifying and publishing run there, in its workspace. That is the person's own computer when they allowed it (`mostra login <server> --authoring` on it), where anything a page brings runs; or a machine the server's operator runs, which builds only pages that run nothing of their own outside a browser. Listing, waiting and reading results work whatever is linked. Answers people send wait on the server while a computer sleeps, and reach it when it's back.
+
+- `MOSTRA_REMOTE_PAGE_RUNS_CODE`: the page has actions, server functions, a `live.ts`, a demo build, a plugin or a package outside the kit, or names a file outside its own directory, and the machine building it takes none of these; the message names what it found. Keep every file the page uses inside its directory, or ask the person to link their own computer with `mostra login <server> --authoring`, or build the page without them: a dashboard can take its values from you with `live_push` instead of a `live.ts`.
+- `MOSTRA_REMOTE_AUTHORING_OFF`: a computer is linked but its owner hasn't let chat apps build pages there. Ask the person to run `mostra login <server> --authoring` on it.
+- `MOSTRA_REMOTE_NO_INSTANCE`: the computer that holds this page, or the one that would build it, isn't running Mostra. Ask the person to start it (`mostra daemon start`).
+
 
 ## Long-lived pages
 

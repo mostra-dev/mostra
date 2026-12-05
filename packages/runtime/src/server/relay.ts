@@ -53,6 +53,7 @@ import {
 import type { Ledger, LedgerDb } from "../ledger/index.ts";
 import type { Log } from "../log.ts";
 import { handler, type MethodHandler, type Session } from "../protocol-server/index.ts";
+import { quarantineReasonOf } from "./hosted-pages.ts";
 import type { LimitVerdict } from "./operator.ts";
 
 /** How long a relay port call may take: the owner answers once it recorded the run. */
@@ -123,6 +124,11 @@ export interface HostedRelayOptions {
     versionId: string,
     produced: ServerLiveValueParams,
   ) => { readonly revision?: string };
+  /**
+   * The live sources a version declares (MT-08): only these are asked of its owner, so keys a page
+   * makes up never reach the owner's machine.
+   */
+  readonly liveSources?: (versionId: string) => ReadonlySet<string>;
   /** How often viewers' interest in live sources is renewed with the owner; default 20 s. */
   readonly liveRenewMs?: number;
   readonly now?: () => number;
@@ -238,6 +244,28 @@ export function createHostedRelay(options: HostedRelayOptions): HostedRelay {
       );
     }
     return version;
+  };
+
+  /**
+   * The rules a relayed run or call of `fnId` from a view of `versionId` runs under (MT-08): the
+   * viewed version's, held to the artifact's latest version too. A viewer picks the version it
+   * views, so an older version's looser `hosted.actions` never opens what the owner has since
+   * closed, and a function the latest version dropped no longer runs from an older one.
+   */
+  const ruleOf = (artifactId: string, versionId: string, fnId: string): RelayVersion => {
+    const viewed = functionOf(versionId, fnId);
+    const latest = options.latestVersion?.(artifactId);
+    if (latest === undefined || latest === versionId) return viewed;
+    const current = versionOf(latest);
+    if (!current.functions.has(fnId)) {
+      throw failed(
+        "MOSTRA_ACTION_UNKNOWN_FUNCTION",
+        `The page's current version no longer has the server function ${fnId.slice(0, 200)}.`,
+      );
+    }
+    return viewed.who === "link" && current.who === "link"
+      ? viewed
+      : { ...viewed, who: "signed-in" };
   };
 
   /**
@@ -442,6 +470,61 @@ export function createHostedRelay(options: HostedRelayOptions): HostedRelay {
     if (state) publish(state.state, state.artifactId);
   };
 
+  /**
+   * Why a run recorded earlier may no longer go to its owner (MT-08): its page paused, taken down
+   * by the operator, or the link it came from revoked or expired since. A run waiting while its
+   * owner was away is judged again before it is ever sent, as a new one would be.
+   */
+  const withdrawn = (row: RunRow): { code: string; message: string } | undefined => {
+    const pause = interaction.pauseOf(row.artifact_id);
+    if (pause) {
+      return {
+        code: "MOSTRA_ACTION_PAUSED",
+        message: `This page was paused${pause.by === "operator" ? " by its server's operator" : ""} before the run reached its owner.`,
+      };
+    }
+    if (quarantineReasonOf(ledger, row.artifact_id, row.version_id) !== undefined) {
+      return {
+        code: "MOSTRA_REMOTE_UNDER_REVIEW",
+        message: "This page was taken down for review before the run reached its owner.",
+      };
+    }
+    if (row.view_id === null) return undefined;
+    const token = ledger.read((db) =>
+      db.get<{ revoked_at: string | null; expires_at: string | null }>(
+        "SELECT t.revoked_at, t.expires_at FROM view v JOIN token t ON t.id = v.token_id WHERE v.id = ?",
+        row.view_id,
+      ),
+    );
+    if (
+      token !== undefined &&
+      (token.revoked_at !== null ||
+        (token.expires_at !== null && Date.parse(token.expires_at) <= now()))
+    ) {
+      return {
+        code: "MOSTRA_HYGIENE_TOKEN_REVOKED",
+        message: "The link this run came from stopped working before the run reached its owner.",
+      };
+    }
+    return undefined;
+  };
+
+  /** A run never sent that may no longer go ends failed, `withdrawn`, with the reason (MT-08). */
+  const withdraw = (runId: string, diagnostic: { code: string; message: string }): void => {
+    log.info("relay.run_withdrawn", { runId, code: diagnostic.code });
+    const ended = ledger.write((db) => {
+      const row = runRow(db, runId);
+      if (!row || isFinalRunStatus(row.status) || row.status === "unknown") return undefined;
+      const done = finishRun(db, runId, {
+        status: "failed",
+        reason: "withdrawn",
+        error: { code: diagnostic.code, message: diagnostic.message },
+      });
+      return done ? { state: runState(db, done), artifactId: done.artifact_id } : undefined;
+    });
+    if (ended) publish(ended.state, ended.artifactId);
+  };
+
   /** Sends one run to its owner; the answer records that the owner holds it. */
   const send = async (runId: string, session: number): Promise<void> => {
     if (sending.has(runId)) return;
@@ -450,6 +533,13 @@ export function createHostedRelay(options: HostedRelayOptions): HostedRelay {
       const row = runRow(db, runId);
       if (!relay || !row || isFinalRunStatus(row.status) || row.status === "unknown")
         return undefined;
+      // A run never sent is admitted again, now: a pause, a takedown or a revoked link since it
+      // was recorded means it never reaches the owner (MT-08). One sent already may be running
+      // there; it is sent again, which only joins it.
+      if (relay.sent_at === null) {
+        const gone = withdrawn(row);
+        if (gone) return { withdrawn: gone };
+      }
       // A run never sent whose offline limit passed never happens, however the owner came back
       // (a home closed while it waited ran no sweep): it ends `failed`, `owner-offline` (Opus
       // review of WP-29, 7).
@@ -464,6 +554,10 @@ export function createHostedRelay(options: HostedRelayOptions): HostedRelay {
     if (!prepared) return;
     if (prepared === "expired") {
       endOffline(runId);
+      return;
+    }
+    if ("withdrawn" in prepared) {
+      withdraw(runId, prepared.withdrawn);
       return;
     }
     const { relay, row } = prepared;
@@ -862,10 +956,18 @@ export function createHostedRelay(options: HostedRelayOptions): HostedRelay {
   /** What each artifact's owner was last asked to produce, so a source no one wants is stopped. */
   const asked = new Map<string, ReadonlySet<string>>();
   /** Asks owners for the live sources viewers want now, and stops the ones no one does (§18.3). */
+  /** Whether a key is a live source the artifact's latest version declares (MT-08). */
+  const declared = (artifactId: string, key: string): boolean => {
+    if (key.startsWith(TALLY_LIVE_PREFIX)) return false;
+    if (!options.liveSources) return true;
+    const versionId = options.latestVersion?.(artifactId);
+    return versionId !== undefined && options.liveSources(versionId).has(key);
+  };
   const renewLive = (only?: string): void => {
     const wanted = new Map<string, Set<string>>();
     for (const entry of bus.liveInterest()) {
-      if (entry.key.startsWith(TALLY_LIVE_PREFIX)) continue;
+      if (only !== undefined && entry.artifactId !== only) continue;
+      if (!declared(entry.artifactId, entry.key)) continue;
       const keys = wanted.get(entry.artifactId) ?? new Set<string>();
       keys.add(entry.key);
       wanted.set(entry.artifactId, keys);
@@ -915,7 +1017,7 @@ export function createHostedRelay(options: HostedRelayOptions): HostedRelay {
   ): Promise<RunState> => {
     checkArgs(input.args);
     const versionId = interaction.viewVersion(page, input.viewId);
-    const version = functionOf(versionId, input.fnId);
+    const version = ruleOf(page.artifactId, versionId, input.fnId);
     mayTrigger(page.viewerId, version);
     // A request that joins a run already recorded starts nothing: it isn't counted against its
     // link, nor asked of the operator, as a repeated submit isn't (D166 item 19).
@@ -1017,7 +1119,7 @@ export function createHostedRelay(options: HostedRelayOptions): HostedRelay {
     async call(page, input, signal) {
       checkArgs(input.args);
       const versionId = interaction.viewVersion(page, input.viewId);
-      mayTrigger(page.viewerId, functionOf(versionId, input.fnId));
+      mayTrigger(page.viewerId, ruleOf(page.artifactId, versionId, input.fnId));
       const giveBack = limitLink(page.tokenId);
       const offline = (): RpcError =>
         failed(
@@ -1292,8 +1394,8 @@ export function createHostedRelay(options: HostedRelayOptions): HostedRelay {
         .some(
           (entry) =>
             entry.artifactId === artifactId &&
-            !entry.key.startsWith(TALLY_LIVE_PREFIX) &&
-            !(known?.has(entry.key) ?? false),
+            !(known?.has(entry.key) ?? false) &&
+            declared(artifactId, entry.key),
         );
       if (fresh) renewLive(artifactId);
     },

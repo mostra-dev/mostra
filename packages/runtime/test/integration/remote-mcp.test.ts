@@ -74,7 +74,7 @@ describe("the remote MCP server (MC-04)", () => {
     await owner.start({
       env: { ...ownerEnv(port), MOSTRA_MCP_WORKSPACE: workspace, MOSTRA_TEST_BINDING_TRACE: trace },
     });
-    await ownerSignIn(owner.client, port, "Ada");
+    await ownerSignIn(owner.client, port, "Ada", { forChatApps: true });
     accessToken = await mcpAccessToken(port, "Ada");
   }, 120_000);
 

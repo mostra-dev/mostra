@@ -64,6 +64,7 @@ import {
   AppearanceButton,
   type DeliveryLine,
   FoldButton,
+  FromPage,
   HostedFooter,
   Interstitial,
   PageLoading,
@@ -74,6 +75,7 @@ import {
   ViewerChip,
 } from "./chrome.tsx";
 import { frameEntries } from "./entries.ts";
+import { holdFocus } from "./focus.ts";
 import {
   hosted,
   interstitialPassed,
@@ -89,6 +91,7 @@ import type { ShellTarget } from "./location.ts";
 import {
   ARM_MS,
   applyControlRequests,
+  BLOCKERS_LISTED,
   blockers as blockersOf,
   choiceOf,
   type FrameKind,
@@ -200,6 +203,22 @@ const FRAME_ALLOW = [
 ].join("; ");
 
 /**
+ * What a hosted shell delegates to its frame (MT-08): no feature a person grants. Browsers key a
+ * framed page's grants on the top-level origin, and every tenant's page shows under the same
+ * hosted shell, so a camera, location or clipboard grant given to one tenant would reach the next
+ * one with no prompt; and fullscreen would let a page cover the trusted chrome. Tenant isolation,
+ * not a limit on what a page may do: on a person's own machine the frame keeps them all (D05).
+ * File inputs need no feature, and keep working.
+ */
+const HOSTED_FRAME_ALLOW = [
+  "autoplay",
+  "clipboard-write",
+  "encrypted-media",
+  "picture-in-picture",
+  "screen-wake-lock",
+].join("; ");
+
+/**
  * The frame's sandbox (D98 item 7): everything a page can do except navigating the viewer's tab,
  * which would let artifact code replace this trusted page with a look-alike. The shell sends
  * `Cross-Origin-Opener-Policy: same-origin`, so the frame's popups have no opener (VERIFIED_FACTS,
@@ -220,10 +239,22 @@ const FRAME_SANDBOX_TOKENS = [
   "allow-top-navigation-to-custom-protocols",
 ];
 
+/**
+ * The tokens a hosted shell withholds besides (MT-08): a popup keeps the frame's sandbox, so it
+ * can't become a page of the content domain without the trusted chrome, and no custom protocol
+ * (an app's handler, Android's `intent:`) can take the viewer's tab away from it.
+ */
+const HOSTED_WITHHELD = new Set([
+  "allow-popups-to-escape-sandbox",
+  "allow-top-navigation-to-custom-protocols",
+]);
+
 /** The tokens this browser knows (WebKit logs every unknown one as an error). */
 function frameSandbox(): string {
   const probe = document.createElement("iframe").sandbox;
-  return FRAME_SANDBOX_TOKENS.filter((token) => probe.supports(token)).join(" ");
+  return FRAME_SANDBOX_TOKENS.filter(
+    (token) => probe.supports(token) && !(hosted() && HOSTED_WITHHELD.has(token)),
+  ).join(" ");
 }
 
 function hostContext(ticket: FrameTicket): UiInitializeResult["hostContext"] {
@@ -414,7 +445,7 @@ function Frame(props: {
         if (props.focus) event.currentTarget.focus();
         props.onLoaded();
       }}
-      allow={FRAME_ALLOW}
+      allow={hosted() ? HOSTED_FRAME_ALLOW : FRAME_ALLOW}
       sandbox={frameSandbox()}
     />
   );
@@ -509,6 +540,14 @@ export function ViewerPage(props: {
   const [problem, setProblem] = useState<string | undefined>();
   const [blocked, setBlocked] = useState<readonly SubmitBlocker[]>([]);
   const [confirming, setConfirming] = useState(false);
+  const confirmDialog = useRef<HTMLDivElement>(null);
+  // The confirmation keeps the keyboard, and the page's frames hide behind it (MT-08, AJ-49).
+  useEffect(() => {
+    const element = confirmDialog.current;
+    if (!confirming || element === null) return;
+    element.querySelector<HTMLElement>("[data-mostra-confirm-submit]")?.focus();
+    return holdFocus(element, { hideFrames: true });
+  }, [confirming]);
   // What the frame's page is: still loading, a client runtime that saves and answers `mostra/flush`,
   // or a version built before WP-07, which saves on its own and answers nothing.
   const [frameKind, setFrameKind] = useState<FrameKind>("loading");
@@ -1426,7 +1465,7 @@ export function ViewerPage(props: {
               <>
                 <h2>{BLOCKER_WORDS.heading(blocked.length)}</h2>
                 <ul>
-                  {blocked.map((blocker) => (
+                  {blocked.slice(0, BLOCKERS_LISTED).map((blocker) => (
                     <li key={blocker.fieldId}>
                       <button
                         type="button"
@@ -1444,6 +1483,11 @@ export function ViewerPage(props: {
                       {BLOCKER_WORDS.reason(blocker.reason)}
                     </li>
                   ))}
+                  {blocked.length > BLOCKERS_LISTED && (
+                    <li data-mostra-blockers-more="">
+                      {BLOCKER_WORDS.more(blocked.length - BLOCKERS_LISTED)}
+                    </li>
+                  )}
                 </ul>
               </>
             )}
@@ -1464,12 +1508,18 @@ export function ViewerPage(props: {
       {confirming && (
         <div className="mostra-dialog-backdrop">
           <div
+            ref={confirmDialog}
             className="mostra-dialog"
             role="alertdialog"
             aria-modal="true"
             data-mostra-confirm=""
           >
-            <p>{state.submitConfirm}</p>
+            {/* The page's words, never the shell's: set apart and captioned (MT-08, AJ-50). */}
+            <FromPage
+              caption={CONTROL_WORDS.fromPage}
+              text={state.submitConfirm ?? ""}
+              data="confirm"
+            />
             <div className="mostra-actions">
               <button type="button" className="mostra-button" onClick={() => setConfirming(false)}>
                 {CONTROL_WORDS.cancel}

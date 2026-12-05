@@ -158,8 +158,9 @@ describe("counts by choice (RM-07)", () => {
   }, 120_000);
 
   it("counts nothing for a value outside the listed choices, or for none, so free text is never shown", () => {
+    // `batch: 1`: each answer is shown at once (MT-08's default batch of 5 would hide this one).
     const { respond, read, ledger, artifactId } = setup({
-      tally: [{ field: "decision", choices: [...CHOICES] }],
+      tally: [{ field: "decision", choices: [...CHOICES], batch: 1 }],
     });
     respond(1, "ship");
     respond(2, "my secret reason: ship it later");
@@ -180,7 +181,7 @@ describe("counts by choice (RM-07)", () => {
 
   it("shows only the total below minTotal, and the counts from it on", () => {
     const { respond, read } = setup({
-      tally: [{ field: "decision", choices: [...CHOICES], minTotal: 3 }],
+      tally: [{ field: "decision", choices: [...CHOICES], minTotal: 3, batch: 1 }],
     });
     respond(1, "ship");
     respond(2, "wait");
@@ -191,7 +192,7 @@ describe("counts by choice (RM-07)", () => {
 
   it("pushes the new counts on the live channel to a view reading them, with no worker running", async () => {
     const { respond, read, bus, artifactId, ledger, versionId, interaction } = setup({
-      tally: [{ field: "decision", choices: [...CHOICES] }],
+      tally: [{ field: "decision", choices: [...CHOICES], batch: 1 }],
     });
     // A viewer reads the tally, then listens on its view's stream.
     const viewerId = ledger.write((db) => viewerForSpec(db, { ref: "watcher" }));
@@ -209,6 +210,60 @@ describe("counts by choice (RM-07)", () => {
     expect((last.live.value?.[0]?.[0] as { v: TallyValue } | undefined)?.v).toEqual({
       counts: { ship: 0, wait: 0, drop: 2 },
       total: 2,
+    });
+  });
+
+  it("shows viewers new counts only at a batch's end, so no count moves with one answer (MT-08, AJ-45)", () => {
+    const { respond, read } = setup({ tally: [{ field: "decision", choices: [...CHOICES] }] });
+    for (let n = 1; n <= 4; n++) respond(n, n === 4 ? "drop" : "ship");
+    expect(read().value).toEqual({ counts: { ship: 0, wait: 0, drop: 0 }, total: 0 });
+    respond(5, "wait");
+    expect(read().value).toEqual({ counts: { ship: 3, wait: 1, drop: 1 }, total: 5 });
+    // The sixth answer moves nothing a viewer sees, whoever gave it and whatever they chose.
+    respond(6, "drop");
+    expect(read().value).toEqual({ counts: { ship: 3, wait: 1, drop: 1 }, total: 5 });
+    expect(read().state.revision).toBe("5");
+  });
+
+  it("shows the page's owner every answer counted, on a read and on the live channel (MT-08)", async () => {
+    const { respond, bus, artifactId, ledger, versionId, interaction, live } = setup({
+      tally: [{ field: "decision", choices: [...CHOICES] }],
+    });
+    const owner = interaction.viewerOf(undefined);
+    const ownerView = interaction.openView({ artifactId, versionId, viewerId: owner });
+    const other = ledger.write((db) => viewerForSpec(db, { ref: "someone" }));
+    const otherView = interaction.openView({ artifactId, versionId, viewerId: other });
+    const key = `${TALLY_LIVE_PREFIX}decision`;
+    const heard = new Map<string, EphemeralMessage[]>([
+      [ownerView, []],
+      [otherView, []],
+    ]);
+    for (const view of [ownerView, otherView]) {
+      bus.watchLive(artifactId, view, [{ key }]);
+      bus.listen(artifactId, view, (message) => heard.get(view)?.push(message));
+    }
+    respond(1, "ship");
+    await until(() => (heard.get(ownerView)?.length ?? 0) >= 1);
+    const tallyOf = (message: EphemeralMessage | undefined): TallyValue | undefined =>
+      (
+        (message as Extract<EphemeralMessage, { kind: "live" }> | undefined)?.live
+          .value?.[0]?.[0] as { v: TallyValue } | undefined
+      )?.v;
+    expect(tallyOf(heard.get(ownerView)?.at(-1))).toEqual({
+      counts: { ship: 1, wait: 0, drop: 0 },
+      total: 1,
+    });
+    expect(tallyOf(heard.get(otherView)?.at(-1))).toEqual({
+      counts: { ship: 0, wait: 0, drop: 0 },
+      total: 0,
+    });
+    const [read] = live.read(
+      { artifactId, viewerId: owner },
+      { viewId: ownerView, keys: [{ key }] },
+    );
+    expect((read?.value?.[0]?.[0] as { v: TallyValue } | undefined)?.v).toEqual({
+      counts: { ship: 1, wait: 0, drop: 0 },
+      total: 1,
     });
   });
 

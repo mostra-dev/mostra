@@ -115,6 +115,15 @@ import {
   versionIdFor,
 } from "./digest.ts";
 import { extractManifest } from "./manifest.ts";
+import {
+  fileBringsCode,
+  type PageCode,
+  pageRunsCode,
+  refusePageCode,
+  serverCodeOf,
+  templatePageCode,
+  versionServerCode,
+} from "./page-code.ts";
 import { type ScaffoldInput, scaffoldFiles } from "./scaffold.ts";
 import {
   copySnapshot,
@@ -170,12 +179,20 @@ export interface ExportableVersion {
 
 /** Publishes and creates artifacts. */
 export interface Publisher {
-  /** `artifact/publish`: gated by verify (D41). */
-  publish(params: ArtifactPublishParams): Promise<PublishReceipt>;
+  /**
+   * `artifact/publish`: gated by verify (D41). With `pageCode: "browser"` (MT-08), a page that
+   * brings anything of its own to run outside a browser is refused with
+   * `MOSTRA_REMOTE_PAGE_RUNS_CODE` before any of it runs.
+   */
+  publish(params: ArtifactPublishParams, pageCode?: PageCode): Promise<PublishReceipt>;
   /** `artifact/verify`: one run, its verdict cached for the publish that follows (D138). */
-  verify(params: ArtifactVerifyParams, progress?: (stage: string) => void): Promise<VerifyVerdict>;
-  /** `artifact/create`. */
-  create(params: ArtifactCreateParams): Promise<ArtifactCreateResult>;
+  verify(
+    params: ArtifactVerifyParams,
+    progress?: (stage: string) => void,
+    pageCode?: PageCode,
+  ): Promise<VerifyVerdict>;
+  /** `artifact/create`; `browser` refuses a template whose page runs its own code (MT-08). */
+  create(params: ArtifactCreateParams, pageCode?: PageCode): Promise<ArtifactCreateResult>;
   /** `deps/add`: adds packages to an artifact's working lockfile (D95). */
   addDependencies(params: DepsAddParams): Promise<DepsAddResult>;
   /** `artifact/export`: writes a version's portable bundle (RM-01). */
@@ -559,6 +576,7 @@ export function createPublisher(options: PublisherOptions): Publisher {
     identityKnown: boolean,
     staging: string,
     themeOverride?: string | readonly string[],
+    pageCode: PageCode = "run",
   ): Promise<Staged> => {
     // 1. Snapshot, then read the manifest from the snapshot: what is built is what was read. A
     // demo's project or output inside the artifact is the demo's, never the page's (D185).
@@ -572,6 +590,20 @@ export function createPublisher(options: PublisherOptions): Publisher {
     for (const warning of extracted.warnings)
       log.warn("publish.manifest_warning", { code: warning.code, message: warning.message });
     const manifest: ArtifactManifest = extracted.manifest ?? { title: defaultTitle(source) };
+    // A page built `browser`-only brings nothing that runs before or during its build (MT-08):
+    // no demo build, no terminal, no at-rule that loads code into the build; its packages are
+    // checked as they resolve, its server code once the build has recorded it.
+    if (pageCode === "browser") {
+      const demo = Object.keys(manifest.demos ?? {})[0];
+      if (demo !== undefined) throw refusePageCode(`a demo build (demos.${demo})`);
+      const terminal = Object.keys(manifest.terminals ?? {})[0];
+      if (terminal !== undefined) throw refusePageCode(`a terminal (terminals.${terminal})`);
+      const brought = await fileBringsCode(
+        join(staging, "source"),
+        listed.map((file) => file.path),
+      );
+      if (brought !== undefined) throw refusePageCode(brought);
+    }
     const artifactId = registry.identityFor(source.bindingPath, manifest.id, () => provisional);
     if (artifactId !== provisional) {
       throw new RpcError(
@@ -588,6 +620,7 @@ export function createPublisher(options: PublisherOptions): Publisher {
       artifactDir: source.root,
       artifactPath: path,
       kitBase: manifest.kit?.base ?? "base",
+      ...(pageCode === "browser" ? { pageCode } : {}),
     });
     // A lockfile that names plugins passed the plugin gate inside `resolve` (D172 item 5): its
     // ranges, conflicts and licenses, then its entries, so no version records plugins this release
@@ -690,7 +723,11 @@ export function createPublisher(options: PublisherOptions): Publisher {
    * `registry.json`, `lock.yaml` and `manifest.json` (whose `forcedCodes` and `verify` publish
    * fills in when it promotes; neither is part of the output digest).
    */
-  const stageBuild = async (staged: Staged, out: string): Promise<BuildOutcome> => {
+  const stageBuild = async (
+    staged: Staged,
+    out: string,
+    pageCode: PageCode = "run",
+  ): Promise<BuildOutcome> => {
     const { prepared } = staged;
     const built = await renderMode.build({
       stagingDir: prepared.stagingDir,
@@ -702,6 +739,12 @@ export function createPublisher(options: PublisherOptions): Publisher {
       outDir: out,
       kit: prepared.kit,
     });
+    // A page built `browser`-only has no server code: the build's own record of it refuses the
+    // page before verify starts any worker, and before any demo builds (MT-08).
+    if (built.ok && pageCode === "browser") {
+      const brought = serverCodeOf(built.registry, built.server);
+      if (brought !== undefined) return { ok: false, diagnostics: [pageRunsCode(brought)] };
+    }
     const unsupported = demoProblems(prepared.manifest.demos);
     if (!built.ok) return { ok: false, diagnostics: [...built.diagnostics, ...unsupported] };
     // The demos (D185 item 4): built, or found built, and kept with the version's client build.
@@ -825,19 +868,35 @@ export function createPublisher(options: PublisherOptions): Publisher {
     });
   };
 
-  const verifyOnce = (params: ArtifactVerifyParams, progress?: (stage: string) => void) =>
+  const verifyOnce = (
+    params: ArtifactVerifyParams,
+    progress?: (stage: string) => void,
+    pageCode: PageCode = "run",
+  ) =>
     staged(
       params.source,
       async ({ path, source, provisional, identityKnown, staging }) => {
         progress?.("prepare");
         let ready: Staged;
         try {
-          ready = await prepare(path, source, provisional, identityKnown, staging, params.theme);
+          ready = await prepare(
+            path,
+            source,
+            provisional,
+            identityKnown,
+            staging,
+            params.theme,
+            pageCode,
+          );
         } catch (error) {
-          // A manifest or the dependencies that can't be read are the verdict, not a failure of verify.
+          // A manifest or the dependencies that can't be read are the verdict, not a failure of
+          // verify; so is a page a `browser`-only machine doesn't build (MT-08).
           if (
             error instanceof RpcError &&
-            /^MOSTRA_(MANIFEST|DEP|ARTIFACT|BUILD|PLUGIN|LICENSE|KIT)_/.test(error.diagnostic.code)
+            (/^MOSTRA_(MANIFEST|DEP|ARTIFACT|BUILD|PLUGIN|LICENSE|KIT)_/.test(
+              error.diagnostic.code,
+            ) ||
+              error.diagnostic.code === "MOSTRA_REMOTE_PAGE_RUNS_CODE")
           ) {
             return failedVerdict(path, error.diagnostic);
           }
@@ -855,7 +914,8 @@ export function createPublisher(options: PublisherOptions): Publisher {
           ),
         );
         const outcome = await verifier().run(ready.prepared, {
-          build: (out) => stageBuild(ready, out),
+          build: (out) => stageBuild(ready, out, pageCode),
+          ...(pageCode === "browser" ? { confined: true } : {}),
           ...(params.screenshots ? { screenshots: params.screenshots } : {}),
           ...(progress ? { progress } : {}),
         });
@@ -864,14 +924,25 @@ export function createPublisher(options: PublisherOptions): Publisher {
       { stableProvisional: true },
     );
 
-  const publishOnce = (params: ArtifactPublishParams): Promise<PublishReceipt> =>
+  const publishOnce = (
+    params: ArtifactPublishParams,
+    pageCode: PageCode = "run",
+  ): Promise<PublishReceipt> =>
     staged(params.source, async ({ path, source, provisional, identityKnown, staging }) => {
       // What this publish placed in the store before its commit; removed again if it fails
       // (the next start removes it too, should this process die first: FAILURE_MODEL §3).
       const undo: (() => Promise<void>)[] = [];
       let committed = false;
       try {
-        const ready = await prepare(path, source, provisional, identityKnown, staging);
+        const ready = await prepare(
+          path,
+          source,
+          provisional,
+          identityKnown,
+          staging,
+          undefined,
+          pageCode,
+        );
         const { prepared } = ready;
         const { artifactId, versionId, sourceDigest, envDigest, manifest } = prepared;
 
@@ -899,7 +970,7 @@ export function createPublisher(options: PublisherOptions): Publisher {
           if (exists || options.unverified === true) {
             // A repair (the version passed, or was forced, when it was published), or a test of
             // another feature that publishes without the gate.
-            const built = await stageBuild(ready, out);
+            const built = await stageBuild(ready, out, pageCode);
             if (!built.ok) throw new RpcError(firstDiagnostic(built.diagnostics));
             outputDigest = built.outputDigest;
             if (exists) {
@@ -914,7 +985,10 @@ export function createPublisher(options: PublisherOptions): Publisher {
             // 4. The gate (D41, D138): the verdict cached for these digests, or a run now.
             const outcome =
               verifier().cached(prepared) ??
-              (await verifier().run(prepared, { build: (dir) => stageBuild(ready, dir) }));
+              (await verifier().run(prepared, {
+                build: (dir) => stageBuild(ready, dir, pageCode),
+                ...(pageCode === "browser" ? { confined: true } : {}),
+              }));
             const { verdict } = outcome;
             // What didn't build can't be published, whatever the flags (D138 item 7): the run
             // recorded whether compile produced a build, so no code is matched to decide it.
@@ -962,7 +1036,7 @@ export function createPublisher(options: PublisherOptions): Publisher {
                 versionId,
                 reason: cachedBuild ? "damaged" : "not cached",
               });
-              const built = await stageBuild(ready, out);
+              const built = await stageBuild(ready, out, pageCode);
               if (!built.ok) throw new RpcError(firstDiagnostic(built.diagnostics));
               outputDigest = built.outputDigest;
             }
@@ -983,6 +1057,16 @@ export function createPublisher(options: PublisherOptions): Publisher {
           undo.push(() => removeTree(registry.store.versionDir(versionId)));
           await registry.store.promote(out, versionId);
           faults.at("publish:after-promote");
+        }
+
+        // A `browser`-only publish takes no version with server code, whatever built it: a verdict
+        // or a build a full run cached, or a version already published here (MT-08).
+        if (pageCode === "browser") {
+          const dir = existsSync(join(staging, "out"))
+            ? join(staging, "out")
+            : registry.store.versionDir(versionId);
+          const brought = await versionServerCode(dir);
+          if (brought !== undefined) throw refusePageCode(brought);
         }
 
         // 6. One transaction: identity, version, binding, events.
@@ -1041,17 +1125,17 @@ export function createPublisher(options: PublisherOptions): Publisher {
     options.gate ? options.gate.shared(fn) : fn();
 
   return {
-    publish: (params) =>
+    publish: (params, pageCode) =>
       gated(() =>
         idempotent(requestKey("artifact/publish", params), async () => {
           // The receipt is recorded inside the commit's transaction (Registry.commit).
-          return publishOnce(params);
+          return publishOnce(params, pageCode);
         }),
       ),
-    verify: (params, progress) => gated(() => verifyOnce(params, progress)),
+    verify: (params, progress, pageCode) => gated(() => verifyOnce(params, progress, pageCode)),
     // Creates run one at a time: two requests for one directory, or one request sent twice, can
     // never both find it empty.
-    create: (params) => queue.run("create", () => create(params)),
+    create: (params, pageCode) => queue.run("create", () => create(params, pageCode)),
     // Runs in the source path's queue, like its publishes, so a publish that binds the path never
     // races an addition to the path-keyed lockfile it re-keys.
     addDependencies: (params) => gated(() => addDependencies(params)),
@@ -1204,6 +1288,20 @@ export function createPublisher(options: PublisherOptions): Publisher {
       const undo: (() => Promise<void>)[] = [];
       let committed = false;
       try {
+        // A bundle names its artifact's ID itself: a version this home lacks goes onto an artifact
+        // it already has only when the caller says so, so no one's bundle takes over another's
+        // page, its answers and its links (MT-08, AJ-65). A version the home has is found again.
+        if (
+          !registry.hasVersion(info.versionId) &&
+          params.intoExisting !== true &&
+          registry.hasArtifact(info.artifactId)
+        ) {
+          throw new RpcError(
+            createDiagnostic("MOSTRA_ARTIFACT_EXISTS", {
+              message: `This home already has the artifact ${info.artifactId}; the bundle's version ${info.versionId} isn't one of its versions here.`,
+            }),
+          );
+        }
         if (!registry.hasVersion(info.versionId)) {
           const archive = registry.store.snapshotPath(info.artifactId, info.sourceDigest);
           if (!existsSync(archive)) {
@@ -1283,7 +1381,10 @@ export function createPublisher(options: PublisherOptions): Publisher {
     }
   }
 
-  async function create(params: ArtifactCreateParams): Promise<ArtifactCreateResult> {
+  async function create(
+    params: ArtifactCreateParams,
+    pageCode: PageCode = "run",
+  ): Promise<ArtifactCreateResult> {
     // A retried request completes what the first attempt recorded (H-03): the files are written
     // only after the result is durable, so a crash in between leaves something to finish. The
     // record also keeps the files' exact text, so a retry by a newer runtime completes exactly
@@ -1320,6 +1421,18 @@ export function createPublisher(options: PublisherOptions): Publisher {
       );
     }
     const template = params.template === undefined ? undefined : readTemplate(params.template);
+    // A `browser`-only machine makes no page from a template that runs its own code (MT-08): the
+    // agent hears it now, before it writes anything.
+    if (template && pageCode === "browser") {
+      const entry = template.files.get("index.tsx") ?? "";
+      const manifest = extractManifest("index.tsx", entry).manifest;
+      const brought =
+        templatePageCode(template.files) ??
+        (Object.keys(manifest?.demos ?? {}).length > 0 ? "a demo build" : undefined) ??
+        (Object.keys(manifest?.terminals ?? {}).length > 0 ? "a terminal" : undefined);
+      if (brought !== undefined)
+        throw refusePageCode(`${brought}, from the template ${template.name}`);
+    }
     if (existsSync(params.dir)) {
       const info = await stat(params.dir);
       if (!info.isDirectory() || (await readdir(params.dir)).length > 0) {

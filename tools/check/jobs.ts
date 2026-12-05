@@ -33,6 +33,7 @@ export const WINDOWS_PACKAGES: readonly string[] = [
   "@mostra/react",
   "@mostra/cli",
   "@mostra/e2e",
+  "@mostra/security",
   // WP-W3: the SDK, `npm create mostra` and the conformance kit's TypeScript reference host.
   "@mostra/sdk",
   "create-mostra",
@@ -182,8 +183,9 @@ export const JOBS: readonly Job[] = [
   {
     name: "hygiene",
     summary:
-      "The hygiene checklist as negative tests against a real gateway (bad Host, Origin, token, CSRF, revoked token)",
-    applies: (plan) => affects(plan, GATEWAY),
+      "The hygiene checklist as negative tests against a real gateway (bad Host, Origin, token, CSRF, revoked token), and the access-control suite against a real remote server",
+    // The access-control suite (`tests/security`, MT-08) runs beside the checklist.
+    applies: (plan) => affects(plan, [...GATEWAY, "@mostra/security"]),
     tasks: ["test:hygiene"],
   },
   {

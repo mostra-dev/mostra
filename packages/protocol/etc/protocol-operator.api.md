@@ -98,6 +98,7 @@ export interface Invitation {
     readonly sender: {
         readonly name?: string;
         readonly verifiedBy?: string;
+        readonly handle?: string;
     };
     readonly title: string;
     readonly url: string;
@@ -342,6 +343,7 @@ export interface SignInIdentity {
     readonly email?: string;
     readonly emailVerified?: boolean;
     readonly facts?: Readonly<Record<string, unknown>>;
+    readonly handle?: string;
     readonly name?: string;
     readonly provider: string;
     readonly subject: string;

@@ -188,7 +188,17 @@ export interface Dependencies {
    * build with, installing what's missing (or, under the `explicit` policy, refusing it with
    * `MOSTRA_DEP_MISSING`). The caller records it with {@link Resolution.save}.
    */
-  resolve(target: DependencyTarget & { readonly sourceDir: string }): Promise<Resolution>;
+  resolve(
+    target: DependencyTarget & {
+      readonly sourceDir: string;
+      /**
+       * `browser` (MT-08): only Mostra's own packages, the warm set and the kit's libraries at the
+       * kit's pins, installed with their scripts held, and no plugin; anything else is refused with
+       * `MOSTRA_REMOTE_PAGE_RUNS_CODE` before it is fetched.
+       */
+      readonly pageCode?: "browser";
+    },
+  ): Promise<Resolution>;
   /**
    * The `node_modules` a version's server code resolves its packages from at run time (D135):
    * the warm set when the version has no on-demand packages, else the layout of its frozen
@@ -958,6 +968,26 @@ export function createDependencies(options: DependenciesOptions): Dependencies {
             ...[...kitNeeds.needs.keys()].filter((name) => !(name in warm.packages)),
           ]),
         ].sort();
+        if (target.pageCode === "browser") {
+          // Only Mostra's own packages build a `browser`-only page (MT-08): another package's
+          // install scripts, or a stylesheet of it a Tailwind build loads, could run its code.
+          const foreign = needed.filter((name) => !kitNeeds.pins.has(name));
+          if (foreign.length > 0) {
+            throw new RpcError(
+              createDiagnostic("MOSTRA_REMOTE_PAGE_RUNS_CODE", {
+                message: `This page brings packages Mostra doesn't ship (${foreign.slice(0, 5).join(", ")}), and this machine builds only pages that run nothing of their own outside a browser.`,
+              }),
+            );
+          }
+          if ((working?.lock.plugins ?? []).length > 0) {
+            throw new RpcError(
+              createDiagnostic("MOSTRA_REMOTE_PAGE_RUNS_CODE", {
+                message:
+                  "This page brings plugins, and this machine builds only pages that run nothing of their own outside a browser.",
+              }),
+            );
+          }
+        }
         const pinned = working?.lock.packages ?? {};
         // A library a kit module the artifact uses needs comes at the kit's pin, whatever pinned
         // it before (a bare `mostra add` of it once took the newest): the module was built and
@@ -1023,10 +1053,14 @@ export function createDependencies(options: DependenciesOptions): Dependencies {
         // Plugins and acknowledgments (WP-16) are carried as they are; a lockfile that names
         // plugins passes the gate again, since its packages may have moved (D172 item 5).
         lock = withExtras(lock, working?.lock);
-        const resolved = await admitted(target, lock, working?.lock, [], () => {
-          const names = (lock.plugins ?? []).map(shellWord).join(" ");
-          return `mostra plugin add ${names} --artifact ${shellWord(target.artifactPath)}`;
-        });
+        const resolved =
+          target.pageCode === "browser"
+            ? // Mostra's own packages, their scripts held all the same (MT-08).
+              await settle(lock, target, false)
+            : await admitted(target, lock, working?.lock, [], () => {
+                const names = (lock.plugins ?? []).map(shellWord).join(" ");
+                return `mostra plugin add ${names} --artifact ${shellWord(target.artifactPath)}`;
+              });
         const seen = rowText(target.key);
         return {
           ...resolved,

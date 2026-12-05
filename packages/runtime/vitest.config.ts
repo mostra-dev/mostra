@@ -31,6 +31,8 @@ const HEARTBEAT = "test/integration/heartbeat.test.ts";
 // lightest group, `windows-publish`.
 const REMOTE_HOSTING = [
   "test/integration/server.test.ts",
+  // MT-08: what a server an owner is linked to can make the owner's machine do.
+  "test/integration/owner-guard.test.ts",
   "test/integration/binding.test.ts",
   "test/integration/link.test.ts",
   "test/integration/hosted.test.ts",
@@ -45,6 +47,14 @@ const REMOTE_HOSTING = [
 const SIGNIN_FACTS = "test/integration/signin-facts.test.ts";
 const ANONYMOUS_VOLUME = "test/integration/anonymous-volume.test.ts";
 const OPERATOR_RELAY = "test/integration/operator-relay.test.ts";
+// MT-08: where a chat app's authoring runs and what it may run there (about two minutes, most of
+// it verify), and what the server holds (about a minute and a half). Listed with remote-access, so
+// `core` leaves them out, but run elsewhere: `remote-access` reached its 10 minutes on Linux with
+// them (run 47386239518: 660 s, the two 193 s of it), and `windows-remote` its 14 on Windows.
+// On macOS and Linux they run in `extensions` (277 s on Linux) and `conformance` (262 s), on
+// Windows in `windows-gateway` and `windows-workers`, the lightest groups there.
+const AUTHORING = "test/integration/authoring.test.ts";
+const STORAGE_BOUNDS = "test/integration/storage-bounds.test.ts";
 const REMOTE_ACCESS = [
   "test/integration/operator.test.ts",
   "test/integration/oauth.test.ts",
@@ -58,6 +68,13 @@ const REMOTE_ACCESS = [
   "test/integration/signout.test.ts",
   SIGNIN_FACTS,
   OPERATOR_RELAY,
+  AUTHORING,
+  // MT-08: sign-in, device codes and OAuth against an adversary.
+  "test/integration/signin-guards.test.ts",
+  // MT-08: page access against an adversary.
+  "test/integration/page-access.test.ts",
+  "test/integration/mcp-bounds.test.ts",
+  STORAGE_BOUNDS,
 ];
 const REMOTE = [...REMOTE_HOSTING, ...REMOTE_ACCESS];
 // WP-24: demos built through their spec, and the page's exports (D185), about two minutes. Listed
@@ -112,18 +129,18 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
     ],
   },
   kit: { include: [KIT_LIBRARIES, PAGE_ERRORS], exclude: [] },
-  extensions: { include: [...EXTENSIONS, ...CORE_OVERFLOW], exclude: [DEMOS] },
+  extensions: { include: [...EXTENSIONS, ...CORE_OVERFLOW, AUTHORING], exclude: [DEMOS] },
   remote: { include: [...REMOTE_HOSTING, HEARTBEAT, DEMOS], exclude: [] },
   // `mostra dev`'s suite (66 to 106 s) runs beside remote-access's, the lightest group (350 s):
   // macOS `verify` took 508 and 562 of its 600 s with it once every build carried its theme, and
   // passed its deadline once (WP-18, CI run 44947318007).
-  "remote-access": { include: [...REMOTE_ACCESS, DEV], exclude: [] },
+  "remote-access": { include: [...REMOTE_ACCESS, DEV], exclude: [AUTHORING, STORAGE_BOUNDS] },
   verify: { include: [VERIFY_SUITES], exclude: [VERIFY_FAILURES] },
   "verify-failures": { include: [VERIFY_FAILURES, ...FAULTS], exclude: [] },
   clients: { include: [], exclude: [] },
   // The conformance kit's TypeScript reference host (packages/conformance/vitest.config.ts): about
   // 460 s on macOS, which beside the CLI's suites ran `clients` past its deadline (WP-18).
-  conformance: { include: [KIT_PARTS], exclude: [] },
+  conformance: { include: [KIT_PARTS, STORAGE_BOUNDS], exclude: [] },
   // Its other modes (standalone, unscripted, broken), apart since WP-20's review ports.
   "conformance-adapters": { include: [], exclude: [] },
   // The Windows legs (WP-W1, WP-W2, D146): every suite, in groups one machine each (Windows arm64
@@ -147,7 +164,12 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
   // its 14 minutes on a slow Windows arm64 runner with it (WP-18's ci:full run 44914565149).
   "windows-remote": {
     include: REMOTE.filter(
-      (file) => file !== SIGNIN_FACTS && file !== OPERATOR_RELAY && file !== ANONYMOUS_VOLUME,
+      (file) =>
+        file !== SIGNIN_FACTS &&
+        file !== OPERATOR_RELAY &&
+        file !== ANONYMOUS_VOLUME &&
+        file !== AUTHORING &&
+        file !== STORAGE_BOUNDS,
     ),
     exclude: [],
   },
@@ -179,6 +201,7 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
       "test/integration/team.test.ts",
       // WP-20: comments through the shell's routes and the review ports.
       "test/integration/review.test.ts",
+      AUTHORING,
     ],
     exclude: [],
   },
@@ -191,6 +214,7 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
       "test/integration/seams.test.ts",
       "test/integration/server-packages.test.ts",
       DEMOS,
+      STORAGE_BOUNDS,
     ],
     exclude: [],
   },

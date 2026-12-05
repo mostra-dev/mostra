@@ -36,6 +36,10 @@ A remote server adds a second boundary between tenants:
 - **No cookies on hosted origins.** Sessions travel in a header and live in each origin's own storage, so one page can't read, plant or overwrite another's session.
 - The hosted shell runs under a strict Content Security Policy with Trusted Types, shows every tenant-supplied string as text only, and can't be framed.
 - **The server runs no page code and holds no secrets.** A hosted page's actions run on the owner's computer through the [relay](/remote-servers); no secret ever crosses it.
+- **A page gets no powerful browser feature on a hosted shell**: no fullscreen over the shell's frame, and no camera, microphone, location, screen capture or clipboard reading, since a browser keys those permissions on the shell every hosted page shares. A page can't take the keyboard from the shell's own dialogs, and its frame serves nothing when opened in a tab of its own.
+- **"Verified" means what the sign-in provider verified**: the sender line shows "signed in with GitHub as @handle", never a check beside a name someone typed.
+- **A chat app builds pages only where the machine's owner allowed it.** A computer someone links takes a chat app's pages only after `mostra login <server> --authoring` on it; a machine a server's operator runs builds only pages that run nothing of their own, and checks them in a browser that reaches nothing private.
+- **What the server holds is bounded**: drafts, comments, the ledger of each home, unread answers and sign-in attempts each have a documented limit, so one visitor can't fill it or lock others out of a page.
 
 ## What leaves your computer
 

@@ -161,8 +161,15 @@ export default function operator(server) {
     },
     events: {
       async deliver(event) {
-        record("events.attempt", { eventId: event.eventId, kind: event.kind });
+        record("events.attempt", { eventId: event.eventId, kind: event.kind, home: event.home });
         await behave(state.events);
+        // An operator whose intake refuses large bodies (MT-08): it refuses such an event for good.
+        if (
+          typeof state.eventsRefuseOver === "number" &&
+          JSON.stringify(event).length > state.eventsRefuseOver
+        ) {
+          throw new Error("the fixture operator refuses an event this large");
+        }
         record("events", event);
       },
     },

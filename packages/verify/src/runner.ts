@@ -193,7 +193,7 @@ export function createRunner(options: RunnerOptions = {}): Runner {
     // Every render asks for the browser here, so the check above catches one that died between
     // two renders, whatever killed it.
     const started: Promise<Browser> = chromium
-      .launch({ headless: true })
+      .launch({ headless: true, args: BROWSER_ARGS })
       .catch((error: unknown) => {
         if (browser === started) browser = undefined;
         if (browserMissing(error)) {
@@ -301,6 +301,23 @@ export function createRunner(options: RunnerOptions = {}): Runner {
 
 /** How much of the page around the anchor a crop shows, in CSS pixels. */
 const CROP_MARGIN = 24;
+
+/**
+ * The verify browser's switches. WebRTC sends UDP outside any proxy, so a page drawn behind the
+ * egress guard (MT-08) could still reach the machine's own network with it; WebRTC here uses
+ * only connections through the context's proxy, and none in a context without one. Verify draws
+ * and checks pages: none of its checks needs a peer connection.
+ */
+const BROWSER_ARGS = ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"];
+
+/**
+ * A context's proxy for a page built `browser`-only (MT-08): every request of the context, its
+ * workers' included, through the runtime's egress guard, loopback too (Chromium otherwise sends
+ * loopback straight: `<-loopback>` takes it out of the bypass list).
+ */
+function egressOf(proxy: string | undefined): { proxy?: { server: string; bypass: string } } {
+  return proxy === undefined ? {} : { proxy: { server: proxy, bypass: "<-loopback>" } };
+}
 /** The smallest and largest crop. */
 const CROP_MIN = { width: 240, height: 140 };
 const CROP_MAX = { width: 1280, height: 900 };
@@ -323,6 +340,7 @@ async function capturePage(
     // Light or dark as the viewer saw it: the shell follows the device's setting, and tells the
     // page (D181 item 9).
     colorScheme: request.anchor.appearance ?? "light",
+    ...egressOf(request.proxy),
   });
   created.context = context;
   try {
@@ -607,6 +625,7 @@ async function renderPage(
     viewport: { width: request.viewport.width, height: request.viewport.height },
     deviceScaleFactor: 1,
     reducedMotion: "reduce",
+    ...egressOf(request.proxy),
   });
   created.context = context;
   try {
