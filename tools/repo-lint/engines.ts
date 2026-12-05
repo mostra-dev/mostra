@@ -9,6 +9,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import semver from "semver";
+import { parse as parseYaml } from "yaml";
 import type { WorkspacePackage } from "../lib/workspace.ts";
 
 /** One package of a published package's runtime closure. */
@@ -48,9 +49,14 @@ function resolveFrom(dir: string, name: string): string | undefined {
  * The installed runtime closure of the package in `dir` (its dependencies, optional and peer
  * dependencies, transitively; never development dependencies), and the required dependencies
  * that aren't installed. An optional or peer dependency that isn't installed (another platform's
- * native package) isn't part of what npm installs here, so it's left out.
+ * native package) isn't part of what npm installs here, so it's left out, as is a dependency the
+ * workspace's overrides remove (`removed`, `<parent>><dependency>` names: Excalidraw's Sass, which
+ * its published files never import, MT-10).
  */
-export function installedClosure(dir: string): { entries: ClosureEntry[]; missing: string[] } {
+export function installedClosure(
+  dir: string,
+  removed: ReadonlySet<string> = new Set(),
+): { entries: ClosureEntry[]; missing: string[] } {
   const entries: ClosureEntry[] = [];
   const missing: string[] = [];
   const seen = new Set<string>();
@@ -63,6 +69,7 @@ export function installedClosure(dir: string): { entries: ClosureEntry[]; missin
     ];
     for (const [deps, required] of groups) {
       for (const name of Object.keys(deps ?? {})) {
+        if (removed.has(`${manifest.name}>${name}`)) continue;
         const found = resolveFrom(at, name);
         if (!found) {
           if (required) missing.push(`${via}>${name}`);
@@ -113,17 +120,40 @@ export function engineProblems(
   return problems;
 }
 
+/**
+ * The dependencies `pnpm-workspace.yaml`'s overrides remove (`'<parent>><dependency>': '-'`), as
+ * `<parent>><dependency>` names; a version on the parent (`<parent>@<range>>…`) is dropped.
+ */
+export function removedDependencies(workspaceYaml: string): Set<string> {
+  const overrides =
+    (parseYaml(workspaceYaml) as { overrides?: Record<string, string> } | null)?.overrides ?? {};
+  const removed = new Set<string>();
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value !== "-") continue;
+    const at = key.lastIndexOf(">");
+    if (at <= 0) continue;
+    const parent = key.slice(0, at);
+    const version = parent.indexOf("@", 1);
+    removed.add(`${version === -1 ? parent : parent.slice(0, version)}>${key.slice(at + 1)}`);
+  }
+  return removed;
+}
+
 /** Every published workspace package's Node.js problems, its closure read from `node_modules`. */
 export function workspaceEngineProblems(
   packages: readonly WorkspacePackage[],
   root: string,
 ): string[] {
   const problems: string[] = [];
+  const workspace = join(root, "pnpm-workspace.yaml");
+  const removed = existsSync(workspace)
+    ? removedDependencies(readFileSync(workspace, "utf8"))
+    : new Set<string>();
   for (const pkg of packages) {
     if (pkg.private) continue;
     const dir = join(root, pkg.dir);
     const engines = pkg.manifest["engines"] as { node?: string } | undefined;
-    const { entries, missing } = installedClosure(dir);
+    const { entries, missing } = installedClosure(dir, removed);
     for (const path of missing)
       problems.push(
         `${relative(root, dir)}: ${path} isn't installed, so its Node.js line can't be checked: run pnpm install.`,
