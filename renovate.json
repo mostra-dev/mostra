@@ -92,6 +92,12 @@
       "matchManagers": ["cargo"],
       "matchPackageNames": ["typify", "schemars"],
       "groupName": "Rust code generator"
+    },
+    {
+      "description": "Biome gets a pull request of its own: its minor releases add lint rules and formatters (2.6 formats Markdown and YAML) that change code and prose across the repository, which the npm group would hold back (MT-10, #349).",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["@biomejs/biome"],
+      "groupName": "Biome"
     }
   ]
 }
