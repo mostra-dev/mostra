@@ -34,7 +34,7 @@
 | The provenance asset | `packages/bundle/scripts/provenance.ts`, `github-release.ts` (`draft`, `publish`, `provenance`, `state` by the API) | The archives' SLSA attestation as `mostra-<version>.intoto.jsonl` on the release, checked to attest exactly `SHA256SUMS`'s archives and verified offline with `gh attestation verify --bundle --signer-workflow` before publishing |
 | Verifying a release | `SECURITY.md`, the release notes' footer (`notes.ts`) | How anyone verifies a tag, a bundle and an npm package |
 | Dependency updates | #145, #146, #121, #122, #179 (with the bundles' Node.js 24.22.3 pins), #180 (typify and schemars held at 0.8, #343), #241; #338 (DOMPurify, fast-uri, launch-editor, Zod overrides; Excalidraw's Sass removed from the workspace and from the kit's on-demand installs); #340 (rustix, webpki-root-certs); `cross-spawn` and `tar` 8 once 7 days old | Each merged on its own with `ci:full` |
-| Scorecard's Pinned-Dependencies | `tools/deploy/test/caddy/Dockerfile` | Caddy's images by digest |
+| Scorecard's Pinned-Dependencies | `tools/deploy/test/caddy/Dockerfile`; `tools/plugins/harnesses/` (`package.json`, `package-lock.json`), `.github/workflows/harness-plugins.yml` | Caddy's images by digest; the harness check's four CLIs and its loopback registry installed with `npm ci` from a lockfile, and its registry record read from a file rather than piped into a program |
 | Renovate | `renovate.json` | typify and schemars in a group of their own |
 | The npm smoke tests' failure message | `packages/bundle/scripts/npm-smoke.sh`, `npm-old-node.sh` | `tail -n 20`: Git for Windows' tail refused the obsolete `tail -20` with two files, and #145's Windows arm64 leg lost the install's error |
 | Dossier and playbooks | D191, M121; REPO_STANDARDS §2, §6, §9, §10; VERIFIED_FACTS (MT-10); `docs/agents/handle-an-advisory.md` (new), `release.md`; `packages/bundle/AGENTS.md` | |
@@ -44,3 +44,20 @@
 - #342: two browser-suite timing failures on #121 (IN-03 on Linux WebKit, AC-08 on macOS Chromium), in code MT-10 doesn't touch.
 - #343: `mostra-host-codegen` to typify 0.10 and schemars 0.9, after the release.
 - #220: another occurrence on #145.
+- #346: the OpenSSF Best Practices badge (Scorecard's CII-Best-Practices), after the first release.
+
+## Scorecard
+
+Re-run with the Scorecard CLI 5.7.0 on the branch (`scorecard --repo=github.com/mostra-dev/mostra --commit=<sha> --checks=<check> --show-details`); the published run follows each push to `main` (`scorecard.yml`), and its report is at https://scorecard.dev/viewer/?uri=github.com/mostra-dev/mostra.
+
+| Check | Before (2026-12-04, 5.6.0) | After | Reason, or the issue that closes it |
+|---|---|---|---|
+| Pinned-Dependencies | 9 | 10 on `e14bd8f7` (5.7.0) | Fixed: the harness check's tools by lockfile, its registry record from a file |
+| Signed-Releases | 0 | (the candidate release) | Fixed by the signed tag and the `*.intoto.jsonl` asset from the next release on; Scorecard reads the last five releases |
+| Vulnerabilities | 0 (50) | (after the dependency pull requests) | Fixed or explained in `osv-scanner.toml`, which Scorecard reads |
+| Code-Review | 0 | 0 | Accepted: one maintainer merges through the merge queue, and GitHub doesn't let an author approve their own pull request; every change is reviewed by CI, CodeQL and the package's model reviews (D80) |
+| Branch-Protection | 3 | 4 (5.7.0) | Accepted: what is missing is required approvals, code owners' review and approval of the last push, which one maintainer can't give; `main` is otherwise protected by its ruleset and merge queue (D79) |
+| Contributors | 3 | 3 | Accepted: contributors from one organization so far |
+| Maintained | 0 | 0 | Accepted: the repository is younger than 90 days, which Scorecard scores 0 whatever the activity; it clears itself |
+| CII-Best-Practices | 0 | 0 | #346, after the first release |
+
