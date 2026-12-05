@@ -207,11 +207,11 @@ catalog:
   vitest: 5.1.1
   '@vitest/browser-playwright': 5.1.1
   fast-check: 4.10.3
-  '@playwright/test': 1.65.1
-  playwright: 1.65.1
+  '@playwright/test': 1.64.1
+  playwright: 1.64.1
   # verify's runner (WP-09, D138): playwright-core with the Chromium headless shell 1.64.0 pins
   # (Renovate moves it with playwright), axe-core injected unmodified, pixelmatch over pngjs
-  playwright-core: 1.65.1
+  playwright-core: 1.64.1
   axe-core: 4.14.1
   pixelmatch: 8.0.0
   pngjs: 7.0.0
