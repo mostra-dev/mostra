@@ -1,6 +1,7 @@
 # Handle a dependency advisory
 
-Use when the `advisories` job is red (in a pull request, the merge queue or the nightly run), when
+Use when the `advisories` job is red (in a pull request, the merge queue, a full run, or the daily
+`Advisories` workflow on `main`, `advisories.yml`), when
 Dependabot or Renovate reports an advisory, or when an explanation in `osv-scanner.toml` reaches its
 review date. The policy is D191; the check is `tools/advisories/` (`pnpm check --job advisories`).
 
@@ -30,10 +31,11 @@ review date. The policy is D191; the check is `tools/advisories/` (`pnpm check -
    reason = "What the advisory is, the one path by which it reaches Mostra and why that path can't be exploited, and what would fix it."
    ```
 
-   One entry per advisory ID (an alias matches too), a reason that names the path, and a review
-   date at most 183 days away. An advisory that can be exploited through what users install or
-   run is fixed, never explained: a fix that needs a code change, or an override across a major, is
-   a finding for the package that owns the code.
+   One entry per advisory ID (an alias matches too; an npm advisory by its GHSA ID, which GitHub's
+   dependency review then allows too, through `tools/advisories/explained.ts`), a reason that names
+   the path, and a review date at most 183 days away. An advisory that can be exploited through
+   what users install or run is fixed, never explained: a fix that needs a code change, or an
+   override across a major, is a finding for the package that owns the code.
 4. **At a review date**, the advisory is reported again: fix it now if a fixed release exists, or
    check the reason still holds and move the date, in a pull request of its own.
 5. **An explanation whose advisory is gone** (fixed, or withdrawn) fails the check: remove it.

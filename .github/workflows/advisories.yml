@@ -1,0 +1,36 @@
+# The advisories check every day (MT-10, D191 item 3; the review of #334): an advisory published
+# against a version `main` locks turns this run red the next morning, whatever `main` does. CI's
+# nightly run skips while a passing nightly still covers `main`'s commit (up to 5½ days, D155),
+# and the merge queue runs the check only when a lockfile, a manifest or `osv-scanner.toml`
+# changes, so neither would see a new advisory in time. The check installs nothing: it downloads
+# its pinned OSV-Scanner and asks OSV's public API. A red run is fixed through
+# docs/agents/handle-an-advisory.md.
+name: Advisories
+
+on:
+  schedule:
+    - cron: "11 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: advisories-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  advisories:
+    name: advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: OSV-Scanner over every lockfile, against osv-scanner.toml
+        run: node tools/advisories/cli.ts

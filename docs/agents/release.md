@@ -143,8 +143,9 @@ bundles, their `SHA256SUMS`, their provenance (an attestation, also attached as
    - **The tag is pushed but the release isn't published** (the publish step failed after the
      signing step): re-run the failed jobs of that same run. Its `sign` step finds the tag at its
      own commit and verifies it instead of signing again. A later push to `main` can't finish it:
-     its run builds another commit, and its `sign` step stops at the tag ("a release tag never
-     moves"), so re-run the run whose commit the tag names.
+     its run builds another commit, and its first step after the plan (`release-tag.ts check`)
+     stops at the tag ("a release tag never moves") before it attests or drafts anything, so the
+     draft keeps the bytes the tag's run made; re-run the run whose commit the tag names.
    - **Signing failed** (Fulcio or Rekor unreachable, an OIDC error): nothing is published and no
      tag exists; re-run the failed jobs. The step's message names what refused it.
 
