@@ -81,6 +81,23 @@ MT-09 owns no requirement (D152): one row per item of its scope, each checked th
 
 ## Reviews (D80, D172 item 0)
 
+### The second pull request (#341)
+
+Claude Code's review of `9f51d983`, posted on #341 by Mirza (2026-12-05): ten findings, seven marked normal and three nits. Each is fixed with a test red on the old code (shown by putting the old code back) and a seed (`prove-seeds.ts --only MT-09 --name "review of #341"`), all in `c90fc4d7`. Copilot posted no review (its quota).
+
+| # | Finding | What was done | Check, and its seed |
+|---|---|---|---|
+| 1 | `stable` finds a field's first control, so a comment on a radio group's option comes back on the first | One control of several is named by its `value` and `index`; a name that matches nothing is no place | `anchors.test.tsx` "finding 1"; seed |
+| 2 | `stable` with a `tag` walks to the outermost such element, so a comment on a wrapper comes back on a larger one, up to the page's root | `up`: how many parents the element stands above the field's first control; the same element, or none | `anchors.test.tsx` "finding 2"; seed |
+| 3 | A store that opens before the first snapshot runs the journal's recovery twice at once, adopting a closed tab's entries twice without Web Locks | One recovery at a time (`#recoverInTurn`) | `journal.test.tsx` "adopts what a closed tab left once" (red: each entry sent twice); seed |
+| 4 | A later mount's `required` or message is dropped | A field goes by every mount's rules (`combined`) | `store.test.ts` "finding 4"; seed |
+| 5 | Two `useForm`s declaring one answer: the first's validation goes to the second's slot | `useForm` registers each field under its own handle; an update without a handle reaches a field's only mount | `form.test.tsx` "finding 5" (red: no blocker); seed |
+| 6 | A page held open counts only once a window, for an idle window | Serving homes are marked every tick (10 s) | `data-activity.test.ts` "held open" (a page open five idle windows counts all of it); seed |
+| 7 | Every `data.home` counts as work before the open, a refused open and the operator's own actions included | `home(id, work)`: only a page's request, an MCP call and binding work count, once the home opened | `data-activity.test.ts` "errands", "refuses"; two seeds |
+| 8 | A closed `details`' own summary takes the `details` as its context, so its pin is lost at once | It takes the context around the `details` | `anchors.test.tsx` "finding 8"; seed |
+| 9 | The one-answer warning can turn a method that succeeded into an error | Worked out in a `try`, a failure logged (`audience.warning_failed`) | `audience.test.ts`; seed |
+| 10 | Doc comments separated from their declarations | The package's own (the verify runner's switches, the store's journal place) and the sweep's other six in the files it touched | The sweep's pattern finds none in those files |
+
 ### The launch blockers' pull request (#321)
 
 - **Claude Opus (Claude Code review)**, run by Mirza on `747045a1` with the prompt in `temp/mt09/opus-review-prompt.md` (part 1 of 2 named in it), posted on #321: ten findings, seven of them "normal", two nits and one pre-existing. Each is fixed with a check that fails on the old code and a seed planted where the fix holds (`prove-seeds.ts --only MT-09 --name "review"`: all seven, and the re-anchored #297 seed, red when planted and green when restored), or answered:
