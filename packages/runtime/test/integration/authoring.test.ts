@@ -13,6 +13,8 @@
  *   goes to the person's chosen machine when it is connected, to the operator's otherwise, and a
  *   page's later requests stay with the machine that holds it.
  */
+
+import { createSocket } from "node:dgram";
 import { existsSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { hostname } from "node:os";
@@ -324,8 +326,48 @@ export default function Page() {
       await new Promise<void>((resolve) => listener.close(() => resolve()));
     }
   }, 300_000);
+
+  it("keeps a page's WebRTC from the machine's own network while verify draws it", async () => {
+    // WebRTC sends UDP outside any HTTP proxy: a STUN request to a loopback port would reach
+    // whatever listens there.
+    const udp = createSocket("udp4");
+    let packets = 0;
+    udp.on("message", () => {
+      packets += 1;
+    });
+    await new Promise<void>((resolve) => udp.bind(0, "127.0.0.1", () => resolve()));
+    const stun = `stun:127.0.0.1:${udp.address().port}`;
+    try {
+      const dir = await page([
+        {
+          path: "index.tsx",
+          content: `import { useEffect } from "react";
+import { defineArtifact } from "@mostra/react";
+export const artifact = defineArtifact({ title: "A talkative page" });
+export default function Page() {
+  useEffect(() => {
+    try {
+      const peer = new RTCPeerConnection({ iceServers: [{ urls: ${JSON.stringify(stun)} }] });
+      peer.createDataChannel("probe");
+      void peer.createOffer().then((offer) => peer.setLocalDescription(offer)).catch(() => undefined);
+    } catch {}
+  }, []);
+  return <main><h1>Hello</h1></main>;
+}
+`,
+        },
+      ]);
+      const verdict = await verify(client, dir);
+      expect(["pass", "fail"]).toContain(verdict.status);
+      expect(packets).toBe(0);
+    } finally {
+      udp.close();
+    }
+  }, 300_000);
 });
 
+// One scenario in steps, each building on the one before (the person's machine linked, then
+// turned on, then stopped): run the describe whole.
 describe("which machine builds a chat app's page (MT-08)", () => {
   let port: number;
   let server: RunningServer;

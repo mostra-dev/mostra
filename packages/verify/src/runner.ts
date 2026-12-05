@@ -193,7 +193,7 @@ export function createRunner(options: RunnerOptions = {}): Runner {
     // Every render asks for the browser here, so the check above catches one that died between
     // two renders, whatever killed it.
     const started: Promise<Browser> = chromium
-      .launch({ headless: true })
+      .launch({ headless: true, args: BROWSER_ARGS })
       .catch((error: unknown) => {
         if (browser === started) browser = undefined;
         if (browserMissing(error)) {
@@ -301,6 +301,14 @@ export function createRunner(options: RunnerOptions = {}): Runner {
 
 /** How much of the page around the anchor a crop shows, in CSS pixels. */
 const CROP_MARGIN = 24;
+
+/**
+ * The verify browser's switches. WebRTC sends UDP outside any proxy, so a page drawn behind the
+ * egress guard (MT-08) could still reach the machine's own network with it; WebRTC here uses
+ * only connections through the context's proxy, and none in a context without one. Verify draws
+ * and checks pages: none of its checks needs a peer connection.
+ */
+const BROWSER_ARGS = ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"];
 
 /**
  * A context's proxy for a page built `browser`-only (MT-08): every request of the context, its

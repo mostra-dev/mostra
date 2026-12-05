@@ -11016,6 +11016,14 @@ const SEEDS: readonly Seed[] = [
       "never drops an answer being read",
     ],
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-03: a confined page's WebRTC reaches the machine's own network",
+    file: "../verify/src/runner.ts",
+    from: 'const BROWSER_ARGS = ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"];',
+    to: "const BROWSER_ARGS: string[] = [];",
+    check: integration("authoring.test.ts", "WebRTC"),
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");
