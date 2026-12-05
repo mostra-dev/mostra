@@ -9,7 +9,10 @@ each harness's own CLI loading it (D162).
 1. **Install the harness CLIs** you don't have, outside the repository (D49; the external `Active`
    disk when the system disk is tight): `npm install @google/gemini-cli @github/copilot skills`
    into a scratch directory, and `uv` for skills-ref. Claude Code and Codex are usually installed.
-   Record each version you use.
+   Record each version you use. The versions `harness-plugins.yml` runs, and its loopback registry,
+   are pinned with their whole trees in `tools/plugins/harnesses/package-lock.json`, installed with
+   `npm ci --prefix tools/plugins/harnesses` (MT-10); move them there, through Renovate or by hand
+   with `npm install --package-lock-only` in that folder.
 2. **Run** `tools/plugins/try-harnesses.sh <empty scratch dir>`, with
    `MOSTRA_HARNESS_BIN=<scratch>/node_modules/.bin` when the CLIs aren't on `PATH`. It builds the
    plugin, runs the check, and loads it in Claude Code (`claude plugin validate --strict`, then an

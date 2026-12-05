@@ -59,7 +59,7 @@ for file in $(find "$tarballs" -name '*.tgz' | sort); do packed="$packed $(nativ
 # shellcheck disable=SC2086
 bounded 900 "npm install" "$work/logs/install.log" "$work/logs/install.err" \
   npm install --no-audit --no-fund $packed ||
-  die "npm install failed: $(tail -20 "$work/logs/install.log" "$work/logs/install.err")"
+  die "npm install failed: $(tail -n 20 "$work/logs/install.log" "$work/logs/install.err")"
 
 say "create-mostra (installs the pinned bundle from the mirror)"
 # It installs the bundle, whose browser fetch has a limit of 15 minutes of its own.
@@ -123,7 +123,7 @@ mkdir -p "$work/cache-mcp"
 bounded 960 "mostra mcp" "$work/logs/mcp.out" "$work/logs/mcp.err" \
   env MOSTRA_CACHE_DIR="$(native "$work/cache-mcp")" node "$(native "$here/mcp-smoke.mjs")" "$artifact" -- \
   node "$(native "$work/project/node_modules/@mostra/cli/dist/bin.js")" mcp --embedded ||
-  die "mostra mcp failed: $(cat "$work/logs/mcp.out"; tail -20 "$work/logs/mcp.err")"
+  die "mostra mcp failed: $(cat "$work/logs/mcp.out"; tail -n 20 "$work/logs/mcp.err")"
 cat "$work/logs/mcp.out"
 [ -n "$(find "$work/cache-mcp/bundles" -mindepth 2 -maxdepth 2 -name bundle.json)" ] ||
   die "mostra mcp left no bundle in its cache"

@@ -149,6 +149,7 @@ const STATIC_JOBS: readonly JobName[] = [
   "boundaries",
   "api",
   "licenses",
+  "advisories",
   "docs",
   "commits",
 ];

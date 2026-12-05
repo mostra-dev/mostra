@@ -18,7 +18,7 @@ npm init -y > /dev/null
 # (reading 'edgesOut')"), which isn't what this checks. The binaries below still run on Node.js 20.
 # shellcheck disable=SC2046
 npx --yes npm@11.21.0 install --no-audit --no-fund $(find "$tarballs" -name '*.tgz' | sort) > "$work/install.log" 2>&1 ||
-  die "npm install failed: $(tail -20 "$work/install.log")"
+  die "npm install failed: $(tail -n 20 "$work/install.log")"
 for bin in mostra create-mostra; do
   set +e
   "./node_modules/.bin/$bin" --json > "$work/out.json" 2> "$work/out.err"

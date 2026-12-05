@@ -9,7 +9,10 @@
  *
  *   node packages/bundle/scripts/github-release.ts state --event <name> --ref <ref>
  *   node packages/bundle/scripts/github-release.ts fetch --platform <p> --out <dir>
+ *   node packages/bundle/scripts/github-release.ts draft --assets <dir> --notes <file> --target <sha>
  *   node packages/bundle/scripts/github-release.ts publish --assets <dir> --notes <file> --target <sha>
+ *   node packages/bundle/scripts/github-release.ts provenance --out <dir>
+ *   node packages/bundle/scripts/github-release.ts published
  *   node packages/bundle/scripts/github-release.ts verify --assets <dir>
  *
  * - `state` prints `version=`, `mode=`, `publish=` and `plugin=` lines for `$GITHUB_OUTPUT`. The mode is
@@ -25,9 +28,18 @@
  *   run too, whatever npm holds (D162; WP-14's GPT review).
  * - `fetch` downloads one platform's archive and asset record from the published release and
  *   checks the archive against both.
- * - `publish` makes the release: a draft (created at `--target` if missing) whose assets are made
- *   exactly the local ones, then published. A release already published must hold exactly these
- *   assets (a re-run of the same workflow run), else this fails.
+ * - `draft` makes the release a draft (created at `--target` if missing) whose assets are exactly
+ *   the local ones: the archives, their records, `SHA256SUMS` and the provenance
+ *   (`mostra-<version>.intoto.jsonl`, provenance.ts). A release already published must hold exactly
+ *   these assets (a re-run of the same workflow run), else this fails.
+ * - `publish` does what `draft` does, then publishes the draft, only once `origin` holds the
+ *   release's signed tag at `--target` (release-tag.ts, MT-10): GitHub publishes the release on
+ *   that tag, and immutable releases keep it from moving.
+ * - `provenance` downloads the published release's provenance asset into `--out` when it has one
+ *   (a run that finishes a release compares its assets with the release's).
+ * - `published` prints `published=true` or `published=false` for `$GITHUB_OUTPUT`: a re-run of a
+ *   run that published the release in `fresh` mode (its plan's outputs kept) then makes nothing
+ *   again, and takes the published release's own provenance, as `finish` does (MT-10).
  * - `verify` checks the published release holds every local asset with the same SHA-256 and that
  *   each archive downloads anonymously at its pinned URL with its size.
  *
@@ -39,6 +51,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { archivesOf, provenanceLines, provenanceName } from "./provenance.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const REPO = "mostra-dev/mostra";
@@ -98,12 +111,40 @@ function release(): Release | undefined {
   return pages.flat().find((candidate) => candidate.tag_name === tag);
 }
 
-/** Whether the tag exists: GitHub creates it when the release is published, never for a draft. */
+/** Whether the tag exists on `origin`. */
 function tagged(): boolean {
   return (
     run("git", ["ls-remote", "--exit-code", "--tags", "origin", `refs/tags/${tag}`], true) !==
     undefined
   );
+}
+
+/** The commit `origin`'s tag points at when it is an annotated tag, which a signed one is. */
+function annotatedTagCommit(): string | undefined {
+  const out = run("git", [
+    "ls-remote",
+    "--tags",
+    "origin",
+    `refs/tags/${tag}`,
+    `refs/tags/${tag}^{}`,
+  ]);
+  const lines = (out as string).split("\n").map((line) => line.trim().split(/\s+/));
+  return lines.find(([, ref]) => ref === `refs/tags/${tag}^{}`)?.[0];
+}
+
+/**
+ * Whether the release is published. The signed tag is pushed before the draft is published
+ * (release-tag.ts), so the tag alone no longer says so: GitHub's API answers a published release by
+ * its tag and nothing for a draft. Anything but that answer or "not found" fails closed.
+ */
+function published(): boolean {
+  const result = spawnSync("gh", ["api", `repos/${REPO}/releases/tags/${tag}`, "--jq", ".draft"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
+  if (result.status === 0) return result.stdout.trim() === "false";
+  if (/HTTP 404|Not Found/i.test(`${result.stderr}${result.stdout}`)) return false;
+  fail(`couldn't read the release ${tag}: ${(result.stderr || result.stdout).trim()}`);
 }
 
 /** The group's packages npm already has at this version. */
@@ -117,11 +158,15 @@ function onNpm(): string[] {
 const sha256 = (file: string): string =>
   createHash("sha256").update(readFileSync(file)).digest("hex");
 
-/** The release's files in `dir`: every archive and asset record of this version, and SHA256SUMS. */
+/**
+ * The release's files in `dir`: every archive and asset record of this version, SHA256SUMS, and
+ * the provenance (from 0.24.0, MT-10).
+ */
 function localAssets(dir: string): Map<string, string> {
   const files = readdirSync(dir).filter(
     (name) =>
       name === "SHA256SUMS" ||
+      name === provenanceName(version) ||
       (name.startsWith(`mostra-${version}-`) && /\.(tar\.gz|json)$/.test(name)),
   );
   if (!files.includes("SHA256SUMS")) fail(`${dir} has no SHA256SUMS.`);
@@ -194,10 +239,10 @@ function state(): void {
       return ["none", "only a push to main publishes"];
     if (version === "0.0.0") return ["none", "0.0.0 is the unreleased version"];
     if (pending > 0) return ["none", `${pending} changesets pending`];
-    const published = tagged();
+    const done = published();
     const have = onNpm();
-    if (published && have.length === group.length) return ["none", RELEASED];
-    if (published)
+    if (done && have.length === group.length) return ["none", RELEASED];
+    if (done)
       return ["finish", `npm lacks ${group.filter((name) => !have.includes(name)).join(", ")}`];
     if (have.length > 0)
       fail(
@@ -238,18 +283,26 @@ function fetchAssets(): void {
   console.log(`✓ fetched ${base} from the published release ${tag}: ${digest}`);
 }
 
-function publish(): void {
+/**
+ * The draft of the release, holding exactly the local assets; `true` when the release is already
+ * published with exactly them (a re-run of the run that published it).
+ */
+function draft(): boolean {
   if (!values.assets || !values.notes || !values.target)
     fail("--assets, --notes and --target are required.");
   const dir = resolve(values.assets);
   const local = localAssets(dir);
+  if (!local.has(provenanceName(version)))
+    fail(
+      `${dir} has no ${provenanceName(version)}: every release carries its provenance (provenance.ts).`,
+    );
   let current = release();
   if (current && !current.draft) {
     // A re-run of the run that published it: the same assets, or the pins would name others.
     const problems = assetProblems(current, local);
     if (problems.length > 0) fail(`${tag} is published with other assets: ${problems.join("; ")}.`);
     console.log(`✓ ${tag} is already published with exactly these assets`);
-    return;
+    return true;
   }
   if (!current) {
     run("gh", [
@@ -287,8 +340,59 @@ function publish(): void {
   const problems = assetProblems(current, local);
   if (problems.length > 0)
     fail(`the draft ${tag} doesn't hold this run's assets: ${problems.join("; ")}.`);
+  console.log(`✓ the draft ${tag} holds exactly this run's ${local.size} assets`);
+  return false;
+}
+
+function publish(): void {
+  if (draft()) return;
+  // The release is published on the signed tag, which release-tag.ts made and verified at this
+  // run's commit; GitHub's own tag would be a lightweight one at --target.
+  const commit = annotatedTagCommit();
+  if (commit === undefined)
+    fail(
+      `origin has no annotated ${tag}: sign it first (release-tag.ts sign), never publish without it.`,
+    );
+  if (commit !== values.target)
+    fail(
+      `${tag} is at ${commit}, not ${values.target}: this run's draft doesn't belong to that tag.`,
+    );
   run("gh", ["release", "edit", tag, "--repo", REPO, "--draft=false", "--latest"]);
-  console.log(`✓ published ${tag} with ${local.size} assets`);
+  console.log(`✓ published ${tag} on its signed tag`);
+}
+
+/** The published release's provenance asset, when it has one, checked against SHA256SUMS. */
+function fetchProvenance(): void {
+  if (!values.out) fail("--out is required.");
+  const out = resolve(values.out);
+  const current = release();
+  if (!current || current.draft) fail(`${tag} isn't published.`);
+  const name = provenanceName(version);
+  if (!current.assets.some((asset) => asset.name === name)) {
+    console.log(`${tag} has no ${name} (released before MT-10)`);
+    return;
+  }
+  run("gh", [
+    "release",
+    "download",
+    tag,
+    "--repo",
+    REPO,
+    "--dir",
+    out,
+    "--pattern",
+    name,
+    "--clobber",
+  ]);
+  const sums = join(out, "SHA256SUMS");
+  if (!existsSync(sums)) fail(`${out} has no SHA256SUMS to check ${name} against.`);
+  const { problems } = provenanceLines(
+    readFileSync(join(out, name), "utf8"),
+    archivesOf(readFileSync(sums, "utf8")),
+  );
+  if (problems.length > 0)
+    fail(`${name} doesn't attest this release's archives: ${problems.join("; ")}`);
+  console.log(`✓ fetched ${name} from the published release ${tag}`);
 }
 
 async function verify(): Promise<void> {
@@ -321,6 +425,9 @@ async function verify(): Promise<void> {
 
 if (command === "state") state();
 else if (command === "fetch") fetchAssets();
+else if (command === "draft") draft();
 else if (command === "publish") publish();
+else if (command === "provenance") fetchProvenance();
+else if (command === "published") console.log(`published=${published() ? "true" : "false"}`);
 else if (command === "verify") await verify();
-else fail("usage: github-release.ts state|fetch|publish|verify …");
+else fail("usage: github-release.ts state|fetch|draft|publish|provenance|verify …");

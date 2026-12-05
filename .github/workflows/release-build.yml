@@ -293,6 +293,10 @@ jobs:
         run: node packages/bundle/scripts/publish-npm.ts publish --from "$RUNNER_TEMP/npm" --dry-run
       - name: Release notes
         run: node packages/bundle/scripts/notes.ts > "$RUNNER_TEMP/npm/notes.md"
+      # The gitsign the release signs its tag with (MT-10): its pin is checked on every rehearsal,
+      # so a release never meets a pin that doesn't download.
+      - name: The pinned gitsign
+        run: node packages/bundle/scripts/release-tag.ts install --dir "$RUNNER_TEMP/gitsign"
       # The crate carries the same pins as @mostra/sdk (D143): its build embeds them. Packaging it
       # here builds it from what crates.io would get, as the npm dry run does for the packages.
       - name: Package the crates with the release's pins
