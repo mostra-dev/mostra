@@ -175,7 +175,7 @@ jobs:
           node packages/bundle/scripts/provenance.ts --bundle "$BUNDLE" --assets "$RUNNER_TEMP/assets"
           for archive in "$RUNNER_TEMP"/assets/mostra-*.tar.gz; do
             gh attestation verify "$archive" --repo mostra-dev/mostra \
-              --signer-workflow mostra-dev/mostra/.github/workflows/release.yml \
+              --cert-identity https://github.com/mostra-dev/mostra/.github/workflows/release.yml@refs/heads/main \
               --bundle "$RUNNER_TEMP/assets/mostra-$VERSION.intoto.jsonl"
           done
       # The release first, and checked from outside, then npm (Opus review findings 1 and 2): once

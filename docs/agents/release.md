@@ -163,8 +163,9 @@ bundles, their `SHA256SUMS`, their provenance (an attestation, also attached as
      `npm audit signatures` in a project that installed it verifies;
    - `gh release view v<version>` lists six `mostra-<version>-<platform>.tar.gz`, their `.json`
      asset records, `SHA256SUMS` and `mostra-<version>.intoto.jsonl`;
-     `gh attestation verify <archive> --repo mostra-dev/mostra` passes for one of them, and so does
-     `gh attestation verify <archive> --repo mostra-dev/mostra --bundle mostra-<version>.intoto.jsonl`;
+     `gh attestation verify <archive> --repo mostra-dev/mostra --cert-identity
+     https://github.com/mostra-dev/mostra/.github/workflows/release.yml@refs/heads/main` passes for
+     one of them, and so does the same command with `--bundle mostra-<version>.intoto.jsonl`;
    - the `tag` job is green, and on a clean clone `git fetch origin tag v<version>` then
      `gitsign verify-tag v<version> --certificate-identity https://github.com/mostra-dev/mostra/.github/workflows/release.yml@refs/heads/main --certificate-oidc-issuer https://token.actions.githubusercontent.com`
      says `Validated Certificate claims: true` (SECURITY.md);

@@ -108,10 +108,13 @@ signed it.
 ```sh
 sha256sum -c SHA256SUMS --ignore-missing   # shasum -a 256 -c on macOS
 gh attestation verify mostra-<version>-<platform>.tar.gz --repo mostra-dev/mostra \
+  --cert-identity https://github.com/mostra-dev/mostra/.github/workflows/release.yml@refs/heads/main \
   --bundle mostra-<version>.intoto.jsonl
 ```
 
-Without `--bundle`, `gh attestation verify` reads the same attestation from GitHub. The CLI, the
+`--cert-identity` accepts only an attestation `release.yml` made on `main`; without it,
+`gh attestation verify` accepts one from any workflow of the repository. Without `--bundle`, it
+reads the same attestation from GitHub. The CLI, the
 SDK and the Rust crate check every archive they download against the SHA-256 their own release
 pins.
 
