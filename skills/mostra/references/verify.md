@@ -19,7 +19,7 @@
 3. **smoke**: clicks and types through the page's controls (up to 200 interactions or 60 s), checking that each does something and that nothing breaks. Server functions run only when they opt in through `dryRun()` ([server.md](server.md)); live sources run for real, and secrets resolve as they would.
 4. **regression**: compares with the last published version that passed ([below](#regressions-between-versions)).
 
-It takes 10 to 30 s.
+It takes one to three minutes for a typical page on a laptop, more when a package installs for the first time; each CLI call adds a few seconds for the background process.
 
 ## Reading the verdict
 
@@ -54,13 +54,13 @@ The human output prints `verify: pass` or `verify: fail`, each diagnostic with i
 
 Warnings that begin with **"Observed only"** (`MOSTRA_SMOKE_NO_EFFECT`, `MOSTRA_REGRESSION_*`) report what verify saw, such as a button whose click changed nothing visible or a page that changed since the last version. Look at the screenshot and decide; when the behavior is what you intended, change nothing.
 
-Fix errors at their location, run verify again, and repeat until it passes. Fix the first error first: later ones are often its consequences.
+Fix errors at their location, run verify again, and repeat until it passes. Fix the cause before its consequences: when the verdict lists `MOSTRA_RUNTIME_BLANK` or a page error, look further down for `MOSTRA_FIELD_DUPLICATE_ID` or another error that names your code, and fix that first. A page people answer is published only when verify passes: `publish --force` serves a broken page that still takes answers.
 
 ## Screenshots and the ARIA snapshot
 
 Screenshots are always taken. `--screenshots on-failure` (the default) marks them `returned` only when verify fails; `always` marks them every time; `never` never does. The human output lists the returned ones. **Look at them before you publish**, on every round: verify can't tell you that the page looks wrong, only that it works. The design checks in [design.md](design.md#reading-your-screenshots) say what to look for.
 
-The ARIA snapshot (`.aria.yml`) is the page as a screen reader sees it: headings, buttons, inputs and their names. Read it when you can't look at images: it shows what text and controls the page actually rendered.
+The ARIA snapshot (`.aria.yml`) is the page as a screen reader sees it: headings, buttons, inputs and their names. Read it when you can't look at images, and for everything below the first screen, which the screenshots don't show: it holds the whole page as rendered.
 
 ## Regressions between versions
 

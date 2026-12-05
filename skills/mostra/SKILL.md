@@ -35,7 +35,7 @@ A link that starts with `http://127.0.0.1` opens only on the computer Mostra run
 
 Each step ends when its check holds. Don't hand a link out before step 4 passes.
 
-1. **Decide what the person does.** Write one sentence: who it's for, what they do, what comes back to you. Pick the submission policy: `once` (the default: one submission, then it's closed), `epochs` (they can submit again, each round kept), or `none` (a long-lived page that never submits, such as a dashboard or task list: see [references/long-lived.md](references/long-lived.md)). *Done when* the sentence names the answers you need.
+1. **Decide what the person does.** Write one sentence: who it's for, what they do, what comes back to you. Pick the submission policy by who answers: one person, `{ policy: "once", scope: "per-artifact" }` (one submission, then it's closed); several people, one answer each, `{ policy: "once", scope: "per-viewer" }` with a link for each person ([references/teams.md](references/teams.md)); rounds, `epochs` (they can submit again, each round kept); or `none` (a long-lived page that never submits, such as a dashboard or task list: see [references/long-lived.md](references/long-lived.md)). *Done when* the sentence names the answers you need.
 2. **Create it.** `mostra new <dir> --title "<title>"` writes `index.tsx` (with the artifact's `id`; keep it) and an `AGENTS.md` for whoever edits it next. When one of Mostra's templates fits the job, start from it instead: `mostra new <dir> --template <name> --title "<title>"` writes a page that already passes verify, with notes for it in its `AGENTS.md`. `mostra docs templates` lists them: a date several people pick, a panel's scorecard, a proposal to approve, a questionnaire, candidates to review, replies to send, a dashboard, a team's task board, a demo of your app, and a page in its own design. *Done when* the directory exists.
 3. **Write the page.** Ordinary React 19 and TypeScript with Tailwind CSS 4, no `package.json`, no build config. Every answer is a field with a stable ID:
 
@@ -45,7 +45,7 @@ Each step ends when its check holds. Don't hand a link out before step 4 passes.
    export const artifact = defineArtifact({
      title: "Sidebar redesign: your call",
      description: "Pick a direction and say why.",
-     submission: { policy: "once" },
+     submission: { policy: "once", scope: "per-artifact" },
      kit: { theme: "studio" },
    });
 

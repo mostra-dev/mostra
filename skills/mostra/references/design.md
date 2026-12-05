@@ -21,6 +21,8 @@ An artifact is a working page: someone reads it, decides, answers, acts. It succ
 
 ## Start from the person's job
 
+A page's own text can be in any language. Mostra's own parts (the bar around the page, its messages, the kit's labels such as "Required") are in English for now: say so before promising a page wholly in another language, and copy a kit part with `mostra add` to translate its labels.
+
 Before markup, write down:
 
 1. **Who opens it and what they do.** "Ada picks one of two checkout layouts and says why."
