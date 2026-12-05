@@ -45,7 +45,9 @@ permissions:
 # the kit and the warm set: sanitizer bypasses), fast-uri below 3.1.9 (Ajv's, through react-hook-form's
 # resolvers in the warm set: URI parsing), launch-editor below 2.14.2 (Changesets': Windows command
 # lines) and Zod below 4.6.6 (ESLint's React hooks plugin's: memory exhaustion). Each takes its fixed
-# release of the same line, as a fresh install of those dependents would.
+# release of the same line, as a fresh install of those dependents would. So does cross-spawn below
+# 7.1.0 (Windows command and argument injection), which ESLint, the MCP SDK's clients and cross-env
+# use: cross-env is a dependency of Excalidraw and drei, so the kit's on-demand installs take it too.
 #
 # Excalidraw lists Sass, a stylesheet compiler its published files never import, as a dependency;
 # a fresh resolution binds it to Vite and Next.js everywhere as their optional peer, which would put it in
@@ -58,6 +60,7 @@ overrides:
   fast-uri@<3.1.9: ^3.1.9
   launch-editor@<2.14.2: ^2.14.2
   zod@<4.6.6: ^4.6.6
+  cross-spawn@<7.1.0: ^7.1.0
   '@excalidraw/excalidraw>sass': '-'
 
 # dependency-cruiser loads TypeScript's compiler API but doesn't declare it, so pnpm would hand it
