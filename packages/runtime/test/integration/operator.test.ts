@@ -940,7 +940,7 @@ describe("operator ports (HO-09)", () => {
     );
     expect(hung.status).toBe(503);
     expect(Date.now() - started).toBeLessThan(10_000);
-    // A provider's own words for its button (CP-07's request 19): exactly them, linking to its
+    // A provider's own words for its button (an operator's request 19): exactly them, linking to its
     // start; one without reads "Continue with" its label; words the page can't show aren't used.
     // No line about passwords on the sign-in page or the device page.
     await operator.set({

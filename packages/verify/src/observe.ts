@@ -25,7 +25,7 @@ export async function settle(
   return (await settleFor(frame, network, deadline, maxMs, serverMaxMs)) === undefined;
 }
 
-/** What kept a page from settling when a wait reached its limit (MT-09, CP-07's request 18). */
+/** What kept a page from settling when a wait reached its limit (MT-09, an operator's request). */
 export interface SettleHold {
   /** The page's document changed within the last 200 ms. */
   readonly changing: boolean;

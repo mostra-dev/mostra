@@ -99,7 +99,7 @@ export function configuredVerifier(provider: IdentityProviderConfig): string | u
 }
 
 /**
- * A provider's button words as the sign-in page may show them (CP-07's request 19, MT-09): the
+ * A provider's button words as the sign-in page may show them (an operator's request 19, MT-09): the
  * same rule as a verifier's label, 1 to 64 characters with no control, format or separator
  * characters; anything else is no words, and the button reads "Continue with" and the label.
  */

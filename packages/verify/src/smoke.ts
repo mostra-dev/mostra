@@ -53,7 +53,7 @@ export interface SmokeOutcome {
   readonly interactions: number;
   readonly stateChanges: number;
   readonly budget: boolean;
-  /** Interactions whose wait for the page to settle reached its limit (CP-07's request 18). */
+  /** Interactions whose wait for the page to settle reached its limit (MT-09, an operator's request). */
   readonly settleTimeouts: number;
 }
 
@@ -293,8 +293,8 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeOutcome> {
     if (!(await target.isVisible().catch(() => false))) return none;
     // The control itself, read before and after it is used. A locator would wait for its element
     // to be there again, and a control the interaction removed (a button that becomes the text
-    // box it opens) would hold the smoke test for Playwright's whole timeout, twice (CP-07's
-    // request 18): the element read is the one used, attached or not.
+    // box it opens) would hold the smoke test for Playwright's whole timeout, twice (MT-09,
+    // an operator's request): the element read is the one used, attached or not.
     const element: ElementHandle | null = await target
       .elementHandle({ timeout: 500 })
       .catch(() => null);

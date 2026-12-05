@@ -240,7 +240,7 @@ describe("identity providers and a page's sign-in (HY-08)", () => {
     return reply;
   };
 
-  it("shows a configured provider's own words on its button, and no line about passwords (CP-07's request 19)", async () => {
+  it("shows a configured provider's own words on its button, and no line about passwords (an operator's request 19)", async () => {
     const page = (await new ApiBrowser(port, `api.localhost:${port}`).ask("GET", "/signin")).body;
     const device = (await new ApiBrowser(port, `api.localhost:${port}`).ask("GET", "/device")).body;
     for (const body of [page, device]) {

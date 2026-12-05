@@ -202,7 +202,7 @@ describe("an operator's metering window (MT-06, #203)", () => {
   });
 });
 
-describe("a provider's own words for its button (CP-07's request 19)", () => {
+describe("a provider's own words for its button (an operator's request 19)", () => {
   it("takes 1 to 64 characters the page can show, and refuses anything else, naming the key", () => {
     expect(read([{ ...oidc, button: "Log in with email" }])).toBeUndefined();
     expect(read([{ ...oidc, button: "x".repeat(64) }])).toBeUndefined();

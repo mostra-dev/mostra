@@ -1577,7 +1577,7 @@ const SEEDS: readonly Seed[] = [
     to: "          throw error;",
     check: ["--project", "unit", "test/unit/audience.test.ts"],
   },
-  // MT-09's third part: CP-07's request 18.
+  // MT-09's third part: an operator's request 18.
   {
     requirement: "MT-09",
     name: "request 18: the smoke test waits for a control its interaction removed",
@@ -1608,7 +1608,7 @@ const SEEDS: readonly Seed[] = [
     to: "  if (false && interactions > 0 && holds.length === interactions && last) {",
     check: ["--project", "integration", "test/integration/page-errors.test.ts", "-t", "never ends"],
   },
-  // CP-07's request 19.
+  // an operator's request 19.
   {
     requirement: "MT-09",
     name: "request 19: a provider's own words are left off its button",

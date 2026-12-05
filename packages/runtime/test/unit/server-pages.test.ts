@@ -110,7 +110,7 @@ describe("the server's own pages (D171)", () => {
   });
 });
 
-describe("the sign-in page's buttons (CP-07's request 19)", () => {
+describe("the sign-in page's buttons (an operator's request 19)", () => {
   const server = serverPages(undefined, { appearanceAction: "/_mostra/appearance" });
   const pages = createApiPages(server, server.name);
   it("reads a provider's own words exactly, else 'Continue with' its label, and says nothing of passwords", () => {

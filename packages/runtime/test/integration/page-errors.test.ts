@@ -3,7 +3,7 @@
  * a real daemon's verify runner: one with no error object is named by its message, never "null",
  * and the browser's ResizeObserver loop notice is a hint; and a page that uses one field ID twice
  * (#233) renders, sharing one value, with verify's hint, or names the ID when the two disagree;
- * and the smoke test ends when the page is still (CP-07's request 18): a control its interaction
+ * and the smoke test ends when the page is still (an operator's request 18): a control its interaction
  * removed never holds it, and a page that never settles is counted and named.
  * A suite of its own, in the `kit` group:
  * macOS `verify` reached its 10 minutes with it (CI run 47226995962).
@@ -276,7 +276,7 @@ export default function Page() {
   );
 });
 
-describe("a smoke test that ends when the page is still (CP-07's request 18)", () => {
+describe("a smoke test that ends when the page is still (an operator's request 18)", () => {
   it(
     "uses a questionnaire's controls in seconds, its comment box too, and counts no wait at its limit",
     async () => {
