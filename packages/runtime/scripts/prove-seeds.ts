@@ -10979,6 +10979,15 @@ const SEEDS: readonly Seed[] = [
     check: ["test/settle.test.ts"],
     cwd: "../verify",
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-51: the shell holds a page's load once its first second's budget is spent",
+    file: "../protocol/src/bridge.ts",
+    from: '    options.burstMs ?? (options.side === "shell" ? BRIDGE_SHELL_BURST_MS : (budget ?? 0));',
+    to: '    options.burstMs ?? (options.side === "shell" ? BRIDGE_SHELL_BUDGET_MS : (budget ?? 0));',
+    check: ["test/bridge.test.ts", "-t", "burst at once"],
+    cwd: "../protocol",
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");

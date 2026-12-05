@@ -526,6 +526,9 @@ export const BRIDGE_MESSAGES: readonly AnyBridgeMessage[];
 export const BRIDGE_SHELL_BUDGET_MS = 250;
 
 // @public
+export const BRIDGE_SHELL_BURST_MS = 1e3;
+
+// @public
 export const BRIDGE_TEXT_MAX = 1024;
 
 // @public
@@ -568,6 +571,7 @@ export interface BridgeMessage<P, R> {
 // @public
 export interface BridgeOptions {
     readonly budgetMs?: number;
+    readonly burstMs?: number;
     readonly messages?: readonly AnyBridgeMessage[];
     readonly now?: () => number;
     readonly onNotification?: (message: AnyBridgeMessage, params: unknown) => void;

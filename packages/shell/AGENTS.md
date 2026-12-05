@@ -76,7 +76,7 @@ from `dist/`, found beside the runtime package or through `MOSTRA_SHELL_DIR`.
 - **The bridge talks to one window at one origin, and gives it a budget.** `connectBridge` gets
   the frame's `contentWindow` and the artifact origin from the ticket answer; nothing else is
   accepted (SH-04). The shell spends at most `BRIDGE_SHELL_BUDGET_MS` of each second on the frame's
-  messages and reads the rest in later seconds, in order, so a page can't freeze the chrome and a
+  messages, after a burst of `BRIDGE_SHELL_BURST_MS` for a page's load, and reads the rest in later seconds, in order, so a page can't freeze the chrome and a
   slow device loses none of a page's messages (D189 item 9).
 - **A page can't speak as the shell or take its keyboard (D189 item 9).** `allowedSubmitLabel`
   refuses unseen, private-use and mixed-script characters and the shell's own words after NFKC;

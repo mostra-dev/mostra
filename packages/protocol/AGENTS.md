@@ -22,7 +22,8 @@ imports nothing but `zod` (tools/package-map.ts).
   and no Node built-ins, and its size is gated (`size-limit`). Errors always carry a diagnostic in
   `error.data`.
 - **The shell's side of the bridge has a budget (D189 item 9).** `connectBridge` with `budgetMs`
-  (the shell's default `BRIDGE_SHELL_BUDGET_MS`, 250 ms a second) reads over-budget messages in a
+  (the shell's default `BRIDGE_SHELL_BUDGET_MS`, 250 ms a second, after a burst of
+  `BRIDGE_SHELL_BURST_MS`, 1 s, so a page's load is read at once) reads over-budget messages in a
   later second, unread until then and in order, up to `BRIDGE_HELD_MAX` (past it, the newest are
   dropped, `over-budget`): a browser builds a message's data only when it is read, so a flood costs
   nothing it holds back; a message from a window that isn't its peer costs

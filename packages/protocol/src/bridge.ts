@@ -777,6 +777,13 @@ export type BridgeRejection =
 export const BRIDGE_SHELL_BUDGET_MS = 250;
 
 /**
+ * How much handling time a shell spends on its frame's messages at once before its budget
+ * ({@link BRIDGE_SHELL_BUDGET_MS} a second) applies (MT-08): a page's load, a burst, is read at
+ * once even on a slow device; only a page that keeps flooding the bridge waits.
+ */
+export const BRIDGE_SHELL_BURST_MS = 1000;
+
+/**
  * How many of the peer's messages wait for a later second, at most, unread; past it, the peer's
  * newest are dropped (`over-budget`). A page's ordinary traffic never waits this long: the shell
  * reads a second's worth of it in a few milliseconds; only a page that floods the bridge meets it.
@@ -816,6 +823,11 @@ export interface BridgeOptions {
    * {@link BRIDGE_HELD_MAX} (past it, `over-budget`).
    */
   readonly budgetMs?: number;
+  /**
+   * The most handling time spent at once before `budgetMs` a second applies:
+   * {@link BRIDGE_SHELL_BURST_MS} on the shell's side by default, else `budgetMs`.
+   */
+  readonly burstMs?: number;
   /** A monotonic clock in milliseconds, for tests; `performance.now()` by default. */
   readonly now?: () => number;
   /** Runs `run` after `ms`, returning how to cancel it, for tests; `setTimeout` by default. */
@@ -927,18 +939,24 @@ export function connectBridge(options: BridgeOptions): Bridge {
       const pending = timers.setTimeout?.(run, ms);
       return () => timers.clearTimeout?.(pending);
     });
-  let second = Number.NEGATIVE_INFINITY;
-  let spent = 0;
+  // A bucket of handling time: it holds at most `burst` ms and fills at `budget` ms a second, so a
+  // page's load (a burst) is read at once and only a sustained flood waits.
+  const burst =
+    options.burstMs ?? (options.side === "shell" ? BRIDGE_SHELL_BURST_MS : (budget ?? 0));
+  let tokens = burst;
+  let filled = Number.NEGATIVE_INFINITY;
   /** The peer's messages waiting for a later second, oldest first. */
   const held: BridgeEvent[] = [];
   let cancelDrain: (() => void) | undefined;
   /** Whether this second's budget has room, starting a new second when one has passed. */
   const room = (at: number): boolean => {
-    if (at - second >= 1000) {
-      second = at;
-      spent = 0;
-    }
-    return budget === undefined || spent < budget;
+    if (budget === undefined) return true;
+    tokens =
+      filled === Number.NEGATIVE_INFINITY
+        ? burst
+        : Math.min(burst, tokens + ((at - filled) * budget) / 1000);
+    filled = at;
+    return tokens > 0;
   };
   const handle = (event: BridgeEvent): void => {
     const rejection = screen(event);
@@ -960,7 +978,7 @@ export function connectBridge(options: BridgeOptions): Bridge {
     try {
       handle(event);
     } finally {
-      spent += now() - started;
+      tokens -= now() - started;
     }
   };
   /** Reads what waits while the budget has room; then waits for the next second. */
@@ -969,13 +987,28 @@ export function connectBridge(options: BridgeOptions): Bridge {
     while (held.length > 0) {
       const at = now();
       if (!room(at)) {
-        cancelDrain = schedule(drain, Math.max(1, second + 1000 - at));
+        // Until the bucket holds a millisecond again.
+        cancelDrain = schedule(
+          drain,
+          Math.max(1, Math.ceil(((1 - tokens) * 1000) / (budget ?? 1))),
+        );
         return;
       }
       const next = held.shift() as BridgeEvent;
       // A message of a window that is no longer the peer (the frame reloaded) is dropped.
-      if (next.source !== options.peer()) options.onRejected?.("wrong-source", next);
-      else timed(next);
+      if (next.source !== options.peer()) {
+        options.onRejected?.("wrong-source", next);
+        continue;
+      }
+      try {
+        timed(next);
+      } catch (error) {
+        // One message's handler failing stops neither the line nor the messages behind it; the
+        // error is still thrown, on its own, as a listener's would be.
+        schedule(() => {
+          throw error;
+        }, 0);
+      }
     }
   };
   const listener = (event: BridgeEvent): void => {
