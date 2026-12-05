@@ -250,6 +250,7 @@ export default function Page() {
     ).pnpm as string;
     expect(overridesOf(lock)).toEqual({
       "@excalidraw/excalidraw>sass": "-",
+      "cross-spawn@<7.1.0": "^7.1.0",
       "lodash-es@4.17.21": "4.18.1",
       "nanoid@3.3.3": "3.3.20",
       "nanoid@4.0.2": "5.1.16",
