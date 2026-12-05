@@ -134,7 +134,10 @@ bundles, their `SHA256SUMS`, their provenance (an attestation, also attached as
      next push to `main` run. `plan` reports `finish`: the run builds every package from the
      release's tag, pins the release's own archives (never a new build), smoke-tests them, and
      publishes only what npm lacks. A package npm already has is skipped only when npm holds
-     exactly that tarball; anything else fails the run before a byte is published.
+     exactly that tarball; anything else fails the run before a byte is published. A re-run of
+     the failed jobs keeps its plan's `fresh`, so its first step asks GitHub whether the release
+     is published and, when it is, attests, drafts, signs and publishes nothing again: it takes
+     the published release's own provenance asset, as `finish` does.
    - **npm has the version but the release isn't published** can't happen in this order; `plan`
      fails closed. Look before publishing anything by hand.
    - **The tag is pushed but the release isn't published** (the publish step failed after the

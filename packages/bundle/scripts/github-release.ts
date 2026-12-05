@@ -12,6 +12,7 @@
  *   node packages/bundle/scripts/github-release.ts draft --assets <dir> --notes <file> --target <sha>
  *   node packages/bundle/scripts/github-release.ts publish --assets <dir> --notes <file> --target <sha>
  *   node packages/bundle/scripts/github-release.ts provenance --out <dir>
+ *   node packages/bundle/scripts/github-release.ts published
  *   node packages/bundle/scripts/github-release.ts verify --assets <dir>
  *
  * - `state` prints `version=`, `mode=`, `publish=` and `plugin=` lines for `$GITHUB_OUTPUT`. The mode is
@@ -36,6 +37,9 @@
  *   that tag, and immutable releases keep it from moving.
  * - `provenance` downloads the published release's provenance asset into `--out` when it has one
  *   (a run that finishes a release compares its assets with the release's).
+ * - `published` prints `published=true` or `published=false` for `$GITHUB_OUTPUT`: a re-run of a
+ *   run that published the release in `fresh` mode (its plan's outputs kept) then makes nothing
+ *   again, and takes the published release's own provenance, as `finish` does (MT-10).
  * - `verify` checks the published release holds every local asset with the same SHA-256 and that
  *   each archive downloads anonymously at its pinned URL with its size.
  *
@@ -424,5 +428,6 @@ else if (command === "fetch") fetchAssets();
 else if (command === "draft") draft();
 else if (command === "publish") publish();
 else if (command === "provenance") fetchProvenance();
+else if (command === "published") console.log(`published=${published() ? "true" : "false"}`);
 else if (command === "verify") await verify();
 else fail("usage: github-release.ts state|fetch|draft|publish|provenance|verify …");

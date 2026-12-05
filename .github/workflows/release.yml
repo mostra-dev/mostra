@@ -144,9 +144,20 @@ jobs:
         with:
           name: release-packages
           path: ${{ runner.temp }}/release
+      # A re-run of this job after it published the release keeps the plan's `fresh`: it makes
+      # nothing again (a new attestation would make another provenance asset, which the immutable
+      # release can't take) and goes on as `finish` does, from the published release (MT-10).
+      - name: Already published?
+        id: already
+        if: needs.plan.outputs.mode == 'fresh'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          state="$(node packages/bundle/scripts/github-release.ts published)"
+          echo "$state" | tee -a "$GITHUB_OUTPUT"
       - name: Attest the bundles
         id: attest
-        if: needs.plan.outputs.mode == 'fresh'
+        if: needs.plan.outputs.mode == 'fresh' && steps.already.outputs.published == 'false'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/assets/mostra-*.tar.gz
@@ -154,7 +165,7 @@ jobs:
       # asset mostra-<version>.intoto.jsonl, checked to attest exactly the archives SHA256SUMS lists,
       # then verified as anyone would verify an archive with it, offline.
       - name: The provenance asset
-        if: needs.plan.outputs.mode == 'fresh'
+        if: needs.plan.outputs.mode == 'fresh' && steps.already.outputs.published == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
@@ -172,7 +183,7 @@ jobs:
       # exactly them, so an install never meets a pin without its archive. It is a draft until its
       # tag is signed, and GitHub publishes it on that tag (MT-10).
       - name: The draft GitHub release
-        if: needs.plan.outputs.mode == 'fresh'
+        if: needs.plan.outputs.mode == 'fresh' && steps.already.outputs.published == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
@@ -180,12 +191,12 @@ jobs:
           node packages/bundle/scripts/github-release.ts draft --assets "$RUNNER_TEMP/assets" \
             --notes "$RUNNER_TEMP/release/npm/notes.md" --target "$SHA"
       - name: The pinned gitsign
-        if: needs.plan.outputs.mode == 'fresh'
+        if: needs.plan.outputs.mode == 'fresh' && steps.already.outputs.published == 'false'
         run: node packages/bundle/scripts/release-tag.ts install --dir "$RUNNER_TEMP/gitsign"
       # Keyless: the run's OIDC identity gets a short-lived certificate from Sigstore's Fulcio that
       # names this workflow on main, and the signature is logged in Rekor (MT-10, D191).
       - name: Sign the release tag (gitsign)
-        if: needs.plan.outputs.mode == 'fresh'
+        if: needs.plan.outputs.mode == 'fresh' && steps.already.outputs.published == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
@@ -193,7 +204,7 @@ jobs:
           node packages/bundle/scripts/release-tag.ts sign --target "$SHA" \
             --gitsign "$RUNNER_TEMP/gitsign/gitsign"
       - name: The GitHub release (published on its signed tag, immutable)
-        if: needs.plan.outputs.mode == 'fresh'
+        if: needs.plan.outputs.mode == 'fresh' && steps.already.outputs.published == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
@@ -202,7 +213,7 @@ jobs:
             --notes "$RUNNER_TEMP/release/npm/notes.md" --target "$SHA"
       # Finishing a published release: its own provenance asset joins the assets it is compared with.
       - name: The published release's provenance
-        if: needs.plan.outputs.mode == 'finish'
+        if: needs.plan.outputs.mode == 'finish' || steps.already.outputs.published == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
