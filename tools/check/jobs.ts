@@ -259,6 +259,7 @@ export const JOBS: readonly Job[] = [
       touches(plan, [
         /(^|\/)pnpm-lock\.yaml$/,
         /(^|\/)Cargo\.lock$/,
+        /(^|\/)package-lock\.json$/,
         /package\.json$/,
         /^osv-scanner\.toml$/,
         /^tools\/advisories\//,

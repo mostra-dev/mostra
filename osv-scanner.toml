@@ -5,17 +5,18 @@
 # months away, and no entry once its advisory is gone (tools/advisories, MT-10, D191;
 # docs/agents/handle-an-advisory.md). OpenSSF Scorecard's Vulnerabilities check reads it too.
 
-# minimatch 10.2.3 (API Extractor's exact pin) and 10.2.6 (ESLint's and typescript-eslint's):
-# fixed only in minimatch 11, which none of those ranges admits.
+# minimatch 10.2.3 (API Extractor's exact pin) and 10.2.6 (ESLint's and typescript-eslint's, and
+# in tools/plugins/harnesses the loopback registry Verdaccio's exact pin): fixed only in
+# minimatch 11, which none of those ranges admits.
 [[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
 effectiveUntil = 2027-03-04
-reason = "Denial of service through a pathological glob pattern. Only the repository's own lint and API report tools (API Extractor, ESLint, typescript-eslint) use this minimatch, with glob patterns written in this repository; nothing Mostra publishes or ships in a runtime bundle depends on it. Fixed only in minimatch 11, outside those tools' ranges: review when they move to it."
+reason = "Denial of service through a pathological glob pattern. Only the repository's own lint and API report tools (API Extractor, ESLint, typescript-eslint) and the loopback registry of the harness check (Verdaccio) use this minimatch, with patterns written in this repository; nothing Mostra publishes or ships in a runtime bundle depends on it. Fixed only in minimatch 11, outside those tools' ranges: review when they move to it."
 
 [[IgnoredVulns]]
 id = "GHSA-c859-jr93-m5j4"
 effectiveUntil = 2027-03-04
-reason = "minimatch.escape() output can match more or less than its literal input. Only the repository's own lint and API report tools use this minimatch (API Extractor, ESLint, typescript-eslint), and none of them escapes text from outside the repository; nothing Mostra publishes or ships depends on it. Fixed only in minimatch 11, outside those tools' ranges: review when they move to it."
+reason = "minimatch.escape() output can match more or less than its literal input. Only the repository's own lint and API report tools (API Extractor, ESLint, typescript-eslint) and the harness check's loopback registry (Verdaccio) use this minimatch, and none of them escapes text from outside the repository; nothing Mostra publishes or ships depends on it. Fixed only in minimatch 11, outside those tools' ranges: review when they move to it."
 
 # KaTeX 0.16.47: Mermaid 11's, inside @excalidraw/mermaid-to-excalidraw, which Excalidraw uses to
 # turn Mermaid text into a drawing. The kit's own math and Mermaid modules use KaTeX 0.19.1 and

@@ -34,10 +34,6 @@ jobs:
     timeout-minutes: 40
     env:
       LEFTHOOK: "0"
-      # The harness CLIs this check was written against (VERIFIED_FACTS, WP-15).
-      HARNESSES: >-
-        @anthropic-ai/claude-code@2.1.316 @openai/codex@0.162.1 @google/gemini-cli@0.66.0
-        @github/copilot@1.0.105
     defaults:
       run:
         shell: bash
@@ -54,6 +50,12 @@ jobs:
       - run: pnpm --filter "@mostra/cli..." build
       # One scratch directory, spelled as bash spells it on every system.
       - run: echo "WORK=$(cygpath -u "$RUNNER_TEMP" 2>/dev/null || printf '%s' "$RUNNER_TEMP")/harness" >>"$GITHUB_ENV"
+      # The harness CLIs this check was written against (VERIFIED_FACTS, WP-15) and the loopback
+      # registry, each package of their trees pinned by its integrity in package-lock.json (MT-10).
+      - name: The harness CLIs and the registry
+        run: |
+          npm ci --no-audit --no-fund --prefix tools/plugins/harnesses >/dev/null
+          echo "MOSTRA_HARNESS_BIN=$PWD/tools/plugins/harnesses/node_modules/.bin" >>"$GITHUB_ENV"
       - name: The branch's packages in a loopback registry
         run: |
           work="$WORK"
@@ -75,7 +77,7 @@ jobs:
               proxy: npmjs
           log: { type: stdout, format: pretty, level: warn }
           EOF
-          (cd "$work/registry" && npx -y verdaccio@6.11.1 --config ./config.yaml --listen 127.0.0.1:4873 >verdaccio.log 2>&1 &)
+          (cd "$work/registry" && "$MOSTRA_HARNESS_BIN/verdaccio" --config ./config.yaml --listen 127.0.0.1:4873 >verdaccio.log 2>&1 &)
           for _ in $(seq 1 60); do curl -sf http://127.0.0.1:4873/-/ping >/dev/null && break; sleep 1; done
           printf '//127.0.0.1:4873/:_authToken=loopback\n' >"$work/registry/npmrc"
           for tarball in "$work"/tarballs/*.tgz; do
@@ -83,10 +85,6 @@ jobs:
             npm publish "$tarball" --registry http://127.0.0.1:4873/ --userconfig "$work/registry/npmrc" --access public --provenance=false >/dev/null
           done
           curl -sf http://127.0.0.1:4873/@mostra%2fcli | node -e 'let s="";process.stdin.on("data",(c)=>s+=c).on("end",()=>console.log("served @mostra/cli", Object.keys(JSON.parse(s).versions).join(", ")))'
-      - name: The harness CLIs
-        run: |
-          npm install --no-audit --no-fund --prefix "$WORK/clis" $HARNESSES >/dev/null
-          echo "MOSTRA_HARNESS_BIN=$WORK/clis/node_modules/.bin" >>"$GITHUB_ENV"
       - name: The plugin's server from each harness
         env:
           npm_config_registry: http://127.0.0.1:4873/
