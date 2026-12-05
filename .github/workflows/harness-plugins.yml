@@ -84,7 +84,9 @@ jobs:
             # The packages ask for provenance, which only the release pipeline makes.
             npm publish "$tarball" --registry http://127.0.0.1:4873/ --userconfig "$work/registry/npmrc" --access public --provenance=false >/dev/null
           done
-          curl -sf http://127.0.0.1:4873/@mostra%2fcli | node -e 'let s="";process.stdin.on("data",(c)=>s+=c).on("end",()=>console.log("served @mostra/cli", Object.keys(JSON.parse(s).versions).join(", ")))'
+          # The registry's record of the CLI, read as data (no download piped into a program).
+          curl -sf -o "$work/registry/cli.json" http://127.0.0.1:4873/@mostra%2fcli
+          node -e 'console.log("served @mostra/cli", Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).versions).join(", "))' "$work/registry/cli.json"
       - name: The plugin's server from each harness
         env:
           npm_config_registry: http://127.0.0.1:4873/
