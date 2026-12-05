@@ -26,9 +26,13 @@ import {
   type HostedPushResult,
   type HostedRoute,
   hostedPushMethod,
+  hostedReleaseMethod,
   hostedSubmissionMethod,
   type InstanceInfo,
+  type JsonRpcParams,
   type PausedBy,
+  performanceBucket,
+  portRelayAuthorMethod,
   type RelayAuthorProgressParams,
   RouteId,
   RpcError,
@@ -48,7 +52,14 @@ import {
   type ServerPages,
 } from "../gateway/index.ts";
 import { platformName } from "../home/index.ts";
-import { createEphemeralBus, createInteraction, type Interaction } from "../interaction/index.ts";
+import {
+  createEphemeralBus,
+  createInteraction,
+  type Interaction,
+  readState,
+  replaceState,
+  type StateSnapshot,
+} from "../interaction/index.ts";
 import type { Ledger, LedgerDb } from "../ledger/index.ts";
 import { createLive, liveMethods } from "../live/index.ts";
 import type { Log } from "../log.ts";
@@ -62,6 +73,7 @@ import {
 } from "../protocol-server/index.ts";
 import { canonicalRef, listingDigest, versionIdFor } from "../publish/index.ts";
 import { openRegistry, type Registry } from "../registry/index.ts";
+import { CROP_WAIT_MS, createCropper, openBlobs } from "../review/index.ts";
 import { type AppPages, createAppPages } from "./app-pages.ts";
 import type { Authorization } from "./auth.ts";
 import type { ClientAddresses, RateLimiter } from "./clients.ts";
@@ -100,6 +112,9 @@ function safeListingPath(path: string): boolean {
     .split("/")
     .every((part) => part !== "" && part !== "." && part !== ".." && !UNSAFE_PART.test(part));
 }
+
+/** How long an owner instance has to render a hosted comment's crop: verify's start and a render. */
+const RELAYED_CROP_MS = 90_000;
 
 export function randomLabel(): string {
   const bytes = randomBytes(26);
@@ -518,8 +533,74 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       );
     },
   };
+  // A hosted page's comments (WP-20, D183 item 4): this home holds no build and runs no browser,
+  // so each crop is rendered on the artifact's owner instance, from the answers the comment's viewer
+  // gave here, while the owner is connected; while it is away, a crop waits, never failing for it.
+  const blobs = openBlobs(options.dir);
+  const ownerSession = (artifactId: string): number | undefined => {
+    const link = ownerLinkOf(artifactId);
+    if (link === undefined) return undefined;
+    return protocol
+      .registrants("relay")
+      .filter((entry) => entry.owner === link)
+      .at(-1)?.session;
+  };
+  const cropper = createCropper({
+    log,
+    blobs,
+    capture: async (job) => {
+      const session = ownerSession(job.artifactId);
+      if (session === undefined) throw new Error("the artifact's owner instance is away");
+      const answer = (await protocol.callSession(
+        session,
+        portRelayAuthorMethod.method,
+        {
+          method: "review/crop",
+          params: {
+            artifactId: job.artifactId,
+            versionId: job.versionId,
+            threadId: job.threadId,
+            viewId: job.viewId,
+            viewerId: job.viewerId,
+            anchor: job.anchor,
+            ...interaction.viewerAnswers(job.artifactId, job.viewerId),
+            live: live.stored(job.artifactId),
+          },
+        } as unknown as JsonRpcParams,
+        RELAYED_CROP_MS,
+      )) as { png?: unknown; width?: unknown; height?: unknown } | null;
+      if (
+        typeof answer?.png !== "string" ||
+        typeof answer.width !== "number" ||
+        typeof answer.height !== "number"
+      ) {
+        throw new Error("the owner instance gave no crop");
+      }
+      return {
+        png: Buffer.from(answer.png, "base64"),
+        width: answer.width,
+        height: answer.height,
+        source: "default",
+      };
+    },
+    away: (job) => ownerSession(job.artifactId) === undefined,
+    pending: (which) => interaction.pendingCrops(which),
+    record: (threadId, outcome) => interaction.setCrop(threadId, outcome),
+  });
+  interaction.onThread((_job, change) => {
+    if (change === "created") cropper.kick();
+  });
   const pages = options.services?.pages?.();
   const gateway: Gateway = createGateway({
+    crops: blobs.read,
+    // Submit waits for the viewer's crops only while the owner can take them.
+    beforeSubmit: async (page) => {
+      if (ownerSession(page.artifactId) === undefined) return;
+      await cropper.settled(
+        interaction.pendingCropsOf(page.artifactId, page.viewerId),
+        CROP_WAIT_MS,
+      );
+    },
     ...(pages ? { pages } : {}),
     ledger,
     log,
@@ -601,6 +682,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
             madeWith: options.services.madeWith,
             ...(options.services.signin ? { signin: options.services.signin } : {}),
             viewed: (input) => metered(input.artifactId, input.viewerId),
+            performed: (input) => performed(input),
             log,
           })
         : {}),
@@ -768,6 +850,34 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
    * A view for metering, under the viewer's monthly pseudonymous key (D167): the account for a
    * signed-in viewer, the viewer for a link minted with one, the route's key for anyone else.
    */
+  /** A page view's performance report (#167): its load time's bucket, and its errors. */
+  const performed = (input: {
+    readonly artifactId: string;
+    readonly versionId: string;
+    readonly loadMs: number;
+    readonly errors: number;
+  }): void => {
+    const meter = options.services?.meter;
+    if (!meter?.on) return;
+    const route = routeOf(input.artifactId);
+    const scope = {
+      account: (options.services as HostedServices).owner(id).account,
+      home: id,
+      artifactId: input.artifactId,
+      ...(route ? { routeId: route.id } : {}),
+    };
+    meter.add("page.loads", {
+      ...scope,
+      dimensions: { versionId: input.versionId, bucket: performanceBucket(input.loadMs) },
+    });
+    if (input.errors > 0) {
+      meter.add(
+        "page.errors",
+        { ...scope, dimensions: { versionId: input.versionId } },
+        input.errors,
+      );
+    }
+  };
   const metered = (artifactId: string, viewerId: string): void => {
     const meter = options.services?.meter;
     if (!meter?.on) return;
@@ -840,6 +950,84 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
   const ownerBindingOf = (session: Session): string | undefined => {
     const link = session.link?.instanceId;
     return link !== undefined && session.attributes["linkId"] === link ? link : undefined;
+  };
+
+  /**
+   * A share's seed (MT-09, #232): the hosted copy's shared state becomes the owner's, at its
+   * revision, unless the hosted copy holds a newer revision it never handed back, which the share
+   * refuses (`MOSTRA_REMOTE_STATE_NOT_CARRIED`) rather than overwrite. Clears a hand-back, so the
+   * hosted copy takes shared-state writes again.
+   */
+  const seedState = (artifactId: string, state: NonNullable<HostedPushParams["state"]>): void => {
+    ledger.write((db) => {
+      const held = db.get<{ revision: number }>(
+        "SELECT revision FROM document WHERE artifact_id = ? AND scope = 'artifact'",
+        artifactId,
+      );
+      const handedBack =
+        db.get("SELECT 1 FROM state_handback WHERE artifact_id = ?", artifactId) !== undefined;
+      if (!handedBack && held !== undefined && held.revision > Number(state.revision)) {
+        throw refuse(
+          "MOSTRA_REMOTE_STATE_NOT_CARRIED",
+          `The hosted copy holds newer shared state (revision ${held.revision}) than the owner's home (revision ${state.revision}), which it never handed back; nothing was changed.`,
+        );
+      }
+      replaceState(db, artifactId, state, { kind: "host" });
+      db.run("DELETE FROM state_handback WHERE artifact_id = ?", artifactId);
+    });
+    log.info("server.state_seeded", { home: id, artifactId, revision: state.revision });
+  };
+
+  /**
+   * `hosted/release` (MT-09, #232): the owner ends its share here. In one transaction the share's
+   * link is revoked, the shared state read and marked handed back, so a write that commits before
+   * it is in what the owner takes home, and one after it is refused, never kept and lost.
+   */
+  const release = (
+    params: { readonly artifactId: string; readonly tokenId?: string },
+    session: Session,
+  ): { state: StateSnapshot } => {
+    const link = ownerBindingOf(session);
+    const owner = directory.read(
+      (db) =>
+        db.get<{ owner_link_id: string }>(
+          "SELECT owner_link_id FROM artifact_route WHERE home_id = ? AND artifact_id = ?",
+          id,
+          params.artifactId,
+        )?.owner_link_id,
+    );
+    if (link === undefined || owner === undefined || owner !== link) {
+      throw refuse(
+        "MOSTRA_REMOTE_NOT_OWNER_INSTANCE",
+        "Only the artifact's owner instance ends its share and takes its shared state home.",
+      );
+    }
+    const state = ledger.write((db) => {
+      if (params.tokenId !== undefined) {
+        const token = db.get<{ artifact_id: string }>(
+          "SELECT artifact_id FROM token WHERE id = ?",
+          params.tokenId,
+        );
+        if (token !== undefined && token.artifact_id === params.artifactId) {
+          capabilities.revoke(params.tokenId, db);
+        }
+      }
+      const current = readState(db, params.artifactId);
+      db.run(
+        `INSERT INTO state_handback (artifact_id, revision, at) VALUES (?, ?, ?)
+           ON CONFLICT (artifact_id) DO UPDATE SET revision = excluded.revision, at = excluded.at`,
+        params.artifactId,
+        Number(current.revision),
+        new Date().toISOString(),
+      );
+      return current;
+    });
+    log.info("server.state_released", {
+      home: id,
+      artifactId: params.artifactId,
+      revision: state.revision,
+    });
+    return { state };
   };
 
   const push = async (params: HostedPushParams, session: Session): Promise<HostedPushResult> => {
@@ -923,6 +1111,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       const known = registry
         .get({ artifactId: params.artifactId })
         .versions.find((v) => v.id === version.versionId);
+      if (params.state !== undefined) seedState(params.artifactId, params.state);
       return {
         status: "complete",
         versionId: version.versionId,
@@ -1080,6 +1269,9 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
         },
       );
     }
+    // The share's shared state, in place before the push answers complete: the owner mints no
+    // link before then, so no viewer ever sees the hosted copy without it (MT-09, #232).
+    if (params.state !== undefined) seedState(params.artifactId, params.state);
     return { status: "complete", versionId: version.versionId, number: committed.version, route };
   };
 
@@ -1167,6 +1359,8 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
     onInitialized: (session) => {
       interaction.connected(session);
       relay.connected(session);
+      // An owner back: the crops that waited for it are taken now.
+      cropper.kick();
     },
     onClosed: (session) => {
       interaction.disconnected(session);
@@ -1177,6 +1371,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       handler(artifactListMethod, (params) => ({ artifacts: registry.list(params.filter ?? {}) })),
       handler(artifactGetMethod, (params) => registry.get(canonicalRef(params.artifact))),
       handler(hostedPushMethod, (params, session) => push(params, session)),
+      handler(hostedReleaseMethod, (params, session) => release(params, session)),
       // A version's MCP App (D175 item 8), made here; chat hosts read it.
       handler(appPageMethod, (params) => appPages.page(params.versionId)),
       // A relayed verify's stages (#157): from an owner instance's binding, for a token a remote
@@ -1344,7 +1539,35 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       const versions = plan.versions;
       const going = new Set(plan.going);
       if (registry.list({}).some((summary) => summary.id === artifactId)) revokeLinks(artifactId);
+      // Its comments' crops show what its viewers answered: they go with it, but for one another
+      // artifact's thread of this home still names (crops are content-addressed).
+      const crops = ledger.read((db) =>
+        db
+          .all<{ crop_blob: string }>(
+            "SELECT DISTINCT crop_blob FROM thread WHERE artifact_id = ? AND crop_blob IS NOT NULL",
+            artifactId,
+          )
+          .map((row) => row.crop_blob),
+      );
       const removed = ledger.removal((db) => purgeArtifact(db, artifactId));
+      const keptCrops = new Set(
+        ledger.read((db) =>
+          db
+            .all<{ crop_blob: string }>(
+              "SELECT DISTINCT crop_blob FROM thread WHERE crop_blob IS NOT NULL",
+            )
+            .map((row) => row.crop_blob),
+        ),
+      );
+      for (const sha of crops) {
+        if (!keptCrops.has(sha)) {
+          await blobs
+            .remove(sha)
+            .catch((error: unknown) =>
+              log.warn("server.remove_crop_failed", { artifactId, error }),
+            );
+        }
+      }
       // A test cuts the removal off here, between its two databases (`remove:after-purge`).
       faults.at("remove:after-purge");
       // Files another version of this home still names stay this home's.
@@ -1418,6 +1641,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
     serve,
     async stop() {
       feed?.stop();
+      await cropper.stop();
       relay.stop();
       live.stop();
       interaction.stop();

@@ -19,6 +19,7 @@
       "!docs/design/evaluations",
       "!pnpm-lock.yaml",
       "!**/fixtures",
+      "!tests/e2e/.work",
       "!packages/themes/css",
       "!packages/kit/registry",
       "!packages/kit/upstream",
@@ -83,12 +84,23 @@
       "css": { "parser": { "tailwindDirectives": true } }
     },
     {
-      "includes": ["skills/**"],
+      "includes": ["skills/**", "templates/**"],
       "css": { "parser": { "tailwindDirectives": true } },
       "linter": {
         "rules": {
           "correctness": {
             "useImportExtensions": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/*.astro"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedVariables": "off",
+            "noUnusedImports": "off"
           }
         }
       }

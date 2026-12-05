@@ -31,7 +31,7 @@ import { checkPlatform } from "../platform.ts";
 import { TelemetryStore, TURNED, telemetryStatus } from "../telemetry/index.ts";
 import { NOTICE_DEFAULT } from "../telemetry/words.ts";
 import { cliVersion } from "../version.ts";
-import { arg, artifactRef, flag, pretty } from "./shared.ts";
+import { arg, artifactRef, flag, pretty, service } from "./shared.ts";
 
 const artifactFlag = {
   name: "artifact",
@@ -176,36 +176,6 @@ export const statusCommand: CommandDef = defineCommand({
     };
   },
 });
-
-/** The runtime's `service` command, as JSON. */
-async function service(
-  context: CommandContext,
-  action: "install" | "uninstall" | "status",
-): Promise<{ manager: string; name: string; file: string; installed: boolean }> {
-  const { stdout } = await context.runtime([
-    "service",
-    action,
-    "--home",
-    context.home,
-    ...(context.flags["no-start"] === true ? ["--no-start"] : []),
-  ]);
-  const line = stdout.split("\n").find((text) => text.trim().startsWith("{"));
-  let parsed: { status?: string; service?: unknown; diagnostic?: Diagnostic } = {};
-  try {
-    parsed = JSON.parse(line ?? "{}") as typeof parsed;
-  } catch {
-    // Reported below.
-  }
-  if (parsed.status === "ok" && parsed.service) {
-    return parsed.service as { manager: string; name: string; file: string; installed: boolean };
-  }
-  throw new RpcError(
-    parsed.diagnostic ??
-      createDiagnostic("MOSTRA_ENV_SERVICE_FAILED", {
-        message: `mostra-runtime service ${action} gave no answer.`,
-      }),
-  );
-}
 
 const noStart = {
   name: "no-start",

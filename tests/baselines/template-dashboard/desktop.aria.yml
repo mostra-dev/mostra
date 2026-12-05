@@ -1,0 +1,24 @@
+- main:
+  - time: Updated just now
+  - heading "Support this week" [level=1]
+  - paragraph: "The queue, updated every minute. The priorities are shared: tick them off as they land, and I add new ones as I see them."
+  - text: Open tickets 37 -6 since Monday First response 42 min median, this week Satisfaction 91% of rated conversations Opened and solved per day Solving more than opening shrinks the queue.
+  - list:
+    - listitem:
+      - img "Opened legend icon"
+      - text: Opened
+    - listitem:
+      - img "Solved legend icon"
+      - text: Solved
+  - application: Mon Tue Wed Thu Fri 0 20 40 60 80
+  - text: Priorities Shared with the team
+  - list:
+    - listitem:
+      - checkbox "Answer the 9 refund tickets older than two days"
+      - text: Answer the 9 refund tickets older than two days
+    - listitem:
+      - checkbox "Update the password-reset reply for the new flow"
+      - text: Update the password-reset reply for the new flow
+  - textbox "New priority":
+    - /placeholder: Add a priority…
+  - button "Add"

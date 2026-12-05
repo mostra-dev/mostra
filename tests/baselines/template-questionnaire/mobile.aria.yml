@@ -1,0 +1,79 @@
+- main:
+  - 'heading "Your first two weeks: how did it go?" [level=1]'
+  - paragraph: Six questions, about three minutes. Your answers shape how we welcome the next three people who join in April.
+  - text: 0 of 6 answered
+  - region "Getting started":
+    - heading "Getting started" [level=2]
+    - group "On your first morning, did you have what you needed to start?Required":
+      - text: On your first morning, did you have what you needed to start?Required
+      - radiogroup "On your first morning, did you have what you needed to start?Required":
+        - 'radio "Everything: laptop, accounts and a first task"'
+        - text: "Everything: laptop, accounts and a first task"
+        - radio "Most of it, with a gap or two"
+        - text: Most of it, with a gap or two
+        - 'radio "Not much: I spent the day waiting"'
+        - text: "Not much: I spent the day waiting"
+    - group "How clear was what was expected of you in the first two weeks?Required":
+      - text: How clear was what was expected of you in the first two weeks?Required
+      - radiogroup "How clear was what was expected of you in the first two weeks?Required":
+        - radio "1, Not clear at all"
+        - radio "2"
+        - radio "3"
+        - radio "4"
+        - radio "5, Completely clear"
+      - button "Add a comment"
+  - region "People and help":
+    - heading "People and help" [level=2]
+    - group "Who helped you most?":
+      - text: Who helped you most?
+      - paragraph: Pick any that apply.
+      - checkbox "My onboarding buddy"
+      - text: My onboarding buddy
+      - checkbox "My manager"
+      - text: My manager
+      - checkbox "Others on my team"
+      - text: Others on my team
+      - checkbox "The handbook and docs"
+      - text: The handbook and docs
+      - checkbox "Something else"
+      - text: Something else
+    - group "Put these in the order that mattered most to you":
+      - text: Put these in the order that mattered most to you
+      - list "Put these in the order that mattered most to you":
+        - listitem:
+          - text: 1 Meeting the team
+          - button "Move Meeting the team up" [disabled]
+          - button "Move Meeting the team down"
+        - listitem:
+          - text: 2 A first task I could finish
+          - button "Move A first task I could finish up"
+          - button "Move A first task I could finish down"
+        - listitem:
+          - text: 3 Knowing how we plan work
+          - button "Move Knowing how we plan work up"
+          - button "Move Knowing how we plan work down"
+        - listitem:
+          - text: 4 Setting up my tools
+          - button "Move Setting up my tools up"
+          - button "Move Setting up my tools down" [disabled]
+      - button "Keep this order"
+  - region "Looking back":
+    - heading "Looking back" [level=2]
+    - group "Would you tell a friend that joining here is a good experience?Required":
+      - text: Would you tell a friend that joining here is a good experience?Required
+      - radiogroup "Would you tell a friend that joining here is a good experience?Required":
+        - radio "0, Not at all"
+        - radio "1"
+        - radio "2"
+        - radio "3"
+        - radio "4"
+        - radio "5"
+        - radio "6"
+        - radio "7"
+        - radio "8"
+        - radio "9"
+        - radio "10, Without hesitation"
+    - group "What is the one thing we should change?":
+      - text: What is the one thing we should change?
+      - textbox "What is the one thing we should change?":
+        - /placeholder: The more specific, the more useful

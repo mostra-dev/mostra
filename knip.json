@@ -112,9 +112,21 @@
     "packages/shell": {
       "entry": ["src/main.tsx", "index.html", "vite.config.ts"],
       "project": ["src/**/*.{ts,tsx}", "test/**/*.ts"]
+    },
+    "apps/docs": {
+      "entry": [
+        "scripts/*.ts",
+        "worker/index.ts",
+        "src/content.config.ts",
+        "src/components/*.astro",
+        "astro.config.mjs",
+        "test/**/*.test.ts"
+      ],
+      "project": ["scripts/**/*.ts", "worker/**/*.ts", "src/**/*.{ts,astro}", "test/**/*.ts"],
+      "ignoreDependencies": ["@mostra/themes"]
     }
   },
-  "ignore": ["docs/design/evaluations/**", "skills/**"],
+  "ignore": ["docs/design/evaluations/**", "skills/**", "templates/**"],
   "ignoreExportsUsedInFile": true,
   "ignoreBinaries": ["netstat", "schtasks", "whoami", "icacls", "gpgv", "taskkill.exe"]
 }

@@ -139,7 +139,7 @@ function cliMissing(io: CreateIo, json: boolean, why: string): number {
       severity: "error",
       phase: "host",
       message,
-      docs: "https://mostra-dev.github.io/mostra/errors/MOSTRA_ENV_RUNTIME_MISSING",
+      docs: "https://docs.mostradev.com/errors/MOSTRA_ENV_RUNTIME_MISSING",
     };
     io.stdout(`${JSON.stringify({ ok: false, error, warnings: [] })}\n`);
   }

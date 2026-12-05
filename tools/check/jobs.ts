@@ -53,6 +53,7 @@ export const JOB_NAMES = [
   "licenses",
   "rust",
   "conformance",
+  "examples",
   "docs",
   "commits",
 ] as const;
@@ -101,6 +102,23 @@ const RUST = [
   /^rust-toolchain\.toml$/,
   /^rustfmt\.toml$/,
   /^clippy\.toml$/,
+];
+
+/**
+ * What a page renders from: a change to any of these can change what a template or a Skill example
+ * looks like, so the examples job verifies them all again against their baselines (EN-03).
+ */
+const RENDERING = [
+  "@mostra/runtime",
+  "@mostra/protocol",
+  "@mostra/react",
+  "@mostra/server",
+  "@mostra/worker",
+  "@mostra/kit",
+  "@mostra/themes",
+  "@mostra/verify",
+  "@mostra/warm",
+  "@mostra/cli",
 ];
 
 /** The packages whose changes reach the gateway's behavior. */
@@ -311,6 +329,22 @@ export const JOBS: readonly Job[] = [
     },
   },
   {
+    name: "examples",
+    summary:
+      "mostra new --template for every template and every Skill example through mostra verify, against their committed visual and ARIA baselines",
+    applies: (plan) =>
+      affects(plan, RENDERING) ||
+      touches(plan, [/^templates\//, /^skills\/mostra\/assets\/examples\//, /^tests\/baselines\//]),
+    alone: true,
+    steps: () => [
+      {
+        label: "examples",
+        command: "node",
+        args: [TURBO, "run", "test:examples", "--filter=@mostra/cli", "--output-logs=new-only"],
+      },
+    ],
+  },
+  {
     name: "docs",
     summary:
       "Generated references, the harness plugins, the evidence matrix and WP specifications, links",
@@ -321,11 +355,19 @@ export const JOBS: readonly Job[] = [
         /^tools\/design\//,
         /^tools\/docs\//,
         /^tools\/plugins\//,
+        /^tools\/registry\//,
+        /^server\.json$/,
+        /^packages\/cli\/package\.json$/,
         /^skills\//,
         /^LICENSE$/,
         /^NOTICE$/,
         /^packages\/protocol\/src\/diagnostics\//,
+        /^packages\/protocol\/src\/methods\/artifact\/create\.ts$/,
         /^packages\/cli\/src\//,
+        /^templates\//,
+        /^apps\/docs\//,
+        /^tests\/baselines\//,
+        /^packages\/mcp\/src\/docs\.ts$/,
       ]),
     steps: () => [
       {
@@ -338,9 +380,16 @@ export const JOBS: readonly Job[] = [
         command: "node",
         args: ["--conditions=@mostra/source", "tools/docs/cli.ts", "check"],
       },
+      {
+        label: "templates reference",
+        command: "node",
+        args: ["tools/docs/templates.ts", "check"],
+      },
       // The harness plugins built from skills/ and their one definition hold every harness's and
       // directory's rules (AX-10, D147, WP-14).
       { label: "harness plugins", command: "node", args: ["tools/plugins/cli.ts", "check"] },
+      // The MCP Registry's entry, at the release's version and as @mostra/cli's mcpName names it.
+      { label: "MCP Registry entry", command: "node", args: ["tools/registry/check.ts"] },
       {
         label: "evidence matrix",
         command: "python3",
@@ -352,6 +401,9 @@ export const JOBS: readonly Job[] = [
         args: ["tools/design/wp_specs.py", "--check"],
       },
       { label: "links", command: "node", args: ["tools/docs/links.ts"] },
+      // The docs site builds from this checkout, every page and Markdown copy there, and every
+      // address a diagnostic or `mostra docs` topic links to resolves (AX-07, D187).
+      { label: "docs site", command: "pnpm", args: ["--filter", "@mostra/docs", "site"] },
     ],
   },
   {

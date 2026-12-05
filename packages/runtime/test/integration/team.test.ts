@@ -220,11 +220,16 @@ describe("expected respondents and their personal links (CO-01, CO-02, CO-03)", 
     const expiring = await add({ scopes, version: 1, ttl: "7d" });
     expect(expiring).not.toBe(pinned);
     expect(await add({ scopes, version: 1, ttl: "7d" })).toBe(expiring);
+    // A longer lifetime than the link has left gets a new link; a shorter one keeps it (the
+    // review of #321, finding 6).
+    const longer = await add({ scopes, version: 1, ttl: "30d" });
+    expect(longer).not.toBe(expiring);
+    expect(await add({ scopes, version: 1, ttl: "1d" })).toBe(longer);
     // The roster names the newest; the replaced links weren't revoked, since Ada may hold them.
     const roster = ok<RosterAnswer["roster"]>(
       await gateway.client.call("roster/get", { artifact: { artifactId } }),
     );
-    expect(roster.respondents[0]?.tokenId).toBe(expiring);
+    expect(roster.respondents[0]?.tokenId).toBe(longer);
     const events = ok<{ events: { payload: Record<string, unknown> }[] }>(
       await gateway.client.call("events/read", {
         filter: { artifacts: [artifactId], types: ["roster.changed"] },
@@ -232,7 +237,7 @@ describe("expected respondents and their personal links (CO-01, CO-02, CO-03)", 
     );
     expect(
       events.events.filter((event) => (event.payload["relinked"] as unknown[] | undefined)?.length),
-    ).toHaveLength(3);
+    ).toHaveLength(4);
   });
 
   it("shows each respondent's status alike to hosts and to pages", async () => {

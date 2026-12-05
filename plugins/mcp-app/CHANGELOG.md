@@ -1,5 +1,61 @@
 # @mostra/plugin-mcp-app
 
+## 0.23.0
+
+### Patch Changes
+
+- Updated dependencies [[`923577c`](https://github.com/mostra-dev/mostra/commit/923577c4a66de6992f6950e0b440b2eab5b67d8c)]:
+  - @mostra/protocol@0.23.0
+  - @mostra/themes@0.23.0
+
+## 0.22.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/protocol@0.22.0
+  - @mostra/themes@0.22.0
+
+## 0.21.0
+
+### Minor Changes
+
+- [#253](https://github.com/mostra-dev/mostra/pull/253) [`b6384f2`](https://github.com/mostra-dev/mostra/commit/b6384f2a200c1c552a2f94e79466a0899580db50) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Web demos and exports (WP-24, D185). A page shows a front end the project builds, a Vite app, a
+  Next.js static export or any build that writes static files, as a demo: the manifest's `demos` name
+  its source folder, build command and output folder; Mostra builds it at verify and publish (and with
+  `mostra demo build`), checks its output, keeps it with the version and serves it on the artifact's
+  own origin under `/_mostra/demos/<name>/`, with deep links and the review agent; `<WebDemo>` from
+  `@mostra/kit/demo` shows it in a phone, tablet or browser frame. A demo works the same locally,
+  through a share, on a remote server and in every export, and a failed build fails verify with its
+  log. `mostra export --as static | html | snapshot` writes the page's front end as a folder that opens
+  from disk and on any static host (`--base` for a subpath), one HTML file, or a snapshot of its
+  answers and state (`--submission`, `--no-shared-state`); every export names what it loses and what
+  needs a network, never carries server code or secrets, and `--strict` makes its warnings an error.
+  Controls that need the server show themselves unavailable in an export: `useAction().available`,
+  `useLive().frozen` and `ActionButton` from `@mostra/kit/action`.
+
+### Patch Changes
+
+- Updated dependencies [[`b6384f2`](https://github.com/mostra-dev/mostra/commit/b6384f2a200c1c552a2f94e79466a0899580db50)]:
+  - @mostra/protocol@0.21.0
+  - @mostra/themes@0.21.0
+
+## 0.20.0
+
+### Patch Changes
+
+- Updated dependencies [[`4540c0c`](https://github.com/mostra-dev/mostra/commit/4540c0c335822da6e1cb757db1e1e7bdc9a29b23), [`c06fa31`](https://github.com/mostra-dev/mostra/commit/c06fa31bed473eddc348b3cc0bc638c0f7a1ff47), [`b4d39b0`](https://github.com/mostra-dev/mostra/commit/b4d39b033760a8b80ee615f0d46b04ad09d61ee9), [`3c8737c`](https://github.com/mostra-dev/mostra/commit/3c8737c3ff4ac1ed846ce2ca146b91afc5ea7ce0), [`8720320`](https://github.com/mostra-dev/mostra/commit/87203205993c53e10f5d61167751d6725b2bc849), [`bd0834e`](https://github.com/mostra-dev/mostra/commit/bd0834e6c8ee9a1a0930c57d458733e5c2662c11)]:
+  - @mostra/protocol@0.20.0
+  - @mostra/themes@0.20.0
+
+## 0.19.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/protocol@0.19.1
+  - @mostra/themes@0.19.1
+
 ## 0.19.0
 
 ### Patch Changes

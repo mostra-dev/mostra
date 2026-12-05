@@ -108,11 +108,11 @@ export const artifactDiagnostics: AreaCatalog<ArtifactDiagnosticCode> = {
     severity: "error",
     phase: "host",
     title: "Unknown template",
-    hint: "Create the artifact without a template, or use a template this Mostra release provides.",
+    hint: "Use one of this release's templates (`mostra docs templates` lists them), or create the artifact without one.",
     docs: {
       explanation:
         "The template named isn't one this runtime provides. Without a template, Mostra writes a minimal entry with a generated artifact ID.",
-      fix: "Leave out the template, or use one of the templates of this release.",
+      fix: "Use one of the templates `mostra docs templates` lists, or leave the template out.",
     },
   },
   MOSTRA_ARTIFACT_VERSION_NOT_FOUND: {

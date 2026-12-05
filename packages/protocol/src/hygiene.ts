@@ -97,6 +97,28 @@ const SINGLE = new Set(["host", "origin", "content-type", "content-length", CSRF
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching control characters is the point.
 const CONTROL = /[\u0000-\u0008\u000a-\u001f\u007f]/;
 
+/**
+ * Whether a host name is this computer's own: `localhost` and its subdomains, `127.0.0.0/8` and
+ * `[::1]`. A link there opens only in a browser on the same computer.
+ */
+export function isLoopbackHost(hostname: string): boolean {
+  return (
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    /^127(?:\.\d{1,3}){3}$/.test(hostname) ||
+    hostname === "[::1]"
+  );
+}
+
+/** Whether a URL's host is this computer's own ({@link isLoopbackHost}); `false` for no URL. */
+export function isLoopbackUrl(url: string): boolean {
+  try {
+    return isLoopbackHost(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
 /** Constant-time comparison of two strings, so timing reveals nothing about a secret. */
 export function safeEqual(a: string, b: string): boolean {
   let difference = a.length ^ b.length;

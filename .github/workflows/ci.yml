@@ -66,6 +66,7 @@ jobs:
       e2e: ${{ steps.plan.outputs.e2e }}
       rust: ${{ steps.plan.outputs.rust }}
       conformance: ${{ steps.plan.outputs.conformance }}
+      examples: ${{ steps.plan.outputs.examples }}
       release: ${{ steps.plan.outputs.release }}
       version: ${{ steps.release.outputs.version }}
       rehearse: ${{ steps.release.outputs.rehearse }}
@@ -360,6 +361,57 @@ jobs:
   # platforms (D86), in groups, one machine each (`MOSTRA_TEST_GROUP`,
   # packages/runtime/vitest.config.ts): the clients' suites have their own (WP-11), so their
   # instances never starve the runtime's.
+  # Every template and every Skill example through `mostra new` and `mostra verify`, against the
+  # visual and ARIA baselines committed in tests/baselines (EN-03, WP-26), on Linux, where they
+  # were made, in two parts. A mismatch keeps what rendered and its difference as an artifact, which
+  # docs/agents/update-baselines.md turns into new baselines after a look.
+  examples:
+    name: examples (${{ matrix.leg.os }}, ${{ matrix.leg.part }})
+    needs: plan
+    if: needs.plan.outputs.examples != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: ${{ fromJSON(needs.plan.outputs.examples) }}
+    runs-on: ${{ matrix.leg.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        id: setup
+        with:
+          job: ${{ matrix.leg.cache }}
+      - uses: ./.github/actions/browsers
+        with:
+          browser: chromium-headless-shell
+          package: "@mostra/runtime"
+          image: ${{ steps.setup.outputs.image }}
+      - name: pnpm check --job examples
+        timeout-minutes: 25
+        env:
+          SCOPE: ${{ needs.plan.outputs.scope }}
+          MOSTRA_EXAMPLES_SHARD: ${{ matrix.leg.shard }}
+        run: node tools/check/cli.ts --job examples $SCOPE --verbose --stream
+      - name: Save the Turborepo cache (main only)
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .turbo/cache
+          key: ${{ steps.setup.outputs.turbo-key }}
+      - name: Keep what rendered where it differs from its baseline
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: examples-actual-${{ matrix.leg.part }}-${{ matrix.leg.os }}
+          path: tests/baselines/.actual
+          # The folder's name starts with a dot, which upload-artifact leaves out unless told.
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+
   integration:
     name: integration (${{ matrix.leg.os }}, ${{ matrix.leg.group }})
     needs: plan
@@ -578,6 +630,13 @@ jobs:
           browser: ${{ matrix.leg.browser }}
           package: "@mostra/e2e"
           image: ${{ steps.setup.outputs.image }}
+      # Comments' crops (WP-20, RV-02): the daemon's verify runner renders them in Chromium's headless
+      # shell whatever engine the leg's pages run in, as a person's home does.
+      - uses: ./.github/actions/browsers
+        with:
+          browser: chromium-headless-shell
+          package: "@mostra/runtime"
+          image: ${{ steps.setup.outputs.image }}
       - name: pnpm check --job e2e
         env:
           SCOPE: ${{ needs.plan.outputs.scope }}
@@ -652,7 +711,7 @@ jobs:
   # Nothing is retried when a gate also failed for its own reasons (tools/check/starved.ts).
   starved:
     name: starved
-    needs: [plan, static, unit, hygiene, rust, conformance, integration, windows, e2e, release, dependency-review]
+    needs: [plan, static, unit, hygiene, rust, conformance, examples, integration, windows, e2e, release, dependency-review]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.run == 'true' && (contains(needs.*.result, 'abandoned') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'failure')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -780,7 +839,7 @@ jobs:
     name: ci-ok
     if: always() && (needs.plan.result != 'success' || needs.plan.outputs.run == 'true')
     needs:
-      [plan, static, unit, hygiene, rust, conformance, integration, windows, e2e, release, dependency-review, starved, rust-retry, conformance-retry, integration-retry, windows-retry, e2e-retry, release-retry]
+      [plan, static, unit, hygiene, rust, conformance, examples, integration, windows, e2e, release, dependency-review, starved, rust-retry, conformance-retry, integration-retry, windows-retry, e2e-retry, release-retry]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

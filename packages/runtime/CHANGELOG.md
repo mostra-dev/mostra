@@ -1,5 +1,92 @@
 # @mostra/runtime
 
+## 0.23.0
+
+### Minor Changes
+
+- [#266](https://github.com/mostra-dev/mostra/pull/266) [`923577c`](https://github.com/mostra-dev/mostra/commit/923577c4a66de6992f6950e0b440b2eab5b67d8c) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - `mostra new <dir> --template <name>` starts a page from one of ten templates, each of which passes `mostra verify` as it is: `date-poll`, `panel`, `proposal`, `questionnaire`, `review`, `inbox`, `dashboard`, `tasks`, `demo` and `custom`. The `AGENTS.md` it writes carries the template's own notes, `mostra docs templates` lists them and what each is for, and `artifact_create` takes the same names (`ARTIFACT_TEMPLATES` in `@mostra/protocol`). Diagnostics now link to the docs site at `https://docs.mostradev.com` (`DEFAULT_DOCS_BASE`); links earlier releases made keep working. `@mostra/cli` names its MCP Registry entry (`mcpName`: `com.mostradev/mostra`). The conformance kit adds `longlived.dashboard` and `longlived.tasks`, the long-lived scenarios of a dashboard kept open all week and a team's board.
+
+### Patch Changes
+
+- Updated dependencies [[`923577c`](https://github.com/mostra-dev/mostra/commit/923577c4a66de6992f6950e0b440b2eab5b67d8c)]:
+  - @mostra/protocol@0.23.0
+  - @mostra/mcp@0.23.0
+  - @mostra/plugin-mcp-app@0.23.0
+  - @mostra/themes@0.23.0
+
+## 0.22.0
+
+### Minor Changes
+
+- [#255](https://github.com/mostra-dev/mostra/pull/255) [`0ec0391`](https://github.com/mostra-dev/mostra/commit/0ec0391726c91a17a4b78be8ad2b3a2519dacf93) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The kit wraps every library of its default set, each a module that reads the page's theme and takes `className`: `@mostra/kit/charts` (bar, line, area and donut charts on Recharts), `/echarts`, `/data-table` (TanStack Table 9), `/mermaid`, `/flow` (React Flow 13), `/code` (Shiki, and a CodeMirror editor that saves as a field), `/math` (KaTeX), and, installed on demand at the kit's pins, `/map` (MapLibre and deck.gl on a world outline that needs no tile server), `/scene` (react-three-fiber) and `/whiteboard` (Excalidraw, saved as a field). `@mostra/kit/team` shows who is here, their cursors, who has answered and who changed a shared field, from the team hooks. A questionnaire inside a `Page` titles itself as a section, and a lone button in a `Page` keeps its own width ([#242](https://github.com/mostra-dev/mostra/issues/242)). Verify reads the editor's and the whiteboard's fields, type-checks a kit module's on-demand libraries against the installed ones, and leaves an input inside `data-mostra-transient` (a table's search) unjudged.
+
+- [#255](https://github.com/mostra-dev/mostra/pull/255) [`25aa8ed`](https://github.com/mostra-dev/mostra/commit/25aa8ed8c33f58f5c1c016fca75ce6b363d54e84) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The kit draws data that keeps arriving: `@mostra/kit/live-chart` (`LiveChart`, uPlot over a live source in append mode or the page's own points, in the theme's series colours) and `@mostra/kit/tokens` (`useTokens`, the page's theme as resolved colours a canvas library can take, kept current with its light or dark). A live source in append mode costs the page constant time per value. A slow device keeps up with a fast live source: applying a burst of values gives the page's event loop turns, the page renews its interest in its sources 20 seconds after each read even while it takes in a burst, and a ring it already holds is renewed by its newest value alone instead of being read again whole. The runtime stores a producer's burst of values in a few transactions rather than one for each value, so a burst no longer holds the instance up on a slow disk. A kit module's on-demand libraries install with the artifact at the versions the kit pins.
+
+### Patch Changes
+
+- [#255](https://github.com/mostra-dev/mostra/pull/255) [`6d988da`](https://github.com/mostra-dev/mostra/commit/6d988dafd12b02f7b66fcae2ed18cf786e9e31da) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - `mostra add` of an item of shadcn's `base-nova` or `radix-nova` style, by URL or through a `components.json` that names the style, now writes it as shadcn's own CLI does: its icon placeholders become the icons of the library `components.json` names (lucide by default), and its style markers become their classes ([#219](https://github.com/mostra-dev/mostra/issues/219)).
+- Updated dependencies []:
+  - @mostra/mcp@0.22.0
+  - @mostra/protocol@0.22.0
+  - @mostra/themes@0.22.0
+  - @mostra/plugin-mcp-app@0.22.0
+
+## 0.21.0
+
+### Minor Changes
+
+- [#253](https://github.com/mostra-dev/mostra/pull/253) [`b6384f2`](https://github.com/mostra-dev/mostra/commit/b6384f2a200c1c552a2f94e79466a0899580db50) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Web demos and exports (WP-24, D185). A page shows a front end the project builds, a Vite app, a
+  Next.js static export or any build that writes static files, as a demo: the manifest's `demos` name
+  its source folder, build command and output folder; Mostra builds it at verify and publish (and with
+  `mostra demo build`), checks its output, keeps it with the version and serves it on the artifact's
+  own origin under `/_mostra/demos/<name>/`, with deep links and the review agent; `<WebDemo>` from
+  `@mostra/kit/demo` shows it in a phone, tablet or browser frame. A demo works the same locally,
+  through a share, on a remote server and in every export, and a failed build fails verify with its
+  log. `mostra export --as static | html | snapshot` writes the page's front end as a folder that opens
+  from disk and on any static host (`--base` for a subpath), one HTML file, or a snapshot of its
+  answers and state (`--submission`, `--no-shared-state`); every export names what it loses and what
+  needs a network, never carries server code or secrets, and `--strict` makes its warnings an error.
+  Controls that need the server show themselves unavailable in an export: `useAction().available`,
+  `useLive().frozen` and `ActionButton` from `@mostra/kit/action`.
+
+### Patch Changes
+
+- Updated dependencies [[`b6384f2`](https://github.com/mostra-dev/mostra/commit/b6384f2a200c1c552a2f94e79466a0899580db50)]:
+  - @mostra/protocol@0.21.0
+  - @mostra/plugin-mcp-app@0.21.0
+  - @mostra/mcp@0.21.0
+  - @mostra/themes@0.21.0
+
+## 0.20.0
+
+### Minor Changes
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`4540c0c`](https://github.com/mostra-dev/mostra/commit/4540c0c335822da6e1cb757db1e1e7bdc9a29b23) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - A hosted page's comments get their crops: the hosted home asks the artifact's owner instance (`port/relay.author`'s `review/crop`), which renders the crop with its host's `capture` port or its verify runner from the answers sent, keeps it in its own home and returns it; a crop waits while the owner is away.
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`c06fa31`](https://github.com/mostra-dev/mostra/commit/c06fa31bed473eddc348b3cc0bc638c0f7a1ff47) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - An operator's `policy.link` may ask for `performance: { report: true }` ([#167](https://github.com/mostra-dev/mostra/issues/167)): each hosted page then sends one report of how long it took to be ready and how many errors it raised, which the server counts as `page.loads` and `page.errors` for the `metering` port and keeps nowhere. A page's `mostra/ready` carries its error count.
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`12b5b07`](https://github.com/mostra-dev/mostra/commit/12b5b0796ee09e6aa50e0410679c049f9df71795) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The review layer (WP-20): comments pinned on any content in the shell's overlay, with replies, resolve and reopen, mentions, every anchor layer and a crop of each place; review sets in `@mostra/kit/review` (gallery, focus, synchronized compare with a difference view, and the trusted Choose); `registerAnchorProvider` and `useReviewSurface` in `@mostra/react`; `mostra review export`; and the `reviews` and `capture` host ports.
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`bd0834e`](https://github.com/mostra-dev/mostra/commit/bd0834e6c8ee9a1a0930c57d458733e5c2662c11) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - A server's own pages show Mostra's wordmark at the top where the server calls itself Mostra (its default), and an operator's own name set in the display face as a mark; the consent page says "An app calling itself …" before a name nobody checked, in place of a parenthesis after it.
+
+### Patch Changes
+
+- Updated dependencies [[`4540c0c`](https://github.com/mostra-dev/mostra/commit/4540c0c335822da6e1cb757db1e1e7bdc9a29b23), [`c06fa31`](https://github.com/mostra-dev/mostra/commit/c06fa31bed473eddc348b3cc0bc638c0f7a1ff47), [`b4d39b0`](https://github.com/mostra-dev/mostra/commit/b4d39b033760a8b80ee615f0d46b04ad09d61ee9), [`3c8737c`](https://github.com/mostra-dev/mostra/commit/3c8737c3ff4ac1ed846ce2ca146b91afc5ea7ce0), [`8720320`](https://github.com/mostra-dev/mostra/commit/87203205993c53e10f5d61167751d6725b2bc849), [`bd0834e`](https://github.com/mostra-dev/mostra/commit/bd0834e6c8ee9a1a0930c57d458733e5c2662c11)]:
+  - @mostra/protocol@0.20.0
+  - @mostra/themes@0.20.0
+  - @mostra/mcp@0.20.0
+  - @mostra/plugin-mcp-app@0.20.0
+
+## 0.19.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/mcp@0.19.1
+  - @mostra/protocol@0.19.1
+  - @mostra/themes@0.19.1
+  - @mostra/plugin-mcp-app@0.19.1
+
 ## 0.19.0
 
 ### Minor Changes

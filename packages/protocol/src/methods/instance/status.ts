@@ -73,6 +73,11 @@ export interface InstanceStatusResult {
   /** When the daemon exits for lack of work, if it will (WP-08, RT-08); absent: it won't. */
   readonly idleExitAt?: string;
   /**
+   * Whether this daemon exits after 30 idle minutes: started without `--always-on`, and no login
+   * service keeps the home's daemon running (MT-09, #297). Absent for a host-spawned instance.
+   */
+  readonly idleExits?: boolean;
+  /**
    * The active shares (WP-13, D158), which keep a daemon from its idle exit. Their `url` is left
    * out here, since status is printed where a link's secret mustn't appear: `share/list` gives it.
    */
@@ -198,6 +203,7 @@ const result: z.ZodType<InstanceStatusResult> = z
     deliveries: z.array(DeliveryCounts).readonly().exactOptional(),
     workers: z.array(WorkerStatus).readonly().exactOptional(),
     idleExitAt: z.string().exactOptional(),
+    idleExits: z.boolean().exactOptional(),
     shares: z.array(Share).readonly().exactOptional(),
     links: z.array(RemoteLink).readonly().exactOptional(),
   })

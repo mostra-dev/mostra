@@ -18,11 +18,13 @@ import {
   type FieldScope,
   type FieldState,
   isFieldId,
+  MutationId,
   type MutationResult,
   RpcError,
 } from "@mostra/protocol";
-import type { LedgerDb } from "../ledger/index.ts";
+import type { Ledger, LedgerDb } from "../ledger/index.ts";
 import { appendEvent } from "./events.ts";
+import { localViewerId } from "./viewers.ts";
 
 /** The largest field value, as UTF-8 JSON (DATA_MODEL §5). */
 export const FIELD_VALUE_MAX_BYTES: number = 1024 * 1024;
@@ -281,6 +283,7 @@ export function applyMutation(db: LedgerDb, input: MutationInput): MutationOutco
   const replay = replayedMutation(db, input);
   if (replay) return { result: replay, changed: false, replayed: true };
 
+  if (input.scope === "artifact") refuseElsewhere(db, input.artifactId);
   const document = documentFor(db, input.artifactId, input.viewerId ?? null, true);
   const revision = document.revision + 1;
   const now = new Date().toISOString();
@@ -412,4 +415,213 @@ export function applyMutation(db: LedgerDb, input: MutationInput): MutationOutco
     now,
   );
   return { result, changed, replayed: false };
+}
+
+/**
+ * Refuses a write to an artifact's shared state where it doesn't live now (MT-09, #232): in the
+ * owner's home while the artifact is shared to a server (or a share is starting), whose hosted
+ * copy holds it; in a hosted copy that handed it back when its share stopped. Never applied here
+ * alone, so nothing written is lost when it moves.
+ */
+export function refuseElsewhere(db: LedgerDb, artifactId: string): void {
+  const hosted = db.get<{ server: string }>(
+    "SELECT server FROM hosted_artifact WHERE artifact_id = ? AND stopped_at IS NULL LIMIT 1",
+    artifactId,
+  );
+  if (hosted) {
+    throw new RpcError(
+      createDiagnostic("MOSTRA_REMOTE_STATE_ELSEWHERE", {
+        message: `This artifact is shared to ${hosted.server}, where its shared state lives now: change it there (mostra state set reaches it), or bring it home with mostra share stop ${artifactId}. A server older than this release keeps it until it is updated.`,
+      }),
+    );
+  }
+  if (db.get("SELECT 1 FROM state_handback WHERE artifact_id = ?", artifactId)) {
+    throw new RpcError(
+      createDiagnostic("MOSTRA_REMOTE_STATE_ELSEWHERE", {
+        message:
+          "This page's shared answers went back to its owner when the share ended, so a change made here isn't kept.",
+      }),
+    );
+  }
+}
+
+/** An artifact's shared state as `state/get` reads it: its revision and live fields. */
+export interface StateSnapshot {
+  readonly revision: string;
+  readonly fields: Readonly<Record<string, FieldState>>;
+}
+
+/** An artifact's shared state: its revision and live fields (`state/get`'s answer). */
+export function readState(db: LedgerDb, artifactId: string): StateSnapshot {
+  const document = documentFor(db, artifactId, null);
+  return { revision: String(document?.revision ?? 0), fields: liveFields(db, document?.id) };
+}
+
+/**
+ * Makes an artifact's shared state exactly `snapshot`, inside the caller's transaction (MT-09,
+ * #232): a share's seed on the hosted home, and the state a stopped share hands back to its
+ * owner. The document takes the snapshot's revision, and each field its own revision and writer,
+ * when that revision is ahead of the document's; a document already at or past it (a share made
+ * before this release, whose hosted copy started empty) takes the snapshot's fields under a new
+ * revision instead, since a revision never goes back. A field the snapshot lacks is deleted.
+ * Appends `state.changed` when anything changed. Never refused by {@link refuseElsewhere}: it is
+ * how the state moves.
+ */
+export function replaceState(
+  db: LedgerDb,
+  artifactId: string,
+  snapshot: StateSnapshot,
+  actor: Actor,
+): { readonly revision: number; readonly changed: boolean } {
+  const target = Number(snapshot.revision);
+  if (!Number.isSafeInteger(target) || target < 0) {
+    throw invalid(`The shared state's revision ${JSON.stringify(snapshot.revision)} isn't one.`);
+  }
+  const entries = Object.entries(snapshot.fields);
+  let size = 0;
+  const encoded = new Map<string, { json: string; options: string | null }>();
+  for (const [id, field] of entries) {
+    if (!isFieldId(id)) {
+      throw new RpcError(
+        createDiagnostic("MOSTRA_FIELD_ID_INVALID", {
+          message: `${JSON.stringify(id).slice(0, 80)} isn't a field ID.`,
+        }),
+      );
+    }
+    const json = JSON.stringify(field.value ?? null);
+    if (Buffer.byteLength(json, "utf8") > FIELD_VALUE_MAX_BYTES) {
+      throw tooLarge(`The value of ${id} is larger than 1 MiB of JSON.`);
+    }
+    const options = field.options !== undefined ? JSON.stringify(field.options) : null;
+    size += Buffer.byteLength(json, "utf8") + Buffer.byteLength(options ?? "", "utf8");
+    encoded.set(id, { json, options });
+  }
+  if (size > DOCUMENT_MAX_BYTES) throw tooLarge("The shared state is larger than 16 MiB.");
+  const document = documentFor(db, artifactId, null, true);
+  const rows = new Map(
+    db
+      .all<FieldRow>("SELECT * FROM field WHERE document_id = ?", document.id)
+      .map((row) => [row.field_id, row]),
+  );
+  const same = (row: FieldRow | undefined, id: string, field: FieldState): boolean => {
+    const mine = encoded.get(id);
+    return (
+      row !== undefined &&
+      row.deleted === 0 &&
+      mine !== undefined &&
+      canonicalJson(JSON.parse(row.value_json)) === canonicalJson(JSON.parse(mine.json)) &&
+      row.label === (field.label ?? null) &&
+      row.required === (field.required === undefined ? null : field.required ? 1 : 0) &&
+      row.sensitive === (field.sensitive === true ? 1 : 0) &&
+      row.options_json === mine.options
+    );
+  };
+  const changedIds = entries
+    .filter(([id, field]) => !same(rows.get(id), id, field))
+    .map(([id]) => id);
+  const removed = [...rows.values()].filter(
+    (row) => row.deleted === 0 && !(row.field_id in snapshot.fields),
+  );
+  const changed = changedIds.length > 0 || removed.length > 0;
+  if (!changed && target <= document.revision) {
+    return { revision: document.revision, changed: false };
+  }
+  // The snapshot's own revisions where they are ahead of this document; else a new revision.
+  const exact = target > document.revision;
+  const revision = exact ? target : document.revision + 1;
+  const now = new Date().toISOString();
+  const changes: Record<string, unknown>[] = [];
+  for (const [id, field] of entries) {
+    const mine = encoded.get(id) as { json: string; options: string | null };
+    const own = Number(field.revision);
+    const fieldRev =
+      exact && Number.isSafeInteger(own) && own >= 0 && own <= revision ? own : revision;
+    const moved = changedIds.includes(id);
+    if (!moved && !exact) continue;
+    db.run(
+      `INSERT INTO field (document_id, field_id, value_json, deleted, field_rev, updated_by_json, updated_at, sensitive, label, required, version_number, options_json)
+       VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, NULL, ?)
+       ON CONFLICT (document_id, field_id) DO UPDATE SET value_json = excluded.value_json, deleted = 0,
+         field_rev = excluded.field_rev, updated_by_json = excluded.updated_by_json,
+         updated_at = excluded.updated_at, sensitive = excluded.sensitive, label = excluded.label,
+         required = excluded.required, version_number = NULL, options_json = excluded.options_json`,
+      document.id,
+      id,
+      mine.json,
+      fieldRev,
+      JSON.stringify(field.updatedBy ?? actor),
+      field.updatedAt ?? now,
+      field.sensitive === true ? 1 : 0,
+      field.label ?? null,
+      field.required === undefined ? null : field.required ? 1 : 0,
+      mine.options,
+    );
+    if (moved) {
+      changes.push(
+        field.sensitive === true
+          ? { id, sensitive: true }
+          : { id, value: JSON.parse(mine.json) as unknown },
+      );
+    }
+  }
+  for (const row of removed) {
+    db.run(
+      "UPDATE field SET value_json = 'null', deleted = 1, field_rev = ?, updated_by_json = ?, updated_at = ?, version_number = NULL WHERE document_id = ? AND field_id = ?",
+      revision,
+      JSON.stringify(actor),
+      now,
+      document.id,
+      row.field_id,
+    );
+    changes.push({ id: row.field_id, deleted: true });
+  }
+  db.run("UPDATE document SET revision = ?, size = ? WHERE id = ?", revision, size, document.id);
+  appendEvent(db, {
+    artifactId,
+    type: "state.changed",
+    actor,
+    payload: { revision: String(revision), changes },
+  });
+  return { revision, changed };
+}
+
+/**
+ * Writes a viewer's answers into a sandbox's scratch ledger before any page loads (WP-20): the
+ * draft of the scratch ledger's local viewer, whom every sandbox link acts as, and the artifact
+ * state. Nothing here reaches the home's own ledger.
+ */
+export function seedAnswers(
+  ledger: Ledger,
+  artifactId: string,
+  seed: {
+    readonly draft?: Readonly<Record<string, unknown>>;
+    readonly state?: Readonly<Record<string, unknown>>;
+  },
+  /** Whose draft: the home's local user unless named. */
+  viewerId?: string,
+): void {
+  ledger.write((db) => {
+    const actor = { kind: "mostra" as const };
+    const ops = (fields: Readonly<Record<string, unknown>>) =>
+      Object.entries(fields).map(([id, value]) => ({ id, value: value as FieldOp["value"] }));
+    if (seed.draft && Object.keys(seed.draft).length > 0) {
+      applyMutation(db, {
+        artifactId,
+        scope: "viewer",
+        viewerId: viewerId ?? localViewerId(db),
+        mutationId: MutationId.create(),
+        ops: ops(seed.draft),
+        actor,
+      });
+    }
+    if (seed.state && Object.keys(seed.state).length > 0) {
+      applyMutation(db, {
+        artifactId,
+        scope: "artifact",
+        mutationId: MutationId.create(),
+        ops: ops(seed.state),
+        actor,
+      });
+    }
+  });
 }

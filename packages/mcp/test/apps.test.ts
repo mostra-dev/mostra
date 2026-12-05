@@ -18,7 +18,7 @@ import {
 } from "@mostra/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { LOADER_WORDS } from "../src/loader.ts";
-import { createTools, OPEN_WORDS } from "../src/tools.ts";
+import { createTools, OPEN_WORDS, PERSONAL_WORDS } from "../src/tools.ts";
 import { fakeDocs, fakeInstance } from "./support.ts";
 
 const ARTIFACT = "art_01JB8Z3QF6S7W3N8D5K2C4V9XG";
@@ -225,9 +225,14 @@ describe("MCP Apps through the MCP server (D175, MC-02)", () => {
     });
   });
 
-  it("marks one person's own link so no page opens it inline as them (R02 finding 2)", async () => {
-    const { options } = base({
-      "view/url": () => ({ url: LINK, tokenId: "tok_2", scopes: ["view", "draft", "submit"] }),
+  it("marks one person's own link so no page opens it inline as them (R02 finding 2), names them on the roster (#183) and hands the loader the owner's own link (#318)", async () => {
+    const OWN = `http://127.0.0.1:20001/a/${ARTIFACT}#t=OWNEROWNEROWNEROWNEROWNER1`;
+    const { instance, options } = base({
+      "roster/add": () => ({
+        roster: { round: 1, complete: false, visibility: "private", counts: {}, respondents: [] },
+        links: [{ ref: "alice", link: { url: LINK, tokenId: "tok_2", scopes: ["view"] } }],
+      }),
+      "view/default": () => ({ url: OWN, tokenId: "tok_1", scopes: ["view"] }),
       "artifact/get": () => ({
         id: ARTIFACT,
         title: "Plan",
@@ -239,11 +244,50 @@ describe("MCP Apps through the MCP server (D175, MC-02)", () => {
       name: "artifact_open",
       arguments: { artifact: ARTIFACT, viewer: { ref: "alice", name: "Alice" } },
     });
-    expect((result.structuredContent as { mostra?: { personal?: boolean } }).mostra?.personal).toBe(
-      true,
-    );
-    // The model still gets the link to hand to Alice.
-    expect(JSON.stringify(result.content)).toContain(LINK.slice(0, 20));
+    expect((result.structuredContent as { mostra?: unknown }).mostra).toEqual({
+      artifactId: ARTIFACT,
+      versionId: VERSION,
+      version: 2,
+      url: LINK,
+      personal: true,
+      person: { ref: "alice", name: "Alice" },
+      preview: OWN,
+    });
+    // Alice is an expected respondent now, with the roster's personal link, never a link of no one.
+    expect(instance.calls.map((call) => call.method)).not.toContain("view/url");
+    expect(instance.calls.find((call) => call.method === "roster/add")?.params).toEqual({
+      artifact: { artifactId: ARTIFACT },
+      respondents: [{ ref: "alice", name: "Alice" }],
+    });
+    // The model gets Alice's link to hand her, whose it is, and that it opens only here.
+    const texts = (result.content as { text?: string }[]).map((block) => block.text ?? "");
+    expect(texts[0]).toContain(LINK.slice(0, 20));
+    expect(texts).toContain(PERSONAL_WORDS.mine("Alice"));
+    expect(texts).toContain(PERSONAL_WORDS.local);
+  });
+
+  it("says nothing of this computer for one person's link on a public address (#287)", async () => {
+    const PUBLIC = `https://pages.example/a/${ARTIFACT}#t=SECRETSECRETSECRETSECRET12`;
+    const { options } = base({
+      "roster/add": () => ({
+        roster: { round: 1, complete: false, visibility: "private", counts: {}, respondents: [] },
+        links: [{ ref: "bo", link: { url: PUBLIC, tokenId: "tok_3", scopes: ["view"] } }],
+      }),
+      "view/default": () => ({ url: PUBLIC, tokenId: "tok_1", scopes: ["view"] }),
+      "artifact/get": () => ({
+        id: ARTIFACT,
+        title: "Plan",
+        versions: [{ id: VERSION, number: 2 }],
+      }),
+    });
+    const client = await overHttp(options);
+    const result = await client.callTool({
+      name: "artifact_open",
+      arguments: { artifact: ARTIFACT, viewer: { ref: "bo" } },
+    });
+    const texts = (result.content as { text?: string }[]).map((block) => block.text ?? "");
+    expect(texts).toContain(PERSONAL_WORDS.mine("bo"));
+    expect(texts).not.toContain(PERSONAL_WORDS.local);
   });
 
   it("tells the model the page shows in the chat where its client said it shows MCP Apps (M79)", async () => {
@@ -274,7 +318,10 @@ describe("MCP Apps through the MCP server (D175, MC-02)", () => {
   it("says a page may show where its client didn't say, and nothing for one person's link (M79)", async () => {
     const { options } = base({
       "view/default": () => ({ url: LINK, tokenId: "tok_1", scopes: ["view"] }),
-      "view/url": () => ({ url: LINK, tokenId: "tok_2", scopes: ["view"] }),
+      "roster/add": () => ({
+        roster: { round: 1, complete: false, visibility: "private", counts: {}, respondents: [] },
+        links: [{ ref: "alice", link: { url: LINK, tokenId: "tok_2", scopes: ["view"] } }],
+      }),
       "artifact/get": () => ({
         id: ARTIFACT,
         title: "Plan",
@@ -293,8 +340,12 @@ describe("MCP Apps through the MCP server (D175, MC-02)", () => {
       return (result.content as { type: string; text: string }[]).map((block) => block.text);
     };
     expect((await run(undefined, {})).slice(1)).toEqual([OPEN_WORDS.maybe]);
-    // One person's link opens no page inline (R02 finding 2), so none is said to show.
-    expect((await run(true, { viewer: { ref: "alice" } })).slice(1)).toEqual([]);
+    // One person's link opens no page inline (R02 finding 2), so none is said to show: what
+    // the model hears is whose link it is (#183, #318), and that it opens only here (#287).
+    expect((await run(true, { viewer: { ref: "alice" } })).slice(1)).toEqual([
+      PERSONAL_WORDS.mine("alice"),
+      PERSONAL_WORDS.local,
+    ]);
   });
 
   it("still answers the link when the version it opens can't be read", async () => {
@@ -388,7 +439,7 @@ describe("MCP Apps through the MCP server (D175, MC-02)", () => {
       set textContent(value: string) {
         if (value === "") said.length = 0;
       },
-      append: (element: { textContent: string; tag: string }) => said.push(element),
+      append: (...elements: { textContent: string; tag: string }[]) => said.push(...elements),
     };
     const node = () => ({ childNodes: [], attributes: [], replaceChildren: () => undefined });
     const win: Record<string, unknown> = {
@@ -406,7 +457,27 @@ describe("MCP Apps through the MCP server (D175, MC-02)", () => {
       },
       document: {
         getElementById: () => status,
-        createElement: (tag: string) => ({ tag, textContent: "", addEventListener: () => {} }),
+        createElement: (tag: string) => {
+          const element: Record<string, unknown> & {
+            tag: string;
+            textContent: string;
+            children: unknown[];
+            listeners: Record<string, () => unknown>;
+          } = {
+            tag,
+            textContent: "",
+            children: [],
+            listeners: {},
+            addEventListener: (type: string, listener: () => unknown) => {
+              element.listeners[type] = listener;
+            },
+            append: (...children: unknown[]) => element.children.push(...children),
+            setAttribute: () => undefined,
+            focus: () => undefined,
+            select: () => undefined,
+          };
+          return element;
+        },
         documentElement: {
           getBoundingClientRect: () => ({ height: 40 }),
           style: {},
@@ -422,6 +493,8 @@ describe("MCP Apps through the MCP server (D175, MC-02)", () => {
       Promise,
       Math,
       Object,
+      URL,
+      navigator: { clipboard: { writeText: async () => undefined } },
     });
     const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
     const deliver = async (data: unknown) => {
@@ -476,12 +549,63 @@ describe("MCP Apps through the MCP server (D175, MC-02)", () => {
     expect(handoff?.claim().map((kept) => kept.data)).toEqual([change]);
   });
 
-  it("never reads or opens one person's own link, and offers no way into it (R02 finding 2)", async () => {
+  it("never reads or opens one person's own link: a card says whose it is and hands it over (R02 finding 2, #318)", async () => {
     const loader = await loaderInVm();
     await loader.initialize({ serverResources: {}, serverTools: {} });
-    await loader.result({ ...HANDLES, personal: true });
+    await loader.result({ ...HANDLES, personal: true, person: { ref: "alice", name: "Alice" } });
     expect(loader.sent.some((message) => message.method === "resources/read")).toBe(false);
-    expect(loader.said.map((element) => element.textContent)).toEqual([LOADER_WORDS.personal]);
+    const said = loader.said as unknown as {
+      tag: string;
+      textContent: string;
+      value?: string;
+      children: { textContent: string; value?: string; tag: string }[];
+    }[];
+    expect(said[0]?.children[0]?.textContent).toBe(LOADER_WORDS.linkFor.replace("{name}", "Alice"));
+    expect(said.map((element) => element.textContent)).toContain(LOADER_WORDS.personal);
+    // A link on this computer's own address says so (#287).
+    expect(said.map((element) => element.textContent)).toContain(LOADER_WORDS.localOnly);
+    const row = said.find((element) => element.tag === "div");
+    expect(row?.children.map((child) => child.value ?? child.textContent)).toEqual([
+      LINK,
+      LOADER_WORDS.copy,
+    ]);
+    // Without the owner's own link there is nothing to show here.
+    expect(said.some((element) => element.textContent === LOADER_WORDS.show)).toBe(false);
+  });
+
+  it("shows the page through the owner's own link, never the person's, when asked (#318)", async () => {
+    const OWN = `http://127.0.0.1:20001/a/${ARTIFACT}#t=OWNEROWNEROWNEROWNEROWNER1`;
+    const loader = await loaderInVm();
+    await loader.initialize({ serverResources: {}, serverTools: {} });
+    await loader.result({
+      ...HANDLES,
+      personal: true,
+      person: { ref: "alice", name: "Alice" },
+      preview: OWN,
+    });
+    const show = (
+      loader.said as unknown as { textContent: string; listeners: Record<string, () => unknown> }[]
+    ).find((element) => element.textContent === LOADER_WORDS.show);
+    expect(show).toBeDefined();
+    expect(loader.sent.some((message) => message.method === "resources/read")).toBe(false);
+    show?.listeners["click"]?.();
+    await loader.settle();
+    const read = loader.sent.find((message) => message.method === "resources/read");
+    expect(read?.params).toEqual({ uri: `ui://mostra/view/${VERSION}` });
+    await loader.deliver({
+      jsonrpc: "2.0",
+      id: read?.id,
+      result: { contents: [{ uri: `ui://mostra/view/${VERSION}`, text: "<!doctype html>" }] },
+    });
+    const handoff = loader.win["__mostraMcpApp"] as
+      | { toolResult: { structuredContent: { mostra: Record<string, unknown> } } }
+      | undefined;
+    expect(handoff?.toolResult.structuredContent.mostra).toEqual({
+      artifactId: ARTIFACT,
+      versionId: VERSION,
+      version: 2,
+      url: OWN,
+    });
   });
 
   it("reads the page where the host reads resources but runs no tools (R02 finding 8)", async () => {

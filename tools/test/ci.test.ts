@@ -122,8 +122,9 @@ describe("what runs when (D152)", () => {
     const matrix = ciMatrix(pr, everything, github);
     expect(matrix.windows.map((leg) => leg["os"])).not.toContain("windows-arm64");
     expect(matrix.e2e.map((leg) => leg["os"])).not.toContain("windows-arm64");
-    // unit, hygiene and ten integration groups (WP-18 gave the conformance kit its own, #225).
-    expect(matrix.windows.length).toBe(12);
+    // unit, hygiene and twelve integration groups (WP-18 gave the conformance kit its own, #225,
+    // WP-20 its other modes theirs, and WP-19 the kit's on-demand libraries theirs).
+    expect(matrix.windows.length).toBe(14);
     expect(matrix.e2e.filter((leg) => leg["os"] === "macos").map((leg) => leg["browser"])).toEqual([
       "webkit",
     ]);
@@ -148,6 +149,8 @@ describe("what runs when (D152)", () => {
       "integration (macos, remote-access)",
       "integration (macos, extensions)",
       "integration (macos, conformance)",
+      "integration (macos, conformance-adapters)",
+      "integration (macos, kit)",
       "rust (macos)",
       "conformance (macos)",
     ]);
@@ -206,16 +209,16 @@ describe("what runs when (D152)", () => {
     ]) {
       const matrix = ciMatrix(scope, everything, github);
       expect(matrix.legs).toBe("all");
-      expect(matrix.windows.filter((leg) => leg["os"] === "windows-arm64").length).toBe(12);
-      // Windows' slowest engines run in parts, together every test once: Firefox on x64 in two,
-      // emulated Chromium on arm64 in three (WP-18).
+      expect(matrix.windows.filter((leg) => leg["os"] === "windows-arm64").length).toBe(14);
+      // Windows' slowest engines run in parts, together every test once: Firefox and Chromium on
+      // x64 in two each (Chromium since WP-19), emulated Chromium on arm64 in four (WP-18, WP-20).
       const parts = (os: string, browser: string): (string | undefined)[] =>
         matrix.e2e
           .filter((leg) => leg["os"] === os && leg["browser"] === browser)
           .map((leg) => leg["shard"]);
-      expect(parts("windows-arm64", "chromium")).toEqual(["1/3", "2/3", "3/3"]);
+      expect(parts("windows-arm64", "chromium")).toEqual(["1/5", "2/5", "3/5", "4/5", "5/5"]);
       expect(parts("windows-x64", "firefox")).toEqual(["1/2", "2/2"]);
-      expect(parts("windows-x64", "chromium")).toEqual([undefined]);
+      expect(parts("windows-x64", "chromium")).toEqual(["1/2", "2/2"]);
       expect(parts("linux", "firefox")).toEqual([undefined]);
       expect(matrix.release?.platforms.length).toBe(6);
     }

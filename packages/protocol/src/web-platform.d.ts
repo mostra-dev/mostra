@@ -1,5 +1,5 @@
 // The web-platform classes the serializer reads and writes (`FormData`, `Blob`, `File`) and
-// `queueMicrotask`, present in browsers, workers and Node.js. Declared here, as far as the
+// `queueMicrotask` and `URL`, present in browsers, workers and Node.js. Declared here, as far as the
 // serializer uses them, so the package compiles without DOM or Node types.
 declare global {
   interface Blob {
@@ -30,6 +30,8 @@ declare global {
   var FormData: { prototype: FormData; new (): FormData };
   var TextEncoder: { new (): { encode(text: string): Uint8Array } };
   function queueMicrotask(callback: () => void): void;
+  /** As far as `isLoopbackUrl` reads it: a URL's host name. */
+  var URL: { new (url: string): { readonly hostname: string } };
 }
 
 export {};

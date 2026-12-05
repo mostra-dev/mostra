@@ -127,7 +127,7 @@ describe("create-mostra runs the CLI as its bootstrap does", () => {
       code: "MOSTRA_ENV_RUNTIME_MISSING",
       severity: "error",
       phase: "host",
-      docs: "https://mostra-dev.github.io/mostra/errors/MOSTRA_ENV_RUNTIME_MISSING",
+      docs: "https://docs.mostradev.com/errors/MOSTRA_ENV_RUNTIME_MISSING",
     });
     expect(envelope.error["message"]).toContain("Cannot find module");
     expect(err.join("")).not.toMatch(/at .*\.(js|ts):\d+/);

@@ -1,5 +1,51 @@
 # @mostra/protocol
 
+## 0.23.0
+
+### Minor Changes
+
+- [#266](https://github.com/mostra-dev/mostra/pull/266) [`923577c`](https://github.com/mostra-dev/mostra/commit/923577c4a66de6992f6950e0b440b2eab5b67d8c) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - `mostra new <dir> --template <name>` starts a page from one of ten templates, each of which passes `mostra verify` as it is: `date-poll`, `panel`, `proposal`, `questionnaire`, `review`, `inbox`, `dashboard`, `tasks`, `demo` and `custom`. The `AGENTS.md` it writes carries the template's own notes, `mostra docs templates` lists them and what each is for, and `artifact_create` takes the same names (`ARTIFACT_TEMPLATES` in `@mostra/protocol`). Diagnostics now link to the docs site at `https://docs.mostradev.com` (`DEFAULT_DOCS_BASE`); links earlier releases made keep working. `@mostra/cli` names its MCP Registry entry (`mcpName`: `com.mostradev/mostra`). The conformance kit adds `longlived.dashboard` and `longlived.tasks`, the long-lived scenarios of a dashboard kept open all week and a team's board.
+
+## 0.22.0
+
+No changes in this release.
+
+## 0.21.0
+
+### Minor Changes
+
+- [#253](https://github.com/mostra-dev/mostra/pull/253) [`b6384f2`](https://github.com/mostra-dev/mostra/commit/b6384f2a200c1c552a2f94e79466a0899580db50) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Web demos and exports (WP-24, D185). A page shows a front end the project builds, a Vite app, a
+  Next.js static export or any build that writes static files, as a demo: the manifest's `demos` name
+  its source folder, build command and output folder; Mostra builds it at verify and publish (and with
+  `mostra demo build`), checks its output, keeps it with the version and serves it on the artifact's
+  own origin under `/_mostra/demos/<name>/`, with deep links and the review agent; `<WebDemo>` from
+  `@mostra/kit/demo` shows it in a phone, tablet or browser frame. A demo works the same locally,
+  through a share, on a remote server and in every export, and a failed build fails verify with its
+  log. `mostra export --as static | html | snapshot` writes the page's front end as a folder that opens
+  from disk and on any static host (`--base` for a subpath), one HTML file, or a snapshot of its
+  answers and state (`--submission`, `--no-shared-state`); every export names what it loses and what
+  needs a network, never carries server code or secrets, and `--strict` makes its warnings an error.
+  Controls that need the server show themselves unavailable in an export: `useAction().available`,
+  `useLive().frozen` and `ActionButton` from `@mostra/kit/action`.
+
+## 0.20.0
+
+### Minor Changes
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`4540c0c`](https://github.com/mostra-dev/mostra/commit/4540c0c335822da6e1cb757db1e1e7bdc9a29b23) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - A hosted page's comments get their crops: the hosted home asks the artifact's owner instance (`port/relay.author`'s `review/crop`), which renders the crop with its host's `capture` port or its verify runner from the answers sent, keeps it in its own home and returns it; a crop waits while the owner is away.
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`c06fa31`](https://github.com/mostra-dev/mostra/commit/c06fa31bed473eddc348b3cc0bc638c0f7a1ff47) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - An operator's `policy.link` may ask for `performance: { report: true }` ([#167](https://github.com/mostra-dev/mostra/issues/167)): each hosted page then sends one report of how long it took to be ready and how many errors it raised, which the server counts as `page.loads` and `page.errors` for the `metering` port and keeps nowhere. A page's `mostra/ready` carries its error count.
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`b4d39b0`](https://github.com/mostra-dev/mostra/commit/b4d39b033760a8b80ee615f0d46b04ad09d61ee9) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Comment mode on a phone: the comments panel peeks (expandable) instead of covering the page, a picked place always shows its composer, a drag or a wheel scrolls the page (`mostra/review.scroll`), pins scrolled out of view aren't drawn, and a crop of selected words highlights exactly those words.
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`3c8737c`](https://github.com/mostra-dev/mostra/commit/3c8737c3ff4ac1ed846ce2ca146b91afc5ea7ce0) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The review layer's shapes (WP-20): anchors with every layer (`ReviewAnchor`, `AnchorSelector`), threads as pages see them (`ReviewThread`, `ReviewPerson`) and the shell's review routes' requests, the bridge's review messages (`mostra/review.hitTest`, `.track`, `.positions`, `.scrollTo`, `mostra/surfaces`), `review/export`, the `reviews` and `capture` ports (`port/reviews.mirror`, `port/capture.screenshot`), results' comments with every anchor layer and the crop's state, the `REVIEW` diagnostic area, and a Choose label of up to 256 characters ([#188](https://github.com/mostra-dev/mostra/issues/188)).
+
+- [#244](https://github.com/mostra-dev/mostra/pull/244) [`8720320`](https://github.com/mostra-dev/mostra/commit/87203205993c53e10f5d61167751d6725b2bc849) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Comment on words selected on a page: the shell offers a Comment button beside them, and the comment anchors to those words (`ReviewAnchor.selection`, `mostra/review.selection`). Comment mode says what to do, with Cancel.
+
+## 0.19.1
+
+No changes in this release.
+
 ## 0.19.0
 
 ### Minor Changes

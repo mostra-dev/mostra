@@ -15,6 +15,7 @@ import { artifactListMethod } from "./artifact/list.ts";
 import { artifactPauseMethod } from "./artifact/pause.ts";
 import { artifactPublishMethod } from "./artifact/publish.ts";
 import { artifactVerifyMethod } from "./artifact/verify.ts";
+import { demoBuildMethod } from "./demo/build.ts";
 import { depsAddMethod } from "./deps/add.ts";
 import { DEV_NOTIFY, DevNotifyParams, devStartMethod } from "./dev/start.ts";
 import { devStopMethod } from "./dev/stop.ts";
@@ -24,6 +25,7 @@ import { EVENTS_NOTIFY, EventsNotifyParams, eventsSubscribeMethod } from "./even
 import { eventsUnsubscribeMethod } from "./events/unsubscribe.ts";
 import { gcRunMethod } from "./gc/run.ts";
 import { hostedPushMethod } from "./hosted/push.ts";
+import { hostedReleaseMethod } from "./hosted/release.ts";
 import { hostedSubmissionMethod } from "./hosted/submission.ts";
 import { instanceCheckMethod } from "./instance/check.ts";
 import { instanceStatusMethod } from "./instance/status.ts";
@@ -39,6 +41,7 @@ import { pluginListMethod } from "./plugin/list.ts";
 import { pluginRemoveMethod } from "./plugin/remove.ts";
 import { pluginValidateMethod } from "./plugin/validate.ts";
 import { portAddressingExternalBaseMethod } from "./port/addressing-external-base.ts";
+import { portCaptureScreenshotMethod } from "./port/capture-screenshot.ts";
 import { portDraftsMirrorMethod } from "./port/drafts-mirror.ts";
 import { portIdentityResolveMethod } from "./port/identity-resolve.ts";
 import { portRelayAuthorMethod } from "./port/relay-author.ts";
@@ -47,6 +50,7 @@ import { portRelayCancelMethod } from "./port/relay-cancel.ts";
 import { portRelayLiveMethod } from "./port/relay-live.ts";
 import { portRelayReconcileMethod } from "./port/relay-reconcile.ts";
 import { portRelayRunMethod } from "./port/relay-run.ts";
+import { portReviewsMirrorMethod } from "./port/reviews-mirror.ts";
 import { portSecretsGetMethod } from "./port/secrets-get.ts";
 import { portSubmissionsDeliverMethod } from "./port/submissions-deliver.ts";
 import { portTrustedControlsActivatedMethod } from "./port/trusted-controls-activated.ts";
@@ -64,6 +68,7 @@ import { remoteStatusMethod } from "./remote/status.ts";
 import { remoteTokenMethod } from "./remote/token.ts";
 import { resultsGetMethod } from "./results/get.ts";
 import { resultsListMethod } from "./results/list.ts";
+import { reviewExportMethod } from "./review/export.ts";
 import { rosterAddMethod } from "./roster/add.ts";
 import { rosterGetMethod } from "./roster/get.ts";
 import { rosterRemoveMethod } from "./roster/remove.ts";
@@ -166,6 +171,11 @@ export const hostMethods: readonly AnyMethod[] = [
   themeListMethod,
   themeShowMethod,
   packKitMethod,
+  reviewExportMethod,
+  portReviewsMirrorMethod,
+  portCaptureScreenshotMethod,
+  demoBuildMethod,
+  hostedReleaseMethod,
   // gen:methods
 ];
 

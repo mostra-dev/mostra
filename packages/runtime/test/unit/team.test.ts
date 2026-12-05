@@ -303,12 +303,24 @@ describe("the roster's completion and its waits (CO-02, D168)", () => {
     expect(code(none.ledger, none.artifactId, "submitted:3")).toBe("MOSTRA_SUBMIT_POLICY_NONE");
   });
 
-  it("an empty roster never completes, and a completed roster read after compaction still answers", () => {
+  it("an empty roster is refused rather than waited on for good (#183), and a completed roster read after compaction still answers", () => {
     const { ledger, artifactId, versionId, interaction } = setup({
       policy: "once",
       scope: "per-viewer",
     });
-    expect(check(ledger, artifactId, "submitted:all", 0, false)).toBeUndefined();
+    const code = (until: string): string | undefined => {
+      try {
+        check(ledger, artifactId, until, 0, false);
+      } catch (error) {
+        if (error instanceof RpcError) return error.diagnostic.code;
+        throw error;
+      }
+      return undefined;
+    };
+    // An empty roster never completes (D168): `submitted:all` is refused at once, naming the
+    // way out, where it used to wait until the caller gave up (#183, replacing that behaviour).
+    expect(code("submitted:all")).toBe("MOSTRA_TEAM_ROSTER_EMPTY");
+    expect(code("submitted:2")).toBeUndefined();
     add(ledger, interaction, artifactId, ["ada", "grace"]);
     submitAs(ledger, interaction, artifactId, versionId, viewerOf(ledger, "ada"));
     expect(check(ledger, artifactId, "submitted:all", 0, false)).toBeUndefined();
@@ -323,7 +335,8 @@ describe("the roster's completion and its waits (CO-02, D168)", () => {
     ).toHaveLength(0);
     const after = check(ledger, artifactId, "submitted:all", 0, false);
     expect(after?.cursor).toBe(completed?.cursor);
-    // Removing everyone empties it: it is no longer complete.
+    // Removing everyone empties it: it is no longer complete, and a roster that existed is
+    // waited on, since people may be named again.
     remove(ledger, interaction, artifactId, ["ada", "grace"]);
     expect(check(ledger, artifactId, "submitted:all", 0, false)).toBeUndefined();
   });

@@ -11,6 +11,8 @@ target/
 /temp/
 packages/*/temp/
 test-results/
+# The browser suites' copies of fixtures whose demos build there (WP-24)
+tests/e2e/.work/
 playwright-report/
 *.tgz
 
@@ -29,3 +31,6 @@ crates/mostra-host/bundles.json
 
 # The kit registry check's scratch projects
 packages/kit/.check/
+
+# What the examples suite rendered where it differs from a baseline (packages/cli/test/examples).
+/tests/baselines/.actual/

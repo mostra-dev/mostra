@@ -1,0 +1,33 @@
+- main:
+  - 'heading "Sidebar redesign: which one ships?" [level=1]'
+  - paragraph: Three directions for the app's sidebar, built from the same content. Compare them, pin a comment on anything you'd change, and choose one.
+  - toolbar "Candidates":
+    - button "Dense" [pressed]
+    - button "Grouped" [pressed]
+    - button "Rail"
+    - button "Difference"
+  - region "Dense":
+    - navigation "Dense sidebar":
+      - paragraph: Fieldnote
+      - list:
+        - listitem: Inbox 12
+        - listitem: My issues 4
+        - listitem: Reviews 2
+        - listitem: Roadmap
+      - paragraph: Projects
+      - list:
+        - listitem: Atlas migration
+        - listitem: Billing v3
+        - listitem: Mobile onboarding
+  - region "Grouped":
+    - navigation "Grouped sidebar":
+      - paragraph: Fieldnote
+      - text: Inbox 12 My issues 4 Reviews 2
+      - paragraph: Projects
+      - list:
+        - listitem: Atlas migration
+        - listitem: Billing v3
+        - listitem: Mobile onboarding
+  - text: Why this one? What would you change before it ships?
+  - textbox "Why this one? What would you change before it ships?":
+    - /placeholder: "Optional. For example: Grouped, but keep the counts as plain numbers"
