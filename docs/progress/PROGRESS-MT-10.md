@@ -63,3 +63,24 @@ Re-run with the Scorecard CLI 5.7.0 on the branch (`scorecard --repo=github.com/
 | Maintained | 0 | 0 | Accepted: the repository is younger than 90 days, which Scorecard scores 0 whatever the activity; it clears itself |
 | CII-Best-Practices | 0 | 0 | #346, after the first release |
 
+## Reviews (D80, D172 item 0)
+
+### Part 1 (#334)
+
+- **Claude Code's Ultrareview**, run by Mirza on `6f25228b`, posted on #334 on 2026-12-05: nine findings, two "normal" and seven nits. Each is fixed with a check that fails on the old code where one can, or answered:
+
+| # | Finding | What was done | Check |
+|---|---|---|---|
+| 1 | SECURITY.md's `gh attestation verify` (and the release notes' footer) accepts an attestation from any workflow at any ref of the repository | SECURITY.md, the notes' footer, the publish job and the release playbook pass `--cert-identity` with `release.yml@refs/heads/main` exactly (`--signer-workflow` matches the path at any ref) | 0.23.0's archive: passes online and offline; the same workflow at another ref, and `ci.yml` on `main`, exit 1 (VERIFIED_FACTS, MT-10) |
+| 2 | The OSV cases' fixed `effectiveUntil` (2027-03-01) turns them red from 2027-03-02, since OSV-Scanner judges it by the real clock | The cases date their explanations from the real day (90 days on; the run-out case one day past) | `tools/test/advisories.test.ts`, 10 of 10 |
+| 3 | With the signed tag pushed and the release unpublished, a later push to `main` attests again and replaces the draft's assets before `sign` refuses | `release-tag.ts check --target` runs before anything is attested or drafted; `draft` refuses a tag at another commit before replacing anything | `tools/test/release-tag.test.ts` "checks before anything is made" (a free tag and one at this commit pass, one elsewhere fails naming it) |
+| 4 | The `sed` behind dependency review's `allow-ghsas` accepts fewer forms than the policy | `tools/advisories/explained.ts` prints the list with the policy's own parser (`explainedGhsas`), nothing when the file breaks the policy | `advisories.test.ts` "the advisories dependency review allows" (the tight form with a comment is listed; the old `sed` lists only the first of the two) |
+| 5 | The pinned downloads retry only the headers: a body cut off throws out of the loop; no time limit | One helper, `packages/bundle/scripts/pinned-download.ts`: one try covers the answer and its body, with a time limit | `tools/test/pinned-download.test.ts` "fetches again a body cut off part-way" (red on the old shape, green on the fix) |
+| 6 | The advisories job counts on CI's nightly, which skips for up to 5½ days while `main` doesn't move | `advisories.yml` runs the check on `main` every day | the workflow (rehearsed by hand once #334 is on `main`) |
+| 7 | `publish()` calls `draft()` again, uploading the 14 assets twice | `publish` checks the draft's assets and uploads nothing | the candidate release's run |
+| 8 | Three copies of the pinned download, already diverging | The same helper for Node.js (`build.ts`), gitsign and OSV-Scanner (its command line, since the tools' TypeScript project can't import the bundle's) | `pinned-download.test.ts`: a 503 is retried, a 404 isn't, other bytes write nothing; the advisories and release-tag suites pass through it |
+| 9 | Comments and `verify()` still assume a tag exists only once the release is published | Comments corrected; `verify` judges publication by the release alone | inspection; the candidate release's run |
+
+- **Copilot** reviewed nothing on #334: its quota is used up, as on earlier packages.
+- **CodeQL** flagged "file data in outbound network request" at `release-tag.ts` and `tools/advisories/cli.ts` (the pinned version from a committed JSON file in a URL to a fixed host): the same false positive WP-11 dismissed for the bundle's Node.js download; both now go through `pinned-download.ts`.
+
