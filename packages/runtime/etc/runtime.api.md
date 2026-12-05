@@ -153,6 +153,4 @@ export interface SupervisorConnectionOptions {
     readonly onRequest?: (method: string, params: unknown) => unknown;
 }
 
-// (No @packageDocumentation comment for this package)
-
 ```

@@ -5,6 +5,7 @@
  */
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { reportedApi } from "../api/gate.ts";
 import { eeLeaks } from "../api/pack.ts";
 import { affectedPackages, directOwners } from "../check/plan.ts";
 import { checkMessage } from "../commits/cli.ts";
@@ -442,6 +443,17 @@ describe("the release group (RT-01, EN-05)", () => {
         packages,
       ),
     ).toEqual([expect.stringContaining("privatePackages")]);
+  });
+});
+
+describe("API reports across API Extractor's versions (MT-10)", () => {
+  it("reads a report without the note 7.59 wrote and 7.60 doesn't, and nothing else", () => {
+    const before =
+      "export const A = 1;\n\n// (No @packageDocumentation comment for this package)\n\n```\n";
+    const after = "export const A = 1;\n\n```\n";
+    expect(reportedApi(before)).toBe(reportedApi(after));
+    expect(reportedApi(after.replace("A = 1", "A = 2"))).not.toBe(reportedApi(before));
+    expect(reportedApi(undefined)).toBeUndefined();
   });
 });
 

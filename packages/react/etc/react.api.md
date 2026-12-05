@@ -424,6 +424,4 @@ export function useViewer(): {
     readonly verified?: boolean;
 };
 
-// (No @packageDocumentation comment for this package)
-
 ```
