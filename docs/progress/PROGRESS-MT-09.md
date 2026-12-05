@@ -19,6 +19,7 @@
 
 - **M119** (2026-12-03T14:05:49Z): Mirza started the unit with the assignment prompt and its specification.
 - **M120** (2026-12-03T14:43:01Z): Mirza's answers to the session's questions: two pull requests (the launch blockers first: #318, #183, #232, #287, #288, #289); the yanked crate bumped first; the issues added to the milestone after the specification taken in as he set out; #232's shape with four conditions; #222's 8 s that never delays the first paint; #270, #271 and `MOSTRA_SUBMIT_ONCE_SHARED` as proposed; the prose in one batch, the MCP instructions and `artifact_open`'s and `artifact_wait`'s descriptions first; D190 for this unit.
+- **M122** (2026-12-04T23:35:05Z): an operator's three requests for the remote server became the unit's third part, after the second pull request.
 - **D190** (items 1 to 4 so far): the scope and order, a link for one person naming them on the roster (#183), one person's link inline as a card (#318), and shared state across a share (#232).
 
 ## What was built
@@ -59,6 +60,14 @@ MT-09 owns no requirement (D152): one row per item of its scope, each checked th
 | #287 and #297: links only this computer opens | verified | `mostra publish`, `mostra roster add` and `mostra open --viewer` warn with `MOSTRA_SHARE_LINKS_LOCAL` (stderr and `--json`'s `warnings`), saying the links stop after 30 idle minutes while no login service runs and naming `mostra daemon install`; `roster add` no longer says "Send each person their own link" and names `mostra share <artifact> --cloud --respondent ada,ben`; the owner's own link opened here gets no warning | `vitest --project integration test/integration/share-state.test.ts -t "links only this computer opens"` in `packages/cli`; seeds `#287`, `#297` | passes; 3 seeds red, then green |
 | #288: an error event with no error | verified | A page whose `ResizeObserver` grows the box it observes passes `verify` with a hint naming the loop, and no diagnostic reads "null"; an error event dispatched with no error object is a page error named by its message | `MOSTRA_TEST_GROUP=kit vitest --project integration test/integration/page-errors.test.ts` in `packages/runtime` (its own suite, in the light `kit` group, since macOS `verify` reached its 10 minutes with it, run 47226995962); seeds `#288` | passes; 2 seeds red, then green |
 | #289: a page opening | verified | With the page's own scripts held back 4 s, the shell's document carries the sign before its scripts run, it fades in within 300 ms, says "Opening the page…", stays until the shell is ready and is gone after it, with the page's field there; Chromium, Firefox and WebKit. Pictures in light and dark | `MOSTRA_E2E_BROWSER=<engine> playwright test specs/client.spec.ts -g "#289"` in `tests/e2e`; seeds `#289` | passes in three engines; 3 seeds red, then green (Chromium) |
+
+### An operator's requests (the third pull request)
+
+| Item | State | Check | Command | Result |
+|---|---|---|---|---|
+| Request 18: the smoke test ends when the page is still | verified | `verify` of the questionnaire the request names: its smoke test took 62.4 s for four interactions before, 2.6 to 2.9 s for five after (it now uses the comment box the button opens), `settleTimeouts` 0 and the same diagnostics; a form (4.4 to 4.6 s) and a checklist (1.9 to 2.3 s) unchanged. A page whose button starts server work that never ends: every interaction counted in `settleTimeouts`, and one `MOSTRA_SMOKE_SLOW_SETTLE` hint saying server work stayed pending | `vitest --project integration page-errors.test.ts -t "still"` (three runs of the never-ending case, each green); `prove-seeds.ts --only MT-09 --name "request 18"` | passes; 3 seeds red, then green |
+| Request 19: a provider's own words on its button | verified | A configured provider's `button` and an operator's provider's are the button's words, linked to the provider's start; "Continue with" is gone for them, and so is any line about a password; an operator's button of 65 characters falls back to "Continue with <label>"; a configuration's the server can't show is refused at start with `MOSTRA_REMOTE_CONFIG_INVALID` | `vitest --project integration operator.test.ts signin.test.ts -t "button"`; `vitest --project unit server-config.test.ts server-pages.test.ts`; `prove-seeds.ts --name "request 19"` | passes; 4 seeds red, then green |
+| Request 17: an authoring wait for a machine the operator starts | unverified | Built on the `main` that includes MT-08's routing (`server/authoring.ts`) | | |
 
 ### The rest (the second pull request, #341)
 
