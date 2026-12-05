@@ -1598,13 +1598,7 @@ const SEEDS: readonly Seed[] = [
     file: "../verify/src/smoke.ts",
     from: "    if (hold) holds.push(hold);",
     to: "    if (hold) void hold;",
-    check: [
-      "--project",
-      "integration",
-      "test/integration/page-errors.test.ts",
-      "-t",
-      "keeps changing",
-    ],
+    check: ["--project", "integration", "test/integration/page-errors.test.ts", "-t", "never ends"],
   },
   {
     requirement: "MT-09",
@@ -1612,13 +1606,7 @@ const SEEDS: readonly Seed[] = [
     file: "../verify/src/smoke.ts",
     from: "  if (interactions > 0 && holds.length === interactions && last) {",
     to: "  if (false && interactions > 0 && holds.length === interactions && last) {",
-    check: [
-      "--project",
-      "integration",
-      "test/integration/page-errors.test.ts",
-      "-t",
-      "keeps changing",
-    ],
+    check: ["--project", "integration", "test/integration/page-errors.test.ts", "-t", "never ends"],
   },
   // CP-07's request 19.
   {

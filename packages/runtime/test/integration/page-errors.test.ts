@@ -320,26 +320,29 @@ describe("a smoke test that ends when the page is still (CP-07's request 18)", (
   );
 
   it(
-    "still waits its longest for a page that keeps changing, counts each wait, and says what held it",
+    "still waits its longest for a page whose server work never ends, counts each wait, and says what held it",
     async () => {
       const verdict = await verify(
-        artifact("ticking", {
+        artifact("waiting", {
+          "actions.ts": [
+            '"use server";',
+            'import { dryRun } from "@mostra/server";',
+            "",
+            "/** Work that never ends, in verify too: the page waits on it for good. */",
+            "export async function wait(): Promise<string> {",
+            "  if (dryRun()) await new Promise<never>(() => {});",
+            '  return "done";',
+            "}",
+            "",
+          ].join("\n"),
           "index.tsx": [
-            'import { useEffect, useState } from "react";',
+            'import { wait } from "./actions";',
             "",
             "export default function Page() {",
-            "  const [running, setRunning] = useState(false);",
-            "  const [ticks, setTicks] = useState(0);",
-            "  useEffect(() => {",
-            "    if (!running) return;",
-            "    const timer = setInterval(() => setTicks((n) => n + 1), 50);",
-            "    return () => clearInterval(timer);",
-            "  }, [running]);",
             "  return (",
             "    <main>",
-            "      <h1>A clock</h1>",
-            '      <button type="button" onClick={() => setRunning(true)}>Start</button>',
-            "      <p>{ticks} ticks</p>",
+            "      <h1>Work that never ends</h1>",
+            '      <button type="button" onClick={() => void wait()}>Start</button>',
             "    </main>",
             "  );",
             "}",
@@ -348,11 +351,12 @@ describe("a smoke test that ends when the page is still (CP-07's request 18)", (
         }),
       );
       expect(verdict.smoke.interactions).toBeGreaterThan(0);
+      // The bound still holds: each wait ends at its limit, and each is counted.
       expect(verdict.smoke.settleTimeouts).toBe(verdict.smoke.interactions);
       const slow = find(verdict, "MOSTRA_SMOKE_SLOW_SETTLE");
       expect(slow).toHaveLength(1);
       expect(slow[0]?.severity).toBe("hint");
-      expect(slow[0]?.message).toContain("the page kept changing");
+      expect(slow[0]?.message).toContain("server work stayed pending");
     },
     VERIFY_MS,
   );
