@@ -263,6 +263,7 @@ export const JOBS: readonly Job[] = [
         /package\.json$/,
         /^osv-scanner\.toml$/,
         /^tools\/advisories\//,
+        /^packages\/bundle\/scripts\/pinned-download\.ts$/,
       ]),
     steps: () => [{ label: "osv-scanner", command: "node", args: ["tools/advisories/cli.ts"] }],
   },

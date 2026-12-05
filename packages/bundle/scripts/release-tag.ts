@@ -26,11 +26,11 @@
  * Only `node:` imports: this runs in the job that holds the release's OIDC token.
  */
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { DownloadFailed, installPinned, PinMismatch } from "./pinned-download.ts";
 
 const CHECKOUT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -143,21 +143,14 @@ async function install(): Promise<void> {
   const os = process.platform === "darwin" ? "darwin" : "linux";
   const arch = process.arch === "x64" ? "amd64" : "arm64";
   const url = `https://github.com/sigstore/gitsign/releases/download/v${pin.version}/gitsign_${pin.version}_${os}_${arch}`;
-  let bytes: Buffer | undefined;
-  for (let attempt = 1; attempt <= 3 && !bytes; attempt++) {
-    const response = await fetch(url, { redirect: "follow" }).catch(() => undefined);
-    if (response?.ok) bytes = Buffer.from(await response.arrayBuffer());
-    else if (attempt < 3) await new Promise((done) => setTimeout(done, attempt * 2000));
+  const file = join(resolve(values.dir), "gitsign");
+  let actual: string;
+  try {
+    actual = (await installPinned(url, expected, file, { executable: true })).sha256;
+  } catch (error) {
+    if (error instanceof DownloadFailed || error instanceof PinMismatch) fail(error.message);
+    throw error;
   }
-  if (!bytes) fail(`couldn't download gitsign ${pin.version} from ${url}.`);
-  const actual = createHash("sha256").update(bytes).digest("hex");
-  if (actual !== expected) fail(`${url} is ${actual}, not the pinned ${expected}.`);
-  const dir = resolve(values.dir);
-  mkdirSync(dir, { recursive: true });
-  const file = join(dir, "gitsign");
-  writeFileSync(`${file}.partial`, bytes);
-  chmodSync(`${file}.partial`, 0o755);
-  renameSync(`${file}.partial`, file);
   const shown = run(file, ["version"]).stdout.split("\n")[0]?.trim();
   console.log(file);
   console.error(`✓ gitsign ${pin.version} (${shown}), sha256 ${actual}`);

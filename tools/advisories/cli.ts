@@ -16,17 +16,7 @@
  * it needs the network; a scanner that fails fails the check.
  */
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -62,13 +52,11 @@ function assetName(platform: string): string {
   return `osv-scanner_${goos}_${goarch}${goos === "windows" ? ".exe" : ""}`;
 }
 
-const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
-
 /**
  * The pinned OSV-Scanner for this machine: from the cache when its bytes still match the pin,
  * else downloaded from its GitHub release, checked, and moved into place in one rename.
  */
-async function scanner(): Promise<string> {
+function scanner(): string {
   const platform = `${process.platform}-${process.arch}`;
   const expected = PIN.sha256[platform];
   if (!expected) stop(`OSV-Scanner ${PIN.version} has no pin for ${platform} (osv-scanner.json).`);
@@ -78,25 +66,28 @@ async function scanner(): Promise<string> {
     process.env["MOSTRA_OSV_SCANNER_CACHE"] ?? fromRoot("node_modules", ".cache", "osv-scanner"),
     PIN.version,
   );
-  const file = join(dir, name);
-  if (existsSync(file) && sha256(readFileSync(file)) === expected) return file;
   const url = `https://github.com/google/osv-scanner/releases/download/v${PIN.version}/${name}`;
-  let bytes: Buffer | undefined;
-  for (let attempt = 1; attempt <= 3 && !bytes; attempt++) {
-    const response = await fetch(url, { redirect: "follow" }).catch(() => undefined);
-    if (response?.ok) bytes = Buffer.from(await response.arrayBuffer());
-    else if (attempt < 3) await new Promise((done) => setTimeout(done, attempt * 2000));
-  }
-  if (!bytes) stop(`Couldn't download OSV-Scanner ${PIN.version} from ${url}.`);
-  const actual = sha256(bytes);
-  if (actual !== expected)
-    stop(`${url} is ${actual}, not the pinned ${expected}; nothing was run (osv-scanner.json).`);
-  mkdirSync(dir, { recursive: true });
-  const partial = `${file}.${process.pid}.partial`;
-  writeFileSync(partial, bytes);
-  chmodSync(partial, 0o755);
-  renameSync(partial, file);
-  return file;
+  // The repository's one way to fetch a pinned binary (packages/bundle/scripts/pinned-download.ts):
+  // retried, time-limited, checked before it is written, moved into place in one rename.
+  const fetched = spawnSync(
+    process.execPath,
+    [
+      fromRoot("packages/bundle/scripts/pinned-download.ts"),
+      "--url",
+      url,
+      "--sha256",
+      expected,
+      "--out",
+      join(dir, name),
+      "--executable",
+    ],
+    { encoding: "utf8" },
+  );
+  if (fetched.status !== 0)
+    stop(
+      `OSV-Scanner ${PIN.version} couldn't be installed (osv-scanner.json): ${(fetched.stderr || fetched.stdout).trim()}`,
+    );
+  return fetched.stdout.trim();
 }
 
 /** One recursive scan of the repository (`.gitignore`d paths skipped) with `config`. */
@@ -132,7 +123,7 @@ const { entries, problems } = parseExplanations(
 );
 problems.push(...judgeExplanations(entries, today));
 
-const binary = await scanner();
+const binary = scanner();
 const scratch = mkdtempSync(join(tmpdir(), "mostra-advisories-"));
 let everything: OsvScan;
 let remaining: OsvScan;
