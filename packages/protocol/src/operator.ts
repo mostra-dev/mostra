@@ -628,7 +628,8 @@ export const AuthoringPrepareQuery: z.ZodType<AuthoringPrepareQuery> = z.object(
 
 /**
  * `authoring.prepare`'s answer: a machine that takes the request is starting (wait for it to
- * connect, up to `readyWithinMs`, which the server's `relay.authoringWaitMs` caps), or none can
+ * connect, up to `readyWithinMs`, 1 to 600,000 ms, which the server's `relay.authoringWaitMs`
+ * caps), or none can
  * take it now (refuse, retryable after `retryAfterMs`, with the operator's `message` shown as
  * text). `null` is no answer: the request fails as it would with no port.
  */
@@ -639,7 +640,9 @@ export type AuthoringPrepareAnswer =
 /** The schema the server checks `authoring.prepare`'s answer against. */
 export const AuthoringPrepareAnswer: z.ZodType<AuthoringPrepareAnswer | null> = z
   .union([
-    z.object({ readyWithinMs: z.int().min(1).max(30_000) }),
+    // Any estimate up to ten minutes is taken; the server waits at most `relay.authoringWaitMs`
+    // (the review of #361: an estimate past 30 s was refused, though the setting reaches 60 s).
+    z.object({ readyWithinMs: z.int().min(1).max(600_000) }),
     z.object({
       busy: z.object({
         retryAfterMs: z.int().min(1).max(600_000),

@@ -297,7 +297,8 @@ describe("a chat app's request waits for a machine the operator is starting (MT-
     await stopServer(server);
     await start({ relay: { authoringWaitMs: 1_000 }, bounds: { mcpRequestsPerAccount: 2 } });
     client = await connect();
-    await operator.set({ authoring: { readyWithinMs: 30_000 } });
+    // An estimate past 30 s is taken, and the server's setting caps it (the review of #361).
+    await operator.set({ authoring: { readyWithinMs: 45_000 } });
     const capped = await timed(() => call(client, "artifact_create", { title: "Capped" }));
     expect(capped.value.error?.code).toBe("MOSTRA_REMOTE_AUTHORING_BUSY");
     expect(capped.ms).toBeGreaterThanOrEqual(900);

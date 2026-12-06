@@ -138,12 +138,26 @@ export interface AuthoringWait {
   readonly log: Log;
 }
 
+/** The operator's answer to one question, and when it came. */
+interface Answered {
+  readonly answer: AuthoringPrepareAnswer | undefined;
+  readonly at: number;
+}
+
 /**
- * The operator's answers per home, by reason and page machine (MT-09): a question in flight, and a
- * machine said to be starting while its wait lasts, are shared, so requests that find no machine
- * together ask once and wait on one start.
+ * The operator's answers per home, by reason and page machine (MT-09): a question in flight is
+ * shared, and so is a machine said to be starting, until the wait it was given ends (from when
+ * the answer came, never from when a later request joined), so requests that find no machine
+ * together ask once and wait on one start. A `busy` answer or no answer is dropped as it comes.
  */
-const asking = new WeakMap<HostedHome, Map<string, Promise<AuthoringPrepareAnswer | undefined>>>();
+const asking = new WeakMap<HostedHome, Map<string, Promise<Answered>>>();
+
+/**
+ * One MCP request's own share of the wait (the review of #361): the operator's answer it went by,
+ * by question, so a tool that routes several calls (a write reads files before it applies them;
+ * verify reads a fingerprint first) asks once and waits once in all, never once per call.
+ */
+type RequestWaits = Map<string, Answered>;
 
 function busy(retryAfterMs: number, message?: string): RpcError {
   return new RpcError(
@@ -156,67 +170,86 @@ function busy(retryAfterMs: number, message?: string): RpcError {
   );
 }
 
-/** Whether a refusal is one the operator may answer: no machine, or the chosen one builds nothing. */
-const askable = (refused: RpcError): boolean =>
-  refused.diagnostic.code === "MOSTRA_REMOTE_NO_INSTANCE" ||
-  refused.diagnostic.code === "MOSTRA_REMOTE_AUTHORING_OFF";
+/**
+ * Whether a machine may still come for a request routing refused (the review of #361): a new page,
+ * for which the operator may start a machine; or a page whose machine is linked and builds chat
+ * apps' pages but isn't connected now. A page whose machine is no longer linked, or no longer
+ * builds chat apps' pages, won't be served by waiting: its refusal stands. Pure, as routing is.
+ */
+export function awaitable(links: readonly AuthoringLink[], pinned: string | undefined): boolean {
+  if (pinned === undefined) return true;
+  const holder = links.find((link) => link.linkId === pinned);
+  return holder !== undefined && takes(holder) && holder.session === undefined;
+}
 
 /**
  * The route of a request once a machine the operator is starting has had its chance (MT-09): the
  * route itself when a machine takes it, or when nobody can be asked; else the operator's answer,
- * and for `readyWithinMs` a wait for the home's links to change until one takes it.
+ * and for `readyWithinMs` a wait for the home's links to change until one takes it, as long as is
+ * left of the one wait this request was given.
  */
 async function routeOrWait(
   home: HostedHome,
   pinned: string | undefined,
   method: RelayAuthorMethod,
   wait: AuthoringWait | undefined,
+  mine: RequestWaits,
 ): Promise<AuthoringRoute> {
-  const route = routeAuthoring(home.authoringLinks(), pinned);
-  if (!("refused" in route) || wait?.prepare === undefined || !askable(route.refused)) return route;
+  const links = home.authoringLinks();
+  const route = routeAuthoring(links, pinned);
+  if (!("refused" in route) || wait?.prepare === undefined || !awaitable(links, pinned)) {
+    return route;
+  }
   const reason = pinned === undefined ? "new-page" : "page-machine-away";
-  const client = wait.client?.();
-  const query: AuthoringPrepareQuery = {
-    account: wait.account,
-    home: home.id,
-    reason,
-    method,
-    ...(pinned !== undefined ? { linkId: pinned } : {}),
-    ...(client !== undefined && client !== "" ? { client: client.slice(0, 64) } : {}),
-  };
-  let inFlight = asking.get(home);
-  if (!inFlight) {
-    inFlight = new Map();
-    asking.set(home, inFlight);
-  }
   const key = `${reason}\u0000${pinned ?? ""}`;
-  let question = inFlight.get(key);
-  if (!question) {
-    const prepare = wait.prepare;
-    const asked: Promise<AuthoringPrepareAnswer | undefined> = prepare(query).then(
-      (answer) => {
-        // A machine said to be starting is shared while its wait lasts; anything else is asked
-        // afresh by the next request.
-        if (answer !== undefined && "readyWithinMs" in answer) {
-          const kept = setTimeout(
-            () => {
-              if (inFlight.get(key) === asked) inFlight.delete(key);
-            },
-            Math.min(answer.readyWithinMs, wait.waitMs),
-          );
-          kept.unref?.();
-        } else if (inFlight.get(key) === asked) inFlight.delete(key);
-        return answer;
-      },
-      () => {
-        if (inFlight.get(key) === asked) inFlight.delete(key);
-        return undefined;
-      },
-    );
-    question = asked;
-    inFlight.set(key, question);
+  let answered = mine.get(key);
+  if (answered === undefined) {
+    let inFlight = asking.get(home);
+    if (!inFlight) {
+      inFlight = new Map();
+      asking.set(home, inFlight);
+    }
+    let question = inFlight.get(key);
+    if (!question) {
+      const client = wait.client?.();
+      const query: AuthoringPrepareQuery = {
+        account: wait.account,
+        home: home.id,
+        reason,
+        method,
+        ...(pinned !== undefined ? { linkId: pinned } : {}),
+        ...(client !== undefined && client !== "" ? { client: client.slice(0, 64) } : {}),
+      };
+      const prepare = wait.prepare;
+      const shared = inFlight;
+      const asked: Promise<Answered> = prepare(query).then(
+        (answer) => {
+          const at = Date.now();
+          // A machine said to be starting is shared until the wait it was given ends; anything
+          // else is asked afresh by the next request.
+          if (answer !== undefined && "readyWithinMs" in answer) {
+            const kept = setTimeout(
+              () => {
+                if (shared.get(key) === asked) shared.delete(key);
+              },
+              Math.min(answer.readyWithinMs, wait.waitMs),
+            );
+            kept.unref?.();
+          } else if (shared.get(key) === asked) shared.delete(key);
+          return { answer, at };
+        },
+        () => {
+          if (shared.get(key) === asked) shared.delete(key);
+          return { answer: undefined, at: Date.now() };
+        },
+      );
+      question = asked;
+      inFlight.set(key, question);
+    }
+    answered = await question;
+    mine.set(key, answered);
   }
-  const answer = await question;
+  const { answer, at } = answered;
   // No port, no answer, or `null`: refused as before, word for word.
   if (answer === undefined) return route;
   if ("busy" in answer) {
@@ -227,13 +260,19 @@ async function routeOrWait(
     });
     return { refused: busy(answer.busy.retryAfterMs, answer.busy.message) };
   }
-  const bound = Math.min(answer.readyWithinMs, wait.waitMs);
-  if (bound <= 0) return { refused: busy(AUTHORING_BUSY_RETRY_MS) };
-  const waited = await waitForMachine(home, pinned, bound, wait, route.refused);
-  // The wait is over for this start, whichever way: the next request that finds no machine asks
-  // the operator again rather than wait on a start that has come or gone.
-  if (inFlight.get(key) === question) inFlight.delete(key);
-  return waited;
+  // The wait runs from the operator's answer, whatever joined it or called again since.
+  const bound = at + Math.min(answer.readyWithinMs, wait.waitMs) - Date.now();
+  if (bound <= 0) {
+    return {
+      refused: busy(
+        AUTHORING_BUSY_RETRY_MS,
+        wait.waitMs === 0
+          ? undefined
+          : "A machine for this account's pages was starting and didn't connect in time, so this request wasn't run.",
+      ),
+    };
+  }
+  return waitForMachine(home, pinned, bound, wait, route.refused);
 }
 
 /** Waits for the home's links to change until a machine takes the request, at most `bound` ms. */
@@ -304,6 +343,7 @@ export interface AuthoringCaller {
  */
 export function authoringCaller(home: HostedHome, wait?: AuthoringWait): AuthoringCaller {
   let last: string | undefined;
+  const mine: RequestWaits = new Map();
   const send = async (
     route: AuthoringRoute,
     method: RelayAuthorMethod,
@@ -331,7 +371,7 @@ export function authoringCaller(home: HostedHome, wait?: AuthoringWait): Authori
           : page.artifactId !== undefined
             ? home.routeOwner(page.artifactId)
             : undefined;
-      const route = await routeOrWait(home, pinned, method, wait);
+      const route = await routeOrWait(home, pinned, method, wait, mine);
       const answer = await send(route, method, params, timeoutMs);
       // The machine that served a page directory holds it from now on: a directory it allocated,
       // one a create made there, or one it answered for.
@@ -349,7 +389,7 @@ export function authoringCaller(home: HostedHome, wait?: AuthoringWait): Authori
       return answer;
     },
     async callLast(method, params, timeoutMs) {
-      return send(await routeOrWait(home, last, method, wait), method, params, timeoutMs);
+      return send(await routeOrWait(home, last, method, wait, mine), method, params, timeoutMs);
     },
   };
 }
