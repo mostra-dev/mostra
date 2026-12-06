@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Mounting an artifact (D57, D111): the generated client entry hands the page to
+ * Mounting an artifact: the generated client entry hands the page to
  * {@link mountArtifact}, or its `pages/` routes to `mountRoutes` from `@mostra/react/router`. The
  * client runtime starts first, so the page renders with the viewer's saved answers rather than
  * flashing its defaults; after a short wait it renders anyway and catches up when the gateway
@@ -23,7 +23,7 @@ const FIRST_RENDER_WAIT_MS = 3_000;
 export async function prepareArtifact(): Promise<Runtime> {
   const runtime = await startRuntime();
   installStorage(runtime.store);
-  // Server references call through this page's runtime in live mode (D54); elsewhere (a static
+  // Server references call through this page's runtime in live mode; elsewhere (a static
   // export, a page opened outside its shell) they keep refusing with `MOSTRA_TARGET_UNAVAILABLE`,
   // naming the function.
   if (runtime.store.mode === "live") {
@@ -59,7 +59,7 @@ export function renderArtifact(runtime: Runtime, node: ReactNode): void {
   reportReady();
 }
 
-/** Tells the shell which page the viewer is on (D57), so comments record it. */
+/** Tells the shell which page the viewer is on, so comments record it. */
 export function reportPage(runtime: Runtime, path: string, title?: string): void {
   runtime.shell?.bridge.notify(mostraPage, {
     path,

@@ -87,6 +87,8 @@ describe("what the CLI's detached processes get", () => {
       // JSON of the contract versions a runtime stands in for serves (WP-16).
       "MOSTRA_TEST_CONTRACT_VERSIONS",
       "MOSTRA_TEST_VERIFY_LOSE_BROWSER",
+      // A flag: tool lookups search only the caller's PATH (MT-09, #319).
+      "MOSTRA_TEST_TOOLS_PATH_ONLY",
       "MOSTRA_BUNDLE_MIRROR",
       "MOSTRA_MCP_TOKEN",
       "MOSTRA_OFFLINE",

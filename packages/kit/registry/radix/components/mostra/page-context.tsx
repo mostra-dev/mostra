@@ -1,10 +1,10 @@
 "use client";
 /**
- * `@mostra/kit/page-context`: whether a part sits inside the kit's `Page` (#242), so a
+ * `@mostra/kit/page-context`: whether a part sits inside the kit's `Page`, so a
  * questionnaire there titles itself as a section. A module of its own, which no artifact holds an
  * older copy of: the questionnaire and the layout each read it, and an artifact that copied
- * `layout.tsx` before it existed still builds with the questionnaire of a later kit (Opus review
- * of WP-19, finding 3). Internal to the kit's modules.
+ * `layout.tsx` before it existed still builds with the questionnaire of a later kit.
+ * Internal to the kit's modules.
  *
  * @packageDocumentation
  */

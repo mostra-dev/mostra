@@ -112,6 +112,26 @@ const shellMarks =
     }));
   };
 /**
+ * The verify browser's own switches.
+ *
+ * - WebRTC sends UDP outside any proxy, so a page drawn behind the egress guard (MT-08) could
+ *   still reach the machine's own network with it; WebRTC here uses only connections through the
+ *   context's proxy, and none in a context without one. Verify draws and checks pages: none of
+ *   its checks needs a peer connection.
+ * - (MT-09, #106) On macOS a browser on an external disk is
+ * behind the system's privacy control for removable volumes: its separate GPU process can't read
+ * the browser's own files there (`icudtl.dat`), exits at its start, and after six tries Chromium
+ * ends the browser ("GPU process isn't usable"), so no page renders. The GPU runs inside the
+ * browser's own process instead, which reads them; it draws the same pixels with the same
+ * renderer, from any disk. (`--disable-gpu-sandbox` alone was tried: it lets one page render, and
+ * the browser still ends within a few.)
+ */
+const BROWSER_ARGS: readonly string[] = [
+  "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+  ...(process.platform === "darwin" ? ["--in-process-gpu"] : []),
+];
+
+/**
  * How long after its deadline a render is abandoned: its browser context is closed, which ends a
  * page that blocks its own main thread without touching other runs' pages (Opus review finding 5).
  */
@@ -193,7 +213,7 @@ export function createRunner(options: RunnerOptions = {}): Runner {
     // Every render asks for the browser here, so the check above catches one that died between
     // two renders, whatever killed it.
     const started: Promise<Browser> = chromium
-      .launch({ headless: true, args: BROWSER_ARGS })
+      .launch({ headless: true, args: [...BROWSER_ARGS] })
       .catch((error: unknown) => {
         if (browser === started) browser = undefined;
         if (browserMissing(error)) {
@@ -303,14 +323,6 @@ export function createRunner(options: RunnerOptions = {}): Runner {
 const CROP_MARGIN = 24;
 
 /**
- * The verify browser's switches. WebRTC sends UDP outside any proxy, so a page drawn behind the
- * egress guard (MT-08) could still reach the machine's own network with it; WebRTC here uses
- * only connections through the context's proxy, and none in a context without one. Verify draws
- * and checks pages: none of its checks needs a peer connection.
- */
-const BROWSER_ARGS = ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"];
-
-/**
  * A context's proxy for a page built `browser`-only (MT-08): every request of the context, its
  * workers' included, through the runtime's egress guard, loopback too (Chromium otherwise sends
  * loopback straight: `<-loopback>` takes it out of the bypass list).
@@ -385,8 +397,10 @@ async function capturePage(
       | undefined;
     let rect = placed?.rect;
     let layer: AnchorLayer = placed?.layer ?? "rect";
-    if (!rect && request.anchor.rect) {
-      // An older page: the anchor's box, in document coordinates, scrolled to.
+    // An older page, whose client runtime has no probe to ask: the anchor's box, in document
+    // coordinates, scrolled to. A page that answered without a place has none: its crop says so
+    // rather than showing another place (MT-09, #250).
+    if (!rect && placed === undefined && request.anchor.rect) {
       const box = request.anchor.rect;
       const scrolled = await frame.evaluate(
         ({ y, height }) => {

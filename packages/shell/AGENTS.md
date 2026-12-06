@@ -36,6 +36,13 @@ from `dist/`, found beside the runtime package or through `MOSTRA_SHELL_DIR`.
   `Saved`, …), and a confirmation once asked for stays for the view. Rules in `src/model.ts`
   (`withControlRequest`, `controlsArmed`, `allowedSubmitLabel`), tested there and in
   `tests/e2e/specs/controls.spec.ts`.
+- **A comment's pin is drawn only where its place is shown (D190 item 9, #250).** A thread whose
+  anchor's `context` (a tab, a `details`, a named part) isn't shown gets no pin; its card says where
+  it is (`REVIEW_WORDS.inContext`) and opening it asks the page to show that context first. The
+  selection's Comment button keeps its own colours in every state and is centred with `translate`,
+  so a press never moves it (#257).
+- **The page's journal is said when it isn't on the device (D190 item 13, #222).** `mostra/fields`
+  with `journal: "memory"` shows `JOURNAL_WORDS` in the status, until the page reports otherwise.
 - **The rail says "Connecting…" until the page's runtime reports** (`mostra/fields`), never a
   "Saved" nobody confirmed; a version built before WP-07 reports nothing, and no save state shows.
 - **The frame shows its view's version (D115).** A frame whose build isn't its ticket's version is

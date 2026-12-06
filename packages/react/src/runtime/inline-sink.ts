@@ -1,14 +1,14 @@
 "use client";
 
 /**
- * Where hooks reach the inline chrome of a page in an MCP Apps host (D175 items 6, 7), without
+ * Where hooks reach the inline chrome of a page in an MCP Apps host, without
  * loading it: the chrome, its host connection and its transport load only on an `mcp-app` page
  * (boot's dynamic import), and set this sink when they start. Anywhere else it stays empty and
  * every call here is a no-op.
  */
 import type { ControlRequest } from "@mostra/protocol";
 
-/** A feature a page inline can't have, each with its message (D175 item 7). */
+/** A feature a page inline can't have, each with its message. */
 export type Unavailable =
   | "presence"
   | "review"
@@ -19,7 +19,9 @@ export type Unavailable =
   | "tools"
   | "streaming"
   | "calls"
-  | "personal";
+  | "personal"
+  /** The browser's store didn't open, so unsent answers aren't kept on this device. */
+  | "device";
 
 /** What the inline chrome offers hooks. */
 export interface InlineSink {

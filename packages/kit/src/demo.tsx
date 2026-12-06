@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Web demos (D185, TM-08): a front end the artifact builds into its version, shown in a device's
+ * Web demos: a front end the artifact builds into its version, shown in a device's
  * frame at that device's viewport and scaled to fit, with a switcher between viewports. The demo
  * is fully interactive: its own routing, its own data, its own storage, in a frame of the page's
  * origin; comments anchor inside it. `values` reach it as `postMessage` data
@@ -14,7 +14,7 @@
  * ```
  *
  * Ordinary React on the theme's tokens, the same in either base; it takes `className`, and
- * `mostra add mostra-demo` copies it into the artifact for editing (D68, KT-10).
+ * `mostra add mostra-demo` copies it into the artifact for editing.
  */
 
 import { useDemo } from "@mostra/react";
@@ -99,7 +99,7 @@ function useWidth(ref: React.RefObject<HTMLElement | null>): number {
   return width;
 }
 
-/** A demo the version keeps, in a device's frame (D185 item 6). */
+/** A demo the version keeps, in a device's frame. */
 export function WebDemo({
   demo,
   path,

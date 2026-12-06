@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * ECharts 6 in the page's theme (D26): for the charts Recharts lacks (heat maps, Sankey, treemaps,
+ * ECharts 6 in the page's theme: for the charts Recharts lacks (heat maps, Sankey, treemaps,
  * candlesticks, graphs, calendars, very large data sets), an agent writes an ECharts option and
  * this draws it with a theme made from the page's tokens: the series colours in their fixed
  * order, the text, rules, tooltip and fonts of the theme, redrawn in place when the theme or its
@@ -9,7 +9,7 @@
  * screen readers (ECharts' `aria`). ECharts itself, a megabyte and more, loads apart from the
  * page, once, when the first chart mounts: the page is ready and drawn without waiting for it, as a
  * slow phone (or a slow CI runner, PR #255's run 46032095129) otherwise would. Takes `className`;
- * `mostra add mostra-echarts` copies it (D68).
+ * `mostra add mostra-echarts` copies it.
  */
 
 import { type Tokens, useTokens } from "@mostra/kit/tokens";

@@ -154,6 +154,10 @@ export function createHandle(options: HandleOptions): ServerHandle {
       options.data().undrain(homeId);
     },
 
+    async openHomes() {
+      return options.data().open().length;
+    },
+
     async restored(homeId) {
       knownHome(homeId);
       await options.data().restored(homeId);

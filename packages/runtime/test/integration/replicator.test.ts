@@ -17,6 +17,7 @@ import { Browser, openLink } from "../browser-client.ts";
 import { GatewayHome, ok } from "../gateway-home.ts";
 import {
   freePort,
+  openHomes,
   ownerEnv,
   ownerSignIn,
   type RunningServer,
@@ -153,10 +154,7 @@ export default function Page() {
     const times: number[] = [];
     for (let n = 0; n < 20; n += 1) {
       // Closed after 0.6 s idle, swept every 150 ms: measured only once the home is closed.
-      await eventually(async () => {
-        const health = await send(port, `api.localhost:${port}`, "/health");
-        return JSON.parse(health.body).homes === 0;
-      }, 10_000);
+      await eventually(() => openHomes(server) === 0, 10_000);
       const started = performance.now();
       const reply = await send(port, host, path);
       times.push(performance.now() - started);

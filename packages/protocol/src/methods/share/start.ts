@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { ArtifactRef } from "../../artifact.ts";
 import { CapabilityScope } from "../../capability.ts";
+import { Diagnostic } from "../../diagnostics/diagnostic.ts";
 import { Duration } from "../../duration.ts";
 import { ArtifactId, ShareId, TokenId } from "../../ids.ts";
 import { ViewerSpec } from "../../interaction.ts";
@@ -64,6 +65,11 @@ export interface ShareStartParams {
    * share when the server can't take it; `hosted` keeps whatever the hosted copy already holds.
    */
   readonly state?: "carry" | "hosted";
+  /**
+   * The caller's `PATH` (MT-09, #319): for `cloudflare`, `cloudflared` is looked for there before
+   * the background process's own `PATH`, which is the one it started with.
+   */
+  readonly searchPath?: string;
   /** Makes retries idempotent: a repeated `requestId` returns the same share (H-03). */
   readonly requestId?: string;
 }
@@ -140,6 +146,12 @@ export const Share: z.ZodType<Share> = z.object(shareShape).register(wireRegistr
 export type ShareStartResult = Share & {
   readonly url: string;
   readonly respondents?: readonly RespondentLink[];
+  /**
+   * What the caller should know about who can reach the page now (MT-09): a page that takes one
+   * answer in total, reachable by a second person or a public link, is
+   * `MOSTRA_SUBMIT_ONCE_SHARED`.
+   */
+  readonly warnings?: readonly Diagnostic[];
 };
 
 const params: z.ZodType<ShareStartParams> = z
@@ -155,6 +167,7 @@ const params: z.ZodType<ShareStartParams> = z
     viewer: ViewerSpec.exactOptional(),
     respondents: z.array(RespondentSpec).min(1).max(ROSTER_MAX).readonly().exactOptional(),
     state: z.enum(["carry", "hosted"]).exactOptional(),
+    searchPath: z.string().max(65_536).exactOptional(),
     requestId: z.string().min(1).exactOptional(),
   })
   .register(wireRegistry, { id: "ShareStartParams" });
@@ -164,6 +177,7 @@ const result: z.ZodType<ShareStartResult> = z
     ...shareShape,
     url: z.string().min(1),
     respondents: z.array(RespondentLink).readonly().exactOptional(),
+    warnings: z.array(Diagnostic).readonly().exactOptional(),
   })
   .register(wireRegistry, {
     id: "ShareStartResult",

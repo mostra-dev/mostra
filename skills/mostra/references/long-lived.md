@@ -88,6 +88,8 @@ export const config = defineLive({                 // load again when a watched 
 });
 ```
 
+`watch` paths are relative to the artifact's folder, and only files inside it are watched: link or copy a file from elsewhere into it.
+
 ```tsx
 import { useLive } from "@mostra/react";
 

@@ -43,6 +43,8 @@ export interface ViewState {
   readonly fields: readonly FieldRegistration[];
   readonly save: SaveState;
   readonly unsaved: boolean;
+  /** The page keeps its unsent edits only in memory: the browser's store didn't open (#222). */
+  readonly memoryOnly: boolean;
   /** The trusted Submit's label and confirmation, as the frame asked (`mostra/controls.request`). */
   readonly submitLabel?: string;
   readonly submitConfirm?: string;
@@ -79,6 +81,7 @@ export function initialState(ticket: FrameTicket): ViewState {
     fields: [],
     save: "saved",
     unsaved: false,
+    memoryOnly: false,
     chooses: new Map(),
     early: [],
     controlsChangedAt: 0,

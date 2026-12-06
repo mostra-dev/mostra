@@ -1,5 +1,5 @@
 /**
- * The page's server side (D54, D56; WP-08): plain calls to `"use server"` functions, durable action
+ * The page's server side: plain calls to `"use server"` functions, durable action
  * runs, and live sources, over the store's transport. Runs and sources are tracked per page: one
  * record per run and per source however many hooks show it, fed by the stream's ephemeral
  * messages and read again whenever a message may have been missed (a gap, a reconnect, a renewal),
@@ -101,14 +101,14 @@ export interface LiveView {
   readonly error?: WireError;
   /** A hosted page's source whose producer can't refresh it while its owner is offline. */
   readonly ownerOffline?: boolean;
-  /** An export's value, as it was when the page was exported (D185 item 8): it never changes. */
+  /** An export's value, as it was when the page was exported: it never changes. */
   readonly frozen?: boolean;
   /** Append mode: the values kept, oldest first, at most the largest window asked for. */
   readonly ring: readonly unknown[];
 }
 
 /**
- * Append mode's values and their revisions, oldest first (AC-08): a value is appended in constant
+ * Append mode's values and their revisions, oldest first: a value is appended in constant
  * time, however many are kept, and the array a page reads is made at most once per change it sees
  * (`snapshot()`), so a source sending a burst of values, or hundreds a second, costs the page one
  * copy a frame rather than one per value.
@@ -186,7 +186,7 @@ interface TrackedLive {
    * Append mode: the window the page last read the source's ring at, while it has held every
    * value since (no gap, no reconnect). A renewal then reads only the latest value, not the ring
    * again: a 10,000-point ring read every 20 s is 10,000 values to decode each time, which a slow
-   * device can't keep up with (AC-08). `undefined` until the ring is read, and after a gap.
+   * device can't keep up with. `undefined` until the ring is read, and after a gap.
    */
   held?: number;
   /** The window the page's latest read of the ring asked for. */
@@ -204,11 +204,11 @@ interface TrackedLive {
 export interface ServerClientOptions {
   readonly transport?: Transport;
   /**
-   * An export's live values (D185 item 8), as the gateway's `live` route answered them when the
+   * An export's live values, as the gateway's `live` route answered them when the
    * page was exported: shown, marked frozen, never read again.
    */
   readonly frozenLive?: readonly LiveState[];
-  /** The page's view (D104), in live mode. */
+  /** The page's view, in live mode. */
   readonly viewId?: string;
   readonly timers?: {
     setTimeout(fn: () => void, ms: number): unknown;
@@ -260,8 +260,7 @@ export class ServerClient {
   /**
    * Server work the page is waiting on: plain calls whose value hasn't arrived, runs that haven't
    * ended, and live sources a component shows that have no first value yet. `verify`'s field
-   * probe reads it, so the runner judges the page once what it loads at mount has arrived (Opus
-   * review finding 1).
+   * probe reads it, so the runner judges the page once what it loads at mount has arrived.
    */
   pending(): number {
     let count = this.#callsInFlight;
@@ -301,7 +300,7 @@ export class ServerClient {
     return this.#options.viewId ?? "";
   }
 
-  // ── Plain calls (D54) ──────────────────────────────────────────────────────────────────
+  // ── Plain calls ──────────────────────────────────────────────────────────────────
 
   /**
    * Calls a server function: no record, the result as soon as its first batch arrives (an async
@@ -348,7 +347,7 @@ export class ServerClient {
     return fn;
   }
 
-  // ── Action runs (D24, D54) ─────────────────────────────────────────────────────────────
+  // ── Action runs ─────────────────────────────────────────────────────────────
 
   /** What the page knows of a run. */
   run(runId: string): RunView | undefined {
@@ -356,7 +355,7 @@ export class ServerClient {
   }
 
   /**
-   * Starts a run, or joins the one its key names (AC-03). The request carries a client key, so a
+   * Starts a run, or joins the one its key names. The request carries a client key, so a
    * retry after a dropped answer joins the run it started instead of starting another.
    */
   async startRun(fnId: string, args: readonly unknown[], key?: string): Promise<RunView> {
@@ -391,7 +390,7 @@ export class ServerClient {
     readonly keyed?: readonly { readonly fnId: string; readonly key: string }[];
   }): Promise<RunView[]> {
     const transport = this.#transport("Running actions");
-    // What the page holds of each run already isn't sent again (Opus review 14).
+    // What the page holds of each run already isn't sent again.
     const held = (input.runIds ?? []).flatMap((runId) => {
       const tracked = this.#runs.get(runId);
       return tracked && (tracked.view.log.length > 0 || tracked.batches.length > 0)
@@ -407,7 +406,7 @@ export class ServerClient {
     return runs.map((state) => this.#track(state));
   }
 
-  /** Cancels a run (AC-04): its `abortSignal` fires on the server. */
+  /** Cancels a run: its `abortSignal` fires on the server. */
   async cancel(runId: string): Promise<void> {
     const transport = this.#transport("Cancelling actions");
     const state = await (transport.cancelRun as NonNullable<Transport["cancelRun"]>)(
@@ -508,7 +507,7 @@ export class ServerClient {
     };
     if (fresh.length > 0 && !tracked.rootDecoded) this.#decodeRoot(tracked);
     if (isFinalRunStatus(delta.status)) this.#settle(tracked);
-    // A relayed run whose owner never said how it ended (D165 item 4): `run()` rejects, and the
+    // A relayed run whose owner never said how it ended: `run()` rejects, and the
     // run stays followed, since the owner's later report replaces `unknown` once.
     else if (delta.status === "unknown") {
       tracked.reject(failure(tracked.view.error, "MOSTRA_REMOTE_OWNER_OFFLINE"));
@@ -569,7 +568,7 @@ export class ServerClient {
     );
   }
 
-  // ── Live sources (D56) ─────────────────────────────────────────────────────────────────
+  // ── Live sources ─────────────────────────────────────────────────────────────────
 
   /** What the page knows of a live source. */
   liveView(key: string): LiveView | undefined {
@@ -668,7 +667,7 @@ export class ServerClient {
           viewId: this.#viewId,
           keys: shown.map((tracked) => {
             const window = this.#windowOf(tracked);
-            // The ring only when the page doesn't hold it whole (D130's read, AC-08).
+            // The ring only when the page doesn't hold it whole.
             const ring =
               window !== undefined &&
               (tracked.held === undefined ||
@@ -676,7 +675,7 @@ export class ServerClient {
                 (tracked.expected !== undefined && tracked.received < tracked.expected));
             if (ring) tracked.asked = window;
             // A ring held whole is renewed with a window of one: the gateway keeps the view in
-            // append mode (it coalesces only a latest-mode reader's values, D130) and answers the
+            // append mode (it coalesces only a latest-mode reader's values) and answers the
             // newest value alone.
             else if (window !== undefined) renewing.add(tracked.view.key);
             return {
@@ -718,7 +717,7 @@ export class ServerClient {
   }
 
   /**
-   * Gives the page's event loop a turn when applying has held it for a while (AC-08). A burst of
+   * Gives the page's event loop a turn when applying has held it for a while. A burst of
    * values can reach the page in one chunk of its stream, each value a step of the chain above, all
    * microtasks: without a turn, nothing else runs until the last is applied, neither the page's
    * frames nor its timers, nor the renewal of the sources' lease, which a slow device let lapse
@@ -752,7 +751,7 @@ export class ServerClient {
     const tracked = this.#live.get(update.key);
     if (!tracked) return Promise.resolve();
     // In latest mode only the newest value shows: one still waiting its turn is replaced, never
-    // decoded (Opus review 12). Append mode keeps every value for its ring.
+    // decoded. Append mode keeps every value for its ring.
     if (update.value !== undefined && this.#windowOf(tracked) === undefined) {
       const waiting = tracked.pending;
       // Never for an older one arriving late.
@@ -814,14 +813,14 @@ export class ServerClient {
     }
     // A source whose producer's first load is on its way says so (`awaiting`): it is still
     // loading, and stays pending for verify, until an update brings its value or its failure. A
-    // key nothing produces, or one that only streams, isn't loading (WP-14, its Opus review).
+    // key nothing produces, or one that only streams, isn't loading.
     const settled = tracked.newest > 0 || state.error !== undefined || state.awaiting !== true;
     const { ownerOffline: _was, ...held } = tracked.view;
     tracked.view = {
       ...held,
       loading: !settled,
       ...(state.error ? { error: state.error } : {}),
-      // Read again at every renewal, so the flag follows the owner (D165 item 4).
+      // Read again at every renewal, so the flag follows the owner.
       ...(state.ownerOffline ? { ownerOffline: true } : {}),
     };
     if (!state.error && tracked.view.error) {
@@ -885,10 +884,10 @@ export class ServerClient {
       if (tracked && revision > tracked.received) tracked.received = revision;
       void this.#applyLiveUpdate(message.live);
       // A page busy taking in a burst may run its timers late, past the lease's minute (a slow
-      // device, AC-08): the stream's own messages renew it once a renewal is due.
+      // device): the stream's own messages renew it once a renewal is due.
       if (this.#readAt !== undefined && Date.now() - this.#readAt >= RENEW_MS) this.#renewNow();
     }
-    // Other kinds (the roster and presence, D168) are the team client's; a kind a newer gateway
+    // Other kinds (the roster and presence) are the team client's; a kind a newer gateway
     // adds is none of this client's either.
   }
 

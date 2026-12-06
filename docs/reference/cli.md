@@ -14,6 +14,10 @@ Create an artifact in an empty directory, with a generated ID, or from a templat
 Usage:
   mostra new <dir> [flags]
 
+Before you run it:
+  A page several people answer takes one answer from each with submission: { policy: "once", scope: "per-viewer" } in its defineArtifact, or rounds with { policy: "epochs" }; under once for the whole page, the first answer closes it for everyone.
+  Build from the kit's parts (@mostra/kit/questionnaire, @mostra/kit/layout, @/components/ui/button), which follow the page's theme (mostra theme list); date-poll and panel are templates for several people.
+
 Arguments:
   <dir>                        The directory to create it in; it must be empty or not exist.
 
@@ -82,6 +86,9 @@ Build, render and check an artifact's source; one verdict, nothing published.
 Usage:
   mostra verify <path> [flags]
 
+Before you run it:
+  Publish only a page whose verify passes: mostra publish is gated by the same verdict.
+
 Arguments:
   <path>                       The artifact's source: a file, a directory, or its ID.
 
@@ -117,6 +124,10 @@ Publish an artifact's source as a new immutable version, gated by verify, and pr
 
 Usage:
   mostra publish <path> [flags]
+
+Before you run it:
+  A page several people answer takes one answer from each with submission: { policy: "once", scope: "per-viewer" } in its defineArtifact, or rounds with { policy: "epochs" }; under once for the whole page, the first answer closes it for everyone.
+  Name each person with mostra roster add, which gives each their own link; mostra wait --until submitted:all then waits for all of them. Links on 127.0.0.1 open only on this computer: mostra share --cloud --respondent reaches people elsewhere.
 
 Arguments:
   <path>                       The artifact's source: a file, a directory, or its ID.
@@ -198,6 +209,9 @@ Open an artifact to people beyond this machine: inside your tailnet, publicly wi
 
 Usage:
   mostra share <artifact> [<server>] [flags]
+
+Before you run it:
+  A page several people answer takes one answer from each with submission: { policy: "once", scope: "per-viewer" } in its defineArtifact, or rounds with { policy: "epochs" }; under once for the whole page, the first answer closes it for everyone.
 
 Arguments:
   <artifact>                   The artifact: its source path or its ID.
@@ -550,6 +564,9 @@ Block until an artifact's submission, signal, state change or event; still_waiti
 
 Usage:
   mostra wait <artifact> [flags]
+
+Before you run it:
+  For several people: --until submitted:all waits for everyone named with mostra roster add or share --respondent, and submitted:<N> for N answers.
 
 Arguments:
   <artifact>                   The artifact: its source path or its ID.

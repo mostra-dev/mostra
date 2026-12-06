@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The page's theme as values a drawing library can take (D26, D141, KT-04): libraries that paint
+ * The page's theme as values a drawing library can take: libraries that paint
  * on a canvas or a WebGL surface (uPlot, ECharts, MapLibre, three.js, Excalidraw) can't read CSS
  * variables, so this reads the theme's tokens from the page and resolves each colour to `rgb()`,
  * and `useTokens()` reads them again whenever the page's theme or its light or dark changes. Every
@@ -11,7 +11,7 @@
 
 import { useSyncExternalStore } from "react";
 
-/** The theme's six series colours, in their fixed order (D141): never cycled, never reordered. */
+/** The theme's six series colours, in their fixed order: never cycled, never reordered. */
 export type ChartColors = readonly [string, string, string, string, string, string];
 
 /** The page's theme, resolved: every colour as `rgb(r, g, b)` or `rgba(r, g, b, a)`. */
@@ -196,7 +196,7 @@ export function readTokens(element?: Element): Tokens {
 /**
  * A series' colour: the theme's `--chart-<n>` in its fixed order. Past the sixth series the
  * colours repeat, so a chart names every series in a legend or a label and no series is told apart
- * by colour alone (D141).
+ * by colour alone.
  */
 export function seriesColor(index: number, tokens: Tokens = readTokens()): string {
   return tokens.chart[((index % 6) + 6) % 6] as string;

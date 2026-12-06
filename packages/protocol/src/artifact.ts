@@ -3,6 +3,7 @@
  * source, and the summaries `artifact/list`, `artifact/get` and `artifact/publish` return.
  */
 import * as z from "zod";
+import { Diagnostic } from "./diagnostics/diagnostic.ts";
 import { ArtifactId, Cursor, TokenId, VersionId } from "./ids.ts";
 import { ArtifactLink, ArtifactManifest, SubmissionPolicy } from "./manifest.ts";
 import { wireRegistry } from "./wire-registry.ts";
@@ -124,6 +125,12 @@ export interface PublishReceipt {
   readonly reused: boolean;
   /** The error codes a forced publish recorded (D41). */
   readonly forcedDiagnostics?: readonly string[];
+  /**
+   * What the caller should know about who can reach the page now (MT-09): a page that takes one
+   * answer in total, reachable by a second person or a public link, is
+   * `MOSTRA_SUBMIT_ONCE_SHARED`.
+   */
+  readonly warnings?: readonly Diagnostic[];
 }
 
 /** The Zod schema of the `VersionSummary` type. */
@@ -184,6 +191,7 @@ export const PublishReceipt: z.ZodType<PublishReceipt> = z
     cursor: Cursor.schema,
     reused: z.boolean(),
     forcedDiagnostics: z.array(z.string()).readonly().exactOptional(),
+    warnings: z.array(Diagnostic).readonly().exactOptional(),
   })
   .register(wireRegistry, {
     id: "PublishReceipt",

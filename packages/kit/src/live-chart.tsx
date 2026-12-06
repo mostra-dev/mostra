@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * A live chart for data that changes many times a second (D26, AC-08): uPlot on a canvas, fed by a
+ * A live chart for data that changes many times a second: uPlot on a canvas, fed by a
  * live source in append mode (`useLive(key, { mode: "append", window })`) or by values the page
  * holds. It keeps its points in column buffers it appends to, so a new point costs the same however
  * many the chart shows, and it draws at most once a frame (the client runtime's live updates
  * arrive once a frame). Its colours are the theme's series colours in their fixed order, its axes
- * and grid the theme's text and rules (D141), and every series is named in its legend, so none is
- * told apart by colour alone. Takes `className`; `mostra add mostra-live-chart` copies it (D68).
+ * and grid the theme's text and rules, and every series is named in its legend, so none is
+ * told apart by colour alone. Takes `className`; `mostra add mostra-live-chart` copies it.
  */
 
 import { useTokens } from "@mostra/kit/tokens";
@@ -121,7 +121,7 @@ export class Columns {
    * series' lowest and highest, in order. A line through them looks exactly like one through all
    * the points, every peak and dip kept, and costs the browser a few thousand segments a frame
    * however many points the window keeps (WebKit drawing in software spent a frame's time on
-   * ten thousand, WP-19's AC-08 measurement).
+   * ten thousand, as measured).
    */
   drawn(columns: number): uPlot.AlignedData {
     const length = this.#length;
@@ -242,14 +242,13 @@ const EMPTY: readonly LivePoint[] = [];
 const windowOf = (window: number | undefined): number =>
   Math.max(1, Math.min(MAX_WINDOW, Math.floor(window ?? DEFAULT_WINDOW)));
 
-/** A chart of a live source's values, read in append mode. */
 /**
  * Where the new points of `list` begin, given the list the chart drew last (`held`), or `undefined`
  * when `list` isn't `held` with points appended (and the oldest dropped past the window), so the
  * chart draws it afresh. Points are kept by reference: the last one held marks where the new ones
  * begin, and the oldest point both lists hold must be the same one, since a list read again after
  * a gap decodes every point it holds afresh (only those newer than the read keep theirs), and a
- * point the gap had left out must then be drawn in its place (Opus review of WP-19, finding 4).
+ * point the gap had left out must then be drawn in its place.
  *
  * @internal
  */
@@ -295,7 +294,7 @@ function PointsChart({
   const series = React.useMemo(() => JSON.parse(seriesKey) as LiveChartSeries[], [seriesKey]);
   const host = React.useRef<HTMLDivElement>(null);
   const plot = React.useRef<uPlot | null>(null);
-  // How long a draw takes, smoothed (milliseconds), for whoever measures the chart (AC-08).
+  // How long a draw takes, smoothed (milliseconds), for whoever measures the chart.
   const drawMs = React.useRef(0);
   const columns = React.useRef<{
     columns: Columns;

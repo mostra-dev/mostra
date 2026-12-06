@@ -413,4 +413,26 @@ describe("a crop shows the page as its viewer saw it, and runs none of its code 
     );
     expect(refused.status).toBe(404);
   }, 240_000);
+
+  it("of a place the page no longer shows fails, saying so, rather than showing another place (MT-09, #250)", async () => {
+    const ada = await Page.open(
+      (await gateway.link(receipt.artifactId, { viewer: { ref: "ada", name: "Ada" } })).url,
+    );
+    // Words the page doesn't hold, with the box they once stood in: that box holds other content.
+    const { threadId, done } = ada.start("On words that are gone.", {
+      anchor: {
+        selectors: [{ type: "TextQuoteSelector", exact: "Words this page never held" }],
+        rect: { x: 40, y: 40, width: 480, height: 240 },
+        viewport: { width: 1280, height: 800, dpr: 1 },
+      },
+    });
+    expect((await done).status).toBe(200);
+    let crop: { state?: string; reason?: string } | undefined;
+    for (let tries = 0; tries < 900; tries += 1) {
+      crop = (await ada.threads()).threads.find((entry) => entry.id === threadId)?.crop;
+      if (crop?.state !== "pending") break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(crop?.state).toBe("failed");
+  }, 240_000);
 });

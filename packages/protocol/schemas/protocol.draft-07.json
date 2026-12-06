@@ -2524,6 +2524,13 @@
               "$ref": "#/definitions/Viewer"
             }
           ]
+        },
+        "warnings": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Diagnostic"
+          }
         }
       },
       "required": [
@@ -3097,6 +3104,45 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
+        },
+        "limit": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "unit": {
+              "type": "string",
+              "enum": [
+                "bytes",
+                "count"
+              ]
+            },
+            "limit": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "used": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "requested": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "name",
+            "unit",
+            "limit",
+            "used",
+            "requested"
+          ]
         }
       },
       "required": [
@@ -6987,6 +7033,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "warnings": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Diagnostic"
+          }
         }
       },
       "required": [
@@ -8120,6 +8173,66 @@
             },
             "label": {
               "type": "string"
+            },
+            "stable": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "field",
+                    "anchor"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "index": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "up": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ]
+            },
+            "context": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "tab",
+                    "details",
+                    "named"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "index": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "kind",
+                "label"
+              ]
             }
           }
         },
@@ -8791,6 +8904,71 @@
         "selection": {
           "type": "boolean",
           "const": true
+        },
+        "stable": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "field",
+                "anchor"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "value": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "tag": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,63}$"
+            },
+            "up": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ]
+        },
+        "context": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "tab",
+                "details",
+                "named"
+              ]
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            }
+          },
+          "required": [
+            "kind",
+            "label"
+          ]
         }
       },
       "description": "Where a comment points: provider data, data-review-id, W3C selectors, coordinates with viewport, page and candidate."
@@ -9412,6 +9590,13 @@
           "type": "array",
           "items": {
             "$ref": "#/definitions/RespondentLink"
+          }
+        },
+        "warnings": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Diagnostic"
           }
         }
       },
@@ -10083,6 +10268,10 @@
             "hosted"
           ]
         },
+        "searchPath": {
+          "type": "string",
+          "maxLength": 65536
+        },
         "requestId": {
           "type": "string",
           "minLength": 1
@@ -10158,6 +10347,13 @@
           "type": "array",
           "items": {
             "$ref": "#/definitions/RespondentLink"
+          }
+        },
+        "warnings": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Diagnostic"
           }
         }
       },

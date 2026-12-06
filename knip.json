@@ -128,5 +128,14 @@
   },
   "ignore": ["docs/design/evaluations/**", "skills/**", "templates/**"],
   "ignoreExportsUsedInFile": true,
-  "ignoreBinaries": ["netstat", "schtasks", "whoami", "icacls", "gpgv", "taskkill.exe"]
+  "ignoreBinaries": [
+    "netstat",
+    "schtasks",
+    "whoami",
+    "icacls",
+    "gpgv",
+    "taskkill.exe",
+    "hdiutil",
+    "mount"
+  ]
 }

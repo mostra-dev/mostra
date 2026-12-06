@@ -48,6 +48,8 @@ When you also have your own file tools on the same computer, use whichever you l
 
 ## Links for people
 
+The guide's CLI commands map to tools: `mostra roster add <dir> <ref>` to `artifact_open` with `viewer` (each person it names is expected), `mostra wait <dir> --until submitted:all` to `artifact_wait` with `until: "submitted:all"`, and `mostra results <dir>` to `artifact_results` (one submission per call, by `submission`).
+
 `artifact_open` returns the artifact's default link. A link made without `viewer` is shared by everyone who holds it: they edit one draft and have one `once` submission between them. For several people, call `artifact_open` once per person with `viewer: { ref, name }` and give each their own link (with `{ policy: "once", scope: "per-viewer" }` each submits once). `ttl`, `scopes` and `version` make a new link that expires, allows less, or opens one version, as in [sharing.md](sharing.md). `open: true` also opens the link in a browser on this computer, for the person sitting at it.
 
 A local server's links open on this computer only: to reach someone elsewhere, share the page as [sharing.md](sharing.md) shows. Through a Mostra server (a chat app's connector), links open anywhere: `artifact_publish` and `artifact_open` return the hosted link, `https://` and a server's address ending in `/a/rte_…`.

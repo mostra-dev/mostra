@@ -9,7 +9,9 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    sourcemap: true,
+    // No source map: production serves only what it runs (#269); the shell's source is the
+    // repository's, and a map would be about 2 MB more for every page that asked for it.
+    sourcemap: false,
     // No inline scripts or styles, so the shell's Content-Security-Policy can be 'self' only.
     assetsInlineLimit: 0,
     modulePreload: { polyfill: false },

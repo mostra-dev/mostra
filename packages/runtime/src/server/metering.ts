@@ -75,8 +75,16 @@ export interface MeterOptions {
    * shorter one; windows start on its multiples since the epoch.
    */
   readonly windowMs?: number;
-  /** Seconds each open home was active, added at every window. */
+  /** Homes active for the whole of every window (tests); `activeMs` measures it instead. */
   readonly activeHomes?: () => readonly { readonly home: string; readonly account: string }[];
+  /**
+   * Each home's active milliseconds in a window (#251): time it worked, never time its owner was
+   * only connected. A home's part of a second is carried to its next window.
+   */
+  readonly activeMs?: (
+    from: number,
+    to: number,
+  ) => readonly { readonly home: string; readonly account: string; readonly ms: number }[];
   /**
    * The homes' held levels for `bytes.held` (MT-03), kept durably by the caller so a change made
    * just before a stop, or while nothing was reported, is still sent after a restart.
@@ -131,6 +139,9 @@ export function createMeter(options: MeterOptions): Meter {
     return key;
   };
 
+  /** Each home's part of a second not yet counted (#251). */
+  const homeCarryMs = new Map<string, number>();
+
   /** Hands the counters to the outbound queue, for the window that ends at `to`. */
   const close = (to: number): void => {
     if (!on) return;
@@ -142,6 +153,15 @@ export function createMeter(options: MeterOptions): Meter {
     if (seconds > 0) {
       for (const active of options.activeHomes?.() ?? []) {
         count("home.activeSeconds", { account: active.account, home: active.home }, seconds);
+      }
+    }
+    for (const active of options.activeMs?.(from, to) ?? []) {
+      const key = `${active.account}\u0000${active.home}`;
+      const ms = active.ms + (homeCarryMs.get(key) ?? 0);
+      const whole = Math.floor(ms / 1000);
+      homeCarryMs.set(key, ms - whole * 1000);
+      if (whole > 0) {
+        count("home.activeSeconds", { account: active.account, home: active.home }, whole);
       }
     }
     // `bytes.held` is a level, not a sum: a home whose level changed reports it, and every home

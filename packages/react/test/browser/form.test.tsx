@@ -123,6 +123,30 @@ function type(input: HTMLInputElement, value: string): void {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/** Two forms that both declare one answer, `shared.age`: the first checks it, the second doesn't. */
+function AgeForm(props: { readonly testid: string; readonly checked: boolean }) {
+  const form = useForm<{ age: string }>({ id: "shared", defaultValues: { age: "" } });
+  return (
+    <input
+      data-testid={props.testid}
+      {...form.register(
+        "age",
+        props.checked ? { pattern: { value: /^\d*$/, message: "Digits only" } } : {},
+      )}
+    />
+  );
+}
+
+function TwoForms() {
+  return (
+    <div>
+      <input data-testid="name" />
+      <AgeForm testid="age" checked />
+      <AgeForm testid="age-again" checked={false} />
+    </div>
+  );
+}
+
 async function render(gateway: FakeGateway, Component: () => ReactElement = Intake) {
   const store = new Store({
     mode: "live",
@@ -275,5 +299,16 @@ describe("@mostra/react/form (D52)", () => {
     const prepared = await page.store.prepareSubmit();
     expect(prepared.unsaved).toBe(false);
     expect(gateway.docs.viewer.fields.get("clear.name")?.value).toBe("");
+  });
+});
+
+describe("two forms that declare one answer, after the review of #341 (MT-09)", () => {
+  it("keeps the first form's validation message as a blocker, though a second form mounted the same ID (finding 5)", async () => {
+    const page = await render(new FakeGateway(), TwoForms);
+    type(page.input("age"), "forty");
+    const prepared = await page.store.prepareSubmit();
+    expect(prepared.blockers).toEqual([{ fieldId: "shared.age", reason: "invalid" }]);
+    type(page.input("age"), "40");
+    expect((await page.store.prepareSubmit()).blockers).toEqual([]);
   });
 });

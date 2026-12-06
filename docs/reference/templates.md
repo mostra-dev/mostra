@@ -26,7 +26,7 @@ mostra new ./my-page --template date-poll --title "<the page's title>"
 A team form. Several named people each mark which dates work for them and pick a favourite; their favourites are counted on the page as answers arrive, and you wait until everyone has answered.
 
 1. Put the real dates in `DATES`, and the same IDs in the manifest's `tally.choices`. Once anyone has answered, keep each date's `id`: answers carry over by it.
-2. Verify and publish, then name the people and give each their own link: `mostra roster add . ada@example.com grace@example.com`. One link is one person.
+2. Verify and publish, then name the people and give each their own link: `mostra roster add . ada@example.com --name "Ada Lovelace"`, one person each time (the name is what the page shows). One link is one person. The favourites count shows once `minTotal` people have answered (3 here): set it to the group's size.
 3. Wait for everyone: `mostra wait . --until submitted:all --timeout 1h`. Exit 5 means still waiting, with nothing lost.
 4. Read every answer with `mostra results . --all`, pick the date, and tell the people.
 
@@ -43,7 +43,7 @@ mostra new ./my-page --template panel --title "<the page's title>"
 A scorecard several named people fill in on their own: a candidate, a vendor, a pitch, a design. Each scores the same areas and gives a recommendation; the page counts how many have sent theirs, and shows the panel's recommendations once all are in.
 
 1. Put what is being judged in the title and "The candidate" section, the real areas in `AREAS`, and the real options in `RECOMMENDATIONS`, with the same values in the manifest's `tally.choices`. Set the tally's `minTotal` to the panel's size, so no one sees how the others voted before everyone has.
-2. Verify and publish, then name the panel and give each person their own link: `mostra roster add . ada@example.com grace@example.com alan@example.com`.
+2. Verify and publish, then name the panel and give each person their own link: `mostra roster add . ada@example.com --name "Ada Lovelace"`, one person each time (the name is what the page shows).
 3. Wait for everyone: `mostra wait . --until submitted:all --timeout 1d`. Exit 5 means still waiting, with nothing lost; `mostra roster get .` shows who hasn't sent theirs yet.
 4. Read every scorecard with `mostra results . --all`, and summarize where the panel agrees and where it doesn't.
 
@@ -140,7 +140,7 @@ mostra new ./my-page --template tasks --title "<the page's title>"
 A task board a team keeps open for days. Every task is its own shared field (`tasks.<task id>`), and the board's order is the field `board.order`, so each change is attributed to whoever made it, and two people changing one task at once get a conflict to settle, never a silent overwrite. It has no Submit (policy `none`).
 
 1. Put the real tasks in `FIRST` (an ID, a title, a status, an owner). IDs are yours to choose and must stay the same.
-2. Verify and publish. Name the team with `mostra roster add . ada@example.com grace@example.com` and give each person their own link, so the board can say who changed what. Keep it reachable with `mostra daemon install`.
+2. Verify and publish. Name the team with `mostra roster add . ada@example.com --name "Ada Lovelace"`, one person each time (the name is what the page shows) and give each person their own link, so the board can say who changed what. Keep it reachable with `mostra daemon install`.
 3. Post your own updates as state: `mostra state set . tasks.t-status '{"title":"Set up the status page","status":"done","owner":"Agent"}'`. A new task needs its field and its ID added to `board.order` (read it with `mostra state get .`).
 4. Wake on what people do: `mostra wait . --until state:board.order` when tasks are added, or `--until event:state.changed` for any change.
 
@@ -176,6 +176,6 @@ A page in its own design: no theme and none of the kit, only `styles.css` over T
 1. Replace the invitation with your page, and `styles.css` with your design. Plain CSS works as it is; a file that uses `@theme` or `@apply` needs `@import "tailwindcss";` as its first line, or a place in the manifest's `kit.theme` stack.
 2. Keep every answer a field with a stable ID and a label, and give every input a real `<label>`.
 3. Verify, and look at both screenshots: with no theme, contrast and the phone layout are yours to check. Verify's accessibility check reports text below contrast.
-4. Publish and hand out the link as usual. For a page several people answer, name them with `mostra roster add` and wait with `mostra wait . --until submitted:all`.
+4. Publish. For one person, hand out the link. For several people, name each with `mostra roster add . ada@example.com --name "Ada Lovelace"` and give each their own link: on this one-answer-per-person page, a shared link would show one person's answers to the next. Then wait with `mostra wait . --until submitted:all`.
 
 To keep your design but borrow a part, use the kit's parts anyway (`@/components/ui/button`) and restyle them with `className`; `mostra add button` copies a part here to edit.
