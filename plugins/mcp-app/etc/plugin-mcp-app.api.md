@@ -56,6 +56,4 @@ export type Routing = "history" | "hash";
 // @public
 export const staticExporter: Exporter;
 
-// (No @packageDocumentation comment for this package)
-
 ```

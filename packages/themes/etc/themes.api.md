@@ -478,6 +478,4 @@ export interface TokenValues {
 // @public
 export function variableOf(role: string): string;
 
-// (No @packageDocumentation comment for this package)
-
 ```
