@@ -317,7 +317,10 @@ export interface HostedAddressing {
   readonly shellPath: (artifactId: string) => string;
   /** The origin of an artifact's frames beside a domain's shell: its route's label there. */
   readonly artifactOrigin: (artifactId: string, shellOrigin: string) => string | undefined;
-  /** The client's address of a request, through the server's trusted proxies (D165 item 13). */
+  /**
+   * Who a request's client is, for its limits: its address through the server's trusted proxies
+   * (D165 item 13), keyed by its IPv6 prefix (MT-08).
+   */
   readonly client?: (incoming: IncomingMessage) => string | undefined;
   /**
    * The shell origin a new link of an artifact is minted on (an operator's host for it, D167), or

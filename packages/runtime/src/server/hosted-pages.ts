@@ -283,10 +283,7 @@ export function hostedPages(
           meta(context),
         );
       }
-      const limited = options.rates.take(
-        `report:${options.clients.keyOf(context.client)}`,
-        REPORT_RATE,
-      );
+      const limited = options.rates.take(`report:${context.client ?? "unknown"}`, REPORT_RATE);
       if (!limited.ok) return helpers.refuse(rateRefusal(limited.retryAfterS), meta(context));
       const route = options.routeOf(artifactId);
       if (!route) {
@@ -594,7 +591,10 @@ export function hostedPages(
   };
 
   return {
-    client: (incoming) => options.clients.of(incoming),
+    // A client is known by its key: its address, an IPv6 one by its prefix (`ipv6Prefix`, a /64
+    // by default), so one holder of a /64 can't spread wrong secrets or new viewers across its
+    // addresses (MT-08).
+    client: (incoming) => options.clients.keyOf(options.clients.of(incoming)),
 
     anonymousViewer: (browser, from) => {
       // Without the route's key (storage blocked), a fresh viewer for this session alone: its
@@ -712,7 +712,7 @@ export function hostedPages(
       const wanted: { key: string; rate: NonNullable<typeof limits.perIpSubmissions> }[] = [];
       if (limits.perIpSubmissions) {
         wanted.push({
-          key: `submit-ip:${options.clients.keyOf(context.client)}`,
+          key: `submit-ip:${context.client ?? "unknown"}`,
           rate: limits.perIpSubmissions,
         });
       }

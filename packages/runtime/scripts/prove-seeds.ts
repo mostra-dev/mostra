@@ -11048,6 +11048,14 @@ const SEEDS: readonly Seed[] = [
     to: "FROM outbound WHERE port = 'events' ORDER BY rowid LIMIT 500",
     check: integration("storage-bounds.test.ts", "refuses for good"),
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-04: an IPv6 client spreads its wrong secrets over its /64",
+    file: "src/server/hosted-pages.ts",
+    from: "    client: (incoming) => options.clients.keyOf(options.clients.of(incoming)),",
+    to: "    client: (incoming) => options.clients.of(incoming),",
+    check: integration("page-access.test.ts", "by its /64"),
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");

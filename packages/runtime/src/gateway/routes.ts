@@ -82,8 +82,9 @@ export interface RouteContext {
   /** The address of the connection's peer: on a face, the tunnel's own process (D158 item 2). */
   readonly remote: string | undefined;
   /**
-   * The client's address: on a remote server the one its trusted proxies name (the forwarded
-   * address read from the right, D165 item 13), elsewhere the connection's peer.
+   * Who the client is, for its limits: on a remote server its address as its trusted proxies name
+   * it (the forwarded address read from the right, D165 item 13), keyed by `ipv6Prefix` for IPv6
+   * (MT-08); elsewhere the connection's peer.
    */
   readonly client: string | undefined;
 }
@@ -107,7 +108,7 @@ export interface ListenerChecks {
   readonly mode?: () => SessionMode;
   /** Whether event streams pass to this listener's browsers; `false` behind a quick tunnel. */
   readonly streams?: () => boolean;
-  /** The client's address of a request (a remote server's trusted proxies); default its peer. */
+  /** Who a request's client is (a remote server's key of its address); default its peer. */
   readonly client?: (incoming: import("node:http").IncomingMessage) => string | undefined;
   /**
    * Whether an artifact, or a version of it, is withheld (a hosted page an operator quarantined):

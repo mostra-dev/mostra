@@ -140,6 +140,31 @@ describe("page access against an adversary (MT-08)", () => {
     expect(opened.status, opened.body).toBe(200);
   });
 
+  it("counts an IPv6 client's wrong secrets by its /64, whichever of its addresses it sends from (AJ-04)", async () => {
+    const url = new URL(link);
+    const shell = `${url.protocol}//${url.host}`;
+    const path = `${url.pathname}/_mostra/session`;
+    const attacker = new Browser();
+    let last = 0;
+    // A new address of one /64 for every guess.
+    for (let tries = 0; tries < 32; tries += 1) {
+      last = (
+        await attacker.fetchJson(shell, path, {
+          body: { token: "WRONGSECRETWRONGSECRETWRON" },
+          headers: { "x-forwarded-for": `2001:db8:5:6::${(tries + 1).toString(16)}` },
+        })
+      ).status;
+    }
+    expect(last).toBe(429);
+    // Another /64 isn't held back.
+    const visitor = new Browser();
+    const opened = await visitor.fetchJson(shell, path, {
+      body: { token: url.hash.slice("#t=".length) },
+      headers: { "x-forwarded-for": "2001:db8:5:7::1" },
+    });
+    expect(opened.status, opened.body).toBe(200);
+  });
+
   it("tells a page a failed run's message, never the owner's stack (AJ-25)", async () => {
     const browser = new Browser();
     const visitor = new ActionPage(browser, await openLink(browser, link));
