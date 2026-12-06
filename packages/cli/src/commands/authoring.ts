@@ -549,9 +549,15 @@ export const demoBuildCommand: CommandDef = defineCommand({
 export const runCommand: CommandDef = defineCommand({
   path: ["run"],
   summary:
-    "Make a bundle `mostra export` wrote a version of this home, with the same IDs, and print its link.",
+    "Make a bundle `mostra export` wrote a version of this home, with the same IDs, and print its link. Its server code runs on this machine.",
   args: [{ name: "bundle", summary: "The bundle: its directory or its .tar.zst archive." }],
   flags: [
+    {
+      name: "into-existing",
+      kind: "boolean",
+      summary:
+        "Add the bundle's version to the artifact this home already has with the bundle's ID. Without it, such a bundle is refused.",
+    },
     {
       name: "request-id",
       kind: "string",
@@ -566,6 +572,7 @@ export const runCommand: CommandDef = defineCommand({
     const requestId = flag(context, "request-id");
     const receipt = await context.call(artifactImportMethod, {
       bundle: resolve(context.cwd, arg(context, "bundle")),
+      ...(context.flags["into-existing"] === true ? { intoExisting: true } : {}),
       ...(requestId !== undefined ? { requestId } : {}),
     });
     return {

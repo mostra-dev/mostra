@@ -31,7 +31,11 @@ export interface OperatorFeedOptions {
   readonly meter: Meter;
   readonly account: () => string;
   /** Who sends the home's invitations: its owner's name and how it was verified. */
-  readonly sender?: () => { readonly name?: string; readonly verifiedBy?: string };
+  readonly sender?: () => {
+    readonly name?: string;
+    readonly verifiedBy?: string;
+    readonly handle?: string;
+  };
   readonly routeOf: (
     artifactId: string,
   ) => { readonly id: string; readonly label: string } | undefined;
@@ -197,6 +201,7 @@ export function createOperatorFeed(options: OperatorFeedOptions): OperatorFeed {
           sender: {
             ...(sender.name !== undefined ? { name: sender.name } : {}),
             ...(sender.verifiedBy !== undefined ? { verifiedBy: sender.verifiedBy } : {}),
+            ...(sender.handle !== undefined ? { handle: sender.handle } : {}),
           },
           tokenId: entry.token_id as string,
           at: row.at,

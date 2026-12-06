@@ -327,7 +327,8 @@ Arguments:
   <server>                     The server's address, such as https://api.example.com. Default: the server signed in to last.
 
 Flags:
-  --default                    Make this machine the account's default, the one chat apps create pages on. Default: the first machine linked.
+  --default                    Ask to make this machine the account's default, the one chat apps build pages on: the page you approve it on offers a box to tick.
+  --authoring                  Let chat apps you've allowed build pages on this machine, which runs their code here. Off unless given; signing in again without it turns it off.
   --key-file <string>          Link with a key the server's operator issued for an account, read from this file, instead of a person's sign-in (for an always-on machine).
 
 Global flags:
@@ -1138,7 +1139,7 @@ Example:
 ## mostra run
 
 ```text
-Make a bundle `mostra export` wrote a version of this home, with the same IDs, and print its link.
+Make a bundle `mostra export` wrote a version of this home, with the same IDs, and print its link. Its server code runs on this machine.
 
 Usage:
   mostra run <bundle> [flags]
@@ -1147,6 +1148,7 @@ Arguments:
   <bundle>                     The bundle: its directory or its .tar.zst archive.
 
 Flags:
+  --into-existing              Add the bundle's version to the artifact this home already has with the bundle's ID. Without it, such a bundle is refused.
   --request-id <id>            Make a retry return the first attempt's receipt.
 
 Global flags:

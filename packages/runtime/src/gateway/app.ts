@@ -18,7 +18,12 @@ import {
 import type { Log } from "../log.ts";
 import type { Capabilities } from "./capabilities.ts";
 import { isRefusal } from "./http.ts";
-import { type RouteContext, type RouteSpec, scopeRefusal } from "./routes.ts";
+import {
+  type ListenerChecks,
+  type RouteContext,
+  type RouteSpec,
+  sessionRouteRefusal,
+} from "./routes.ts";
 
 /** The origin an app session is bound to: none of a browser's, so no browser can present it. */
 export const APP_SESSION_ORIGIN = "mostra-app:";
@@ -82,6 +87,8 @@ export interface AppDispatch {
   readonly routes: ReadonlyMap<AppRoute, RouteSpec>;
   readonly capabilities: Capabilities;
   readonly log: Log;
+  /** A hosted home's withheld pages and fullness, as its listeners judge them (MT-08). */
+  readonly checks?: Pick<ListenerChecks, "blocked" | "full">;
 }
 
 /**
@@ -131,8 +138,14 @@ export async function dispatchAppRequest(
     }
     routeParams["run"] = params.runId;
   }
-  // The scope, by the HTTP runner's own rule (routes.ts, step 5).
-  const denied = scopeRefusal(spec, routeParams, session.grant.scopes);
+  // The scope, a page withheld since, a full home: the HTTP runner's own rule (routes.ts, 5 to 7).
+  const denied = sessionRouteRefusal(
+    spec,
+    routeParams,
+    params.artifactId,
+    session,
+    dispatch.checks ?? {},
+  );
   if (denied) return refused(denied);
   if (!spec.handler) {
     return refused(

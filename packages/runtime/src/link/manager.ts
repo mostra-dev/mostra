@@ -18,6 +18,7 @@ import {
 import { hostname } from "node:os";
 import { join } from "node:path";
 import {
+  type AuthoringMode,
   createDiagnostic,
   type EventsNotifyParams,
   eventsAckMethod,
@@ -71,6 +72,7 @@ import { renamePathSync } from "../platform/index.ts";
 import { handler, type MethodHandler } from "../protocol-server/index.ts";
 import { listingDigest } from "../publish/index.ts";
 import type { RemoteShares } from "../share/index.ts";
+import { AUTHOR_METHODS_WITHOUT_AUTHORING } from "./author.ts";
 import { type Binding, type BindingSession, ownerInitialize, startBinding } from "./binding.ts";
 import { postForm, type RemoteAddress, remoteRequest, testServerAddress } from "./http.ts";
 import { createReimportLine, type ReimportLine, refusedForGood } from "./reimport.ts";
@@ -164,6 +166,10 @@ interface LinkRow {
   readonly incarnation: string | null;
   readonly follow_cursor: string | null;
   readonly relay_mark: number;
+  /** How this link takes remote MCP's authoring (MT-08): the machine's own choice. */
+  readonly authoring: AuthoringMode;
+  /** How the link was made: a person's device sign-in, or an operator's key (MT-08). */
+  readonly via: "device" | "key";
 }
 
 /** What the link needs from the instance. */
@@ -187,7 +193,16 @@ export interface LinkOptions {
   /** Hosted pages' live interest changed. */
   readonly liveChanged?: () => void;
   /** Answers remote MCP's relayed authoring (`port/relay.author`, D165 item 5). */
-  readonly author?: (server: string, params: unknown) => Promise<unknown>;
+  /**
+   * Answers remote MCP's relayed authoring (`port/relay.author`, D165 item 5) in the mode this
+   * link allows (MT-08): `full`, or `browser`, where nothing the page brings runs outside a
+   * browser.
+   */
+  readonly author?: (
+    server: string,
+    params: unknown,
+    mode: Exclude<AuthoringMode, "off">,
+  ) => Promise<unknown>;
   /** The clock (tests move it). */
   readonly now?: () => number;
 }
@@ -660,7 +675,29 @@ export function createLink(options: LinkOptions): Link {
             }),
           );
         }
-        return options.author(connection.server, params);
+        // Authoring builds a chat app's page here, so it runs only as this machine allows it,
+        // whatever the server says (MT-08): `full` on a person's machine whose owner turned it on,
+        // `browser` (no code of the page's own outside a browser) on one an operator's key links,
+        // and nothing on any other. A comment's crop of a page this machine already shares there
+        // runs none of the page's server code and is always taken, confined like its link.
+        const asked = String((params as { readonly method?: unknown } | undefined)?.method);
+        const row = ledger.read((db) => linkRow(db, connection.server));
+        const confined = row?.via === "key" ? "browser" : "full";
+        // A machine an operator's key links never builds `full`, whatever its record says.
+        const recorded = row?.authoring ?? "off";
+        const mode = recorded === "full" ? confined : recorded;
+        if (AUTHOR_METHODS_WITHOUT_AUTHORING.has(asked)) {
+          return options.author(connection.server, params, confined);
+        }
+        if (mode === "off") {
+          log.warn("link.author_refused", { server: connection.server, method: asked });
+          throw new RpcError(
+            createDiagnostic("MOSTRA_REMOTE_AUTHORING_OFF", {
+              message: `This machine doesn't build chat apps' pages for ${connection.server}: its owner hasn't turned that on.`,
+            }),
+          );
+        }
+        return options.author(connection.server, params, mode);
       }
       if (relay.handles(method)) {
         return relay.request(
@@ -736,6 +773,7 @@ export function createLink(options: LinkOptions): Link {
           version: options.runtimeVersion,
           instanceId: row?.instance_id ?? "",
           relayMark: row?.relay_mark ?? 0,
+          authoring: row?.authoring ?? "off",
           ...(row?.incarnation && row.follow_cursor
             ? { followed: { incarnation: row.incarnation, cursor: row.follow_cursor } }
             : {}),
@@ -1099,11 +1137,13 @@ export function createLink(options: LinkOptions): Link {
     account: { readonly id: string; readonly name?: string | undefined },
     instanceId: string,
     isDefault: boolean,
+    authoring: AuthoringMode,
+    via: "device" | "key",
   ): void => {
     ledger.write((db) =>
       db.run(
-        `INSERT INTO remote_link (server, account_id, account_name, instance_id, is_default, linked_at, state)
-         VALUES (?, ?, ?, ?, ?, ?, 'signed-in')
+        `INSERT INTO remote_link (server, account_id, account_name, instance_id, is_default, authoring, via, linked_at, state)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'signed-in')
          ON CONFLICT (server) DO UPDATE SET
            -- Another link (after --forget, or another account) starts with no marks: a mark
            -- of the old link would make the new one's home look restored (Opus review of
@@ -1115,13 +1155,16 @@ export function createLink(options: LinkOptions): Link {
            incarnation = CASE WHEN remote_link.instance_id IS excluded.instance_id
              AND remote_link.account_id = excluded.account_id THEN remote_link.incarnation ELSE NULL END,
            account_id = excluded.account_id, account_name = excluded.account_name,
-           instance_id = excluded.instance_id, is_default = excluded.is_default, linked_at = excluded.linked_at,
+           instance_id = excluded.instance_id, is_default = excluded.is_default,
+           authoring = excluded.authoring, via = excluded.via, linked_at = excluded.linked_at,
            state = 'signed-in'`,
         server,
         account.id,
         account.name ?? null,
         instanceId,
         isDefault ? 1 : 0,
+        authoring,
+        via,
         new Date(now()).toISOString(),
       ),
     );
@@ -1136,6 +1179,7 @@ export function createLink(options: LinkOptions): Link {
     requested: string,
     key: string,
     makeDefault: boolean,
+    takeAuthoring: boolean,
   ): Promise<RemoteLinkResult> => {
     const server = serverOrigin(requested);
     options.protect(key);
@@ -1161,7 +1205,16 @@ export function createLink(options: LinkOptions): Link {
     const name = typeof account.name === "string" ? account.name : undefined;
     const isDefault = answer.json["default"] === true;
     writeCredentials({ server, key, instanceId });
-    recordLink(server, { id: account.id, name }, instanceId, isDefault);
+    // A machine an operator's key links builds only pages that run nothing of their own outside a
+    // browser, unless the operator turned even that off; it is never the default (MT-08).
+    recordLink(
+      server,
+      { id: account.id, name },
+      instanceId,
+      isDefault,
+      takeAuthoring ? "browser" : "off",
+      "key",
+    );
     const previous = connections.get(server);
     if (previous) {
       await previous.binding.stop();
@@ -1182,6 +1235,7 @@ export function createLink(options: LinkOptions): Link {
   const login = async (
     requested: string | undefined,
     makeDefault = false,
+    takeAuthoring = false,
   ): Promise<RemoteLoginResult> => {
     const server = resolveServer(requested);
     const existing = ledger.read((db) => linkRow(db, server));
@@ -1265,7 +1319,14 @@ export function createLink(options: LinkOptions): Link {
         const accessToken = String(answer.json["access_token"]);
         options.protect(accessToken);
         writeCredentials({ server, refreshToken, instanceId });
-        recordLink(server, account, instanceId, answer.json["mostra_default"] === true);
+        recordLink(
+          server,
+          account,
+          instanceId,
+          answer.json["mostra_default"] === true,
+          takeAuthoring ? "full" : "off",
+          "device",
+        );
         const previous = connections.get(server);
         if (previous) {
           await previous.binding.stop();
@@ -1314,6 +1375,7 @@ export function createLink(options: LinkOptions): Link {
           instanceId: row.instance_id ?? "",
           name: hostname().slice(0, 128) || "Mostra instance",
           default: row.is_default === 1,
+          authoring: row.authoring,
           state,
           since: connection?.since ?? row.linked_at,
           pendingPushes: pending,
@@ -1325,10 +1387,19 @@ export function createLink(options: LinkOptions): Link {
   const self: Link = {
     methods() {
       return [
-        handler(remoteLoginMethod, (params) => login(params.server, params.default === true)),
-        handler(remoteLinkMethod, (params) =>
-          linkWithKey(params.server, params.key, params.default === true),
+        handler(remoteLoginMethod, (params) =>
+          login(params.server, params.default === true, params.authoring === true),
         ),
+        handler(remoteLinkMethod, (params) => {
+          // A machine an operator's key links is never the account's default, so no chat app's
+          // authoring reaches it (MT-08): asking for it is refused rather than silently ignored.
+          if (params.default === true) {
+            throw invalid(
+              "A machine linked with an operator's key can't be the account's default; link it without --default.",
+            );
+          }
+          return linkWithKey(params.server, params.key, false, params.authoring !== false);
+        }),
         handler(remoteLoginWaitMethod, async (params) => {
           const pending = logins.get(params.loginId);
           if (!pending) throw invalid(`No sign-in ${params.loginId} is in progress.`);
@@ -1402,6 +1473,23 @@ export function createLink(options: LinkOptions): Link {
       ];
     },
     start() {
+      // A machine linked with an operator's key before MT-08 recorded neither how it was linked nor
+      // how it takes authoring: its credentials say it was a key, and an operator linked it to
+      // take a chat app's authoring, now `browser` only.
+      for (const row of ledger.read((db) =>
+        db.all<{ server: string }>("SELECT server FROM remote_link WHERE via = 'device'"),
+      )) {
+        const credentials = readCredentials(row.server);
+        if (credentials !== undefined && "key" in credentials) {
+          ledger.write((db) =>
+            db.run(
+              "UPDATE remote_link SET via = 'key', authoring = 'browser' WHERE server = ?",
+              row.server,
+            ),
+          );
+          log.info("link.key_link_recorded", { server: row.server });
+        }
+      }
       const rows = ledger.read((db) =>
         db.all<{ server: string }>("SELECT server FROM remote_link WHERE state = 'signed-in'"),
       );

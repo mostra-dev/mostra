@@ -432,10 +432,12 @@ describe("signing out of the server's sign-in (MT-06)", () => {
   it("refuses a prompt it doesn't implement rather than ignore it", async () => {
     const who = await signedIn();
     for (const prompt of ["none", "select_account", "login none", "create", "", "login  consent"]) {
-      const answer = located(await authorize(who, { prompt }));
-      expect(answer.origin, prompt).toBe("https://client.example");
-      expect(answer.searchParams.get("error"), prompt).toBe("invalid_request");
-      expect(answer.searchParams.get("code"), prompt).toBeNull();
+      // A client that only names itself hears it on this server's page, before anyone decided
+      // anything (MT-08, AJ-15): no redirect, and no code.
+      const answer = await authorize(who, { prompt });
+      expect(answer.status, prompt).toBe(400);
+      expect(answer.headers["location"], prompt).toBeUndefined();
+      expect(answer.body, prompt).toContain("prompt takes login and consent only.");
     }
   });
 

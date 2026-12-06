@@ -14,6 +14,12 @@ import { RECORDER_GLOBAL, type RecordedEntry } from "./recorder.ts";
  * live values: the probe's `pending`, whose answers arrive on the event stream), at most `maxMs`,
  * or `serverMaxMs` while server work is still pending. A quiescence wait, never a fixed sleep: it
  * returns as soon as the page is still (EVAL-01b; Opus review finding 1).
+ *
+ * Still means still for 200 ms since the last request or server work ended too, not only since the
+ * last mutation: an answer that arrives on the event stream clears `pending` at once, while the
+ * page draws it at its next animation frame, so a document quiet since before the answer would
+ * otherwise be judged with the answer not yet drawn (MT-08: a dashboard's first live value missing
+ * from its screenshot and present in its ARIA snapshot taken a moment later).
  */
 export async function settle(
   frame: Frame,
@@ -23,6 +29,8 @@ export async function settle(
   serverMaxMs = 10_000,
 ): Promise<boolean> {
   const start = Date.now();
+  /** When a request or server work was last seen under way: the page draws its answer after it. */
+  let busy = start;
   const end = (pending: boolean): number =>
     Math.min(start + (pending ? Math.max(maxMs, serverMaxMs) : maxMs), deadline);
   try {
@@ -47,7 +55,9 @@ export async function settle(
         const pending = (scope[probe] as { pending?: () => number } | undefined)?.pending?.() ?? 0;
         return { quiet, pending };
       }, VERIFY_PROBE);
-      if (state.quiet >= 200 && network.inflight() === 0 && state.pending === 0) return true;
+      const idle = network.inflight() === 0 && state.pending === 0;
+      if (!idle) busy = Date.now();
+      if (idle && state.quiet >= 200 && Date.now() - busy >= 200) return true;
       if (Date.now() >= end(state.pending > 0)) return false;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }

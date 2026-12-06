@@ -20,6 +20,9 @@ export const remoteDiagnosticCodes = [
   "MOSTRA_REMOTE_UNDER_REVIEW",
   "MOSTRA_REMOTE_HOME_SUSPENDED",
   "MOSTRA_REMOTE_HOME_MOVING",
+  "MOSTRA_REMOTE_AUTHORING_OFF",
+  "MOSTRA_REMOTE_PAGE_RUNS_CODE",
+  "MOSTRA_REMOTE_STORAGE_FULL",
   "MOSTRA_REMOTE_STATE_ELSEWHERE",
   "MOSTRA_REMOTE_STATE_NOT_CARRIED",
   // gen:codes
@@ -159,7 +162,7 @@ export const remoteDiagnostics: AreaCatalog<RemoteDiagnosticCode> = {
     docs: {
       explanation:
         "Creating, verifying and publishing from a chat host run on the account's default owner instance, through the relay (D165 item 5), and no default instance is connected to the server now. Reading tools (list, wait, results, state, docs, open) keep working.",
-      fix: "Start Mostra on the linked machine (`mostra daemon start`, or `mostra daemon install` to keep it running); link a machine first with `mostra login <server> --default`.",
+      fix: "Start Mostra on the linked machine (`mostra daemon start`, or `mostra daemon install` to keep it running); link a machine first with `mostra login <server> --authoring`, ticking the box that makes it your machine for chat apps as you approve it.",
     },
   },
   MOSTRA_REMOTE_UNDER_REVIEW: {
@@ -193,6 +196,39 @@ export const remoteDiagnostics: AreaCatalog<RemoteDiagnosticCode> = {
       explanation:
         "The server's operator is moving this account's hosted home to another data directory (`drainHome`), so the home is closed here until it serves again. Clients retry; nothing is lost.",
       fix: "Retry shortly; the move ends when the operator releases the home on its new machine.",
+    },
+  },
+  MOSTRA_REMOTE_AUTHORING_OFF: {
+    severity: "error",
+    phase: "host",
+    title: "This machine doesn't build chat apps' pages",
+    hint: "To let chat apps build pages on the machine linked to this account, run mostra login <server> --authoring on that machine.",
+    docs: {
+      explanation:
+        "A chat app asked to create, verify or publish a page. That builds the page and runs its code on the account's default machine, and that machine hasn't allowed it. A machine builds chat apps' pages only after someone at it runs `mostra login <server> --authoring`; the server can never turn this on. Reading tools (list, wait, results, state, docs, open) keep working.",
+      fix: "On the machine that should build chat apps' pages, run `mostra login <server> --authoring` and, when you approve it, tick the box that makes it your machine for chat apps. Chat apps you've allowed can then run code on that machine.",
+    },
+  },
+  MOSTRA_REMOTE_PAGE_RUNS_CODE: {
+    severity: "error",
+    phase: "compile",
+    title: "This page runs its own code, which needs the person's own machine",
+    hint: "Build this page without its own code (a dashboard can take its values from you with live_push instead of a live.ts), or ask the person to link their own computer with mostra login <server> --authoring and create the page again there.",
+    docs: {
+      explanation:
+        "A chat app asked a machine the server's operator runs to build a page that brings code of its own to run outside the browser: server functions or actions, a live source (`live.ts`), a demo's build, a terminal, a plugin, or a Tailwind `@plugin` or `@config`. Such a machine builds and hosts pages that run nothing of their own outside the browser, so pages from many people never run on it side by side. Pages that run their own code are built and run on the person's own computer, linked to the server.",
+      fix: "Leave the code out: answers, polls, forms, reviews and tables need none, and a dashboard can show values the agent sends with `live_push`. To keep the code, the person runs `mostra login <server> --authoring` on their own computer and ticks the box that makes it their machine for chat apps; the agent then creates the page again, and it is built there.",
+    },
+  },
+  MOSTRA_REMOTE_STORAGE_FULL: {
+    severity: "error",
+    phase: "runtime",
+    title: "This page's server keeps no more for it now",
+    hint: "The page keeps what was typed; ask the page's owner, or the server's operator, to make room (the message names the limit).",
+    docs: {
+      explanation:
+        "A remote server bounds what its viewers' answers may hold (MT-08): the drafts of one hosted page (`bounds.draftBytesPerArtifact`, 256 MiB by default) and everything one hosted home's ledger holds (`bounds.ledgerBytesPerHome`, 2 GiB). Past either, a write that would keep more (a field, a signal, a submission, a run, a comment) is refused with 507 before anything is kept. Nothing already kept is lost, and the page keeps what was typed in its own journal.",
+      fix: "The page's owner removes answers or pages they no longer need, or the server's operator raises the limit the message names (`bounds` in the server's configuration).",
     },
   },
   MOSTRA_REMOTE_STATE_ELSEWHERE: {

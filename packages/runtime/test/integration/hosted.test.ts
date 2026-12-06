@@ -339,7 +339,9 @@ describe("hosted pages (§18.4)", () => {
 export const artifact = defineArtifact({
   title: "Hosted poll",
   submission: { policy: "epochs" },
-  tally: [{ field: "decision", choices: ["ship", "wait", "drop"] }],
+  // A known audience that may see each answer counted (M118's batch of 5 lowered to 1): this case
+  // reads the count each submission makes; batches are the tally's unit tests'.
+  tally: [{ field: "decision", choices: ["ship", "wait", "drop"], batch: 1 }],
 });
 
 export default function Page() {

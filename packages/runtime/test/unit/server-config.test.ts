@@ -7,6 +7,7 @@
  */
 import { RpcError } from "@mostra/protocol";
 import { describe, expect, it } from "vitest";
+import { DEFAULT_BOUNDS, resolveBounds } from "../../src/server/bounds.ts";
 import { readServerConfig, verifierLabel } from "../../src/server/config.ts";
 
 const base = {
@@ -199,5 +200,55 @@ describe("an operator's metering window (MT-06, #203)", () => {
       );
     }
     expect(metering({ window: 600 })).toMatch(/^MOSTRA_REMOTE_CONFIG_INVALID: .*`metering`/);
+  });
+});
+
+describe("the server's bounds (MT-08)", () => {
+  const bounds = (value: unknown) => {
+    try {
+      const config = readServerConfig(undefined, {
+        MOSTRA_SERVER_API_ORIGIN: base.apiOrigin,
+        MOSTRA_SERVER_DOMAINS: JSON.stringify(base.domains),
+        MOSTRA_SERVER_BOUNDS: JSON.stringify(value),
+      });
+      return { resolved: resolveBounds(config.bounds) };
+    } catch (error) {
+      if (!(error instanceof RpcError)) throw error;
+      return { refused: `${error.diagnostic.code}: ${error.diagnostic.message}` };
+    }
+  };
+
+  it("takes each bound as a setting, with the defaults the documents name", () => {
+    expect(bounds({}).resolved).toEqual(DEFAULT_BOUNDS);
+    const set = bounds({
+      draftBytesPerArtifact: 1_048_576,
+      newAnonymousViewers: { count: 30, per: "1h" },
+      wrongSecrets: { count: 5, per: "1m" },
+      oauthStateBytes: 256,
+      slowReaderSeconds: 10,
+      pendingBytesPerClient: 2_097_152,
+    }).resolved;
+    expect(set?.draftBytesPerArtifact).toBe(1_048_576);
+    expect(set?.newAnonymousViewers).toEqual({ count: 30, perMs: 3_600_000 });
+    expect(set?.wrongSecrets).toEqual({ count: 5, perMs: 60_000 });
+    expect(set?.oauthStateBytes).toBe(256);
+    expect(set?.slowReaderMs).toBe(10_000);
+    expect(set?.pendingBytesPerClient).toBe(2_097_152);
+    expect(set?.ledgerBytesPerHome).toBe(DEFAULT_BOUNDS.ledgerBytesPerHome);
+    expect(DEFAULT_BOUNDS.newAnonymousViewers).toEqual({ count: 300, perMs: 3_600_000 });
+  });
+
+  it("refuses a bound it can't use, naming the key", () => {
+    for (const value of [
+      { draftBytesPerArtifact: 0 },
+      { slowReaderSeconds: 0 },
+      { wrongSecrets: { count: 0, per: "1m" } },
+      { liveKeysPerView: -1 },
+      { unknownBound: 1 },
+    ]) {
+      expect(bounds(value).refused, JSON.stringify(value)).toMatch(
+        /MOSTRA_REMOTE_CONFIG_INVALID: .*bounds/,
+      );
+    }
   });
 });

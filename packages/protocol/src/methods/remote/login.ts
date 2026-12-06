@@ -8,10 +8,18 @@ export interface RemoteLoginParams {
   /** The server's API origin. Default: the home's default server. */
   readonly server?: ServerOrigin;
   /**
-   * Makes this instance the account's default: the one chat-host authoring goes to (D165 item
-   * 1b). Without it, an account's first linked instance is its default.
+   * Asks the person approving to make this instance the account's default: the one chat-host
+   * authoring goes to (D165 item 1b). Since MT-08 only the person decides, by a box on the approval
+   * page; this request only says on that page that the machine asked. Nothing becomes the default
+   * unless the person ticks it.
    */
   readonly default?: boolean;
+  /**
+   * Lets this instance take remote MCP's authoring from the server (MT-08): building, verifying
+   * and publishing a chat app's pages here, which runs their code on this machine. Off unless given;
+   * a later `remote/login` without it turns it off. Only this machine sets it, never the server.
+   */
+  readonly authoring?: boolean;
   /** Makes a retry return the same sign-in. */
   readonly requestId?: string;
 }
@@ -39,6 +47,7 @@ const params: z.ZodType<RemoteLoginParams> = z
   .object({
     server: ServerOrigin.exactOptional(),
     default: z.boolean().exactOptional(),
+    authoring: z.boolean().exactOptional(),
     requestId: z.string().min(1).exactOptional(),
   })
   .register(wireRegistry, { id: "RemoteLoginParams" });

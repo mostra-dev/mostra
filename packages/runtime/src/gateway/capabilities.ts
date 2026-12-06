@@ -52,6 +52,8 @@ const SWEEP_INTERVAL_MS = 1_000;
  * a count by loading an entry URL.
  */
 export const FAILURE_LIMIT = 30;
+/** How many artifact and client pairs the guessing limit counts at once, at most (MT-08). */
+const FAILURE_KEYS_MAX = 50_000;
 const FAILURE_WINDOW_MS = 60_000;
 
 /** How long a session the browser no longer presents is kept: the cookie's own lifetime. */
@@ -250,6 +252,11 @@ const grantOf = (row: TokenRow): Grant => ({
 
 /** Options for {@link Capabilities}. */
 export interface CapabilitiesOptions {
+  /**
+   * Wrong secrets one client presents for one artifact before it waits (MT-08): a remote server's
+   * `bounds.wrongSecrets`; 30 a minute by default (D97 item 8).
+   */
+  readonly failureLimit?: { readonly count: number; readonly perMs: number };
   readonly ledger: Ledger;
   readonly log: Log;
   /** The home's capability key. */
@@ -280,6 +287,9 @@ export type StreamTicketPurpose = "stream" | "socket";
 
 /** The capability authority of one instance. */
 export class Capabilities {
+  /** Wrong secrets per client and artifact, and the window they count in (MT-08). */
+  readonly #failureCount: number;
+  readonly #failureWindowMs: number;
   readonly #ledger: Ledger;
   readonly #log: Log;
   readonly #key: Buffer;
@@ -312,6 +322,8 @@ export class Capabilities {
   readonly #touchIntervalMs: number;
 
   constructor(options: CapabilitiesOptions) {
+    this.#failureCount = options.failureLimit?.count ?? FAILURE_LIMIT;
+    this.#failureWindowMs = options.failureLimit?.perMs ?? FAILURE_WINDOW_MS;
     this.#ledger = options.ledger;
     this.#log = options.log;
     this.#key = options.key;
@@ -555,37 +567,67 @@ export class Capabilities {
   }
 
   /**
-   * A refusal, with its `Retry-After` seconds, while too many tokens for `artifactId` failed in the
-   * last minute (D97 item 8). One artifact's limit never holds another's links back.
+   * The guessing limit's key: the artifact (or `""` for none of this home) and the client that
+   * guessed (MT-08). One client's failures hold back only its own attempts: a valid link opened from
+   * anywhere else is never refused for them, so no one locks a page's visitors out by sending wrong
+   * secrets (AJ-04). On a remote server the client is the forwarded address, IPv6 by its /64.
    */
-  limited(artifactId: string): (Refusal & { readonly retryAfter: number }) | undefined {
+  #failureKey(artifactId: string, client: string | undefined): string {
+    return `${artifactId}\u0000${client ?? ""}`;
+  }
+
+  /**
+   * A refusal, with its `Retry-After` seconds, while too many tokens for `artifactId` failed in the
+   * last minute from `client` (D97 item 8, MT-08). One artifact's limit never holds another's links
+   * back, nor one client's another's.
+   */
+  limited(
+    artifactId: string,
+    client?: string,
+  ): (Refusal & { readonly retryAfter: number }) | undefined {
     const now = this.#now();
-    const failures = this.#failures.get(artifactId);
+    const key = this.#failureKey(artifactId, client);
+    const failures = this.#failures.get(key);
     if (!failures) return undefined;
-    while (failures.length > 0 && (failures[0] ?? 0) <= now - FAILURE_WINDOW_MS) failures.shift();
+    while (failures.length > 0 && (failures[0] ?? 0) <= now - this.#failureWindowMs)
+      failures.shift();
     if (failures.length === 0) {
-      this.#failures.delete(artifactId);
+      this.#failures.delete(key);
       return undefined;
     }
-    if (failures.length < FAILURE_LIMIT) return undefined;
-    const retry = Math.max(1, Math.ceil(((failures[0] ?? now) + FAILURE_WINDOW_MS - now) / 1000));
+    if (failures.length < this.#failureCount) return undefined;
+    const retry = Math.max(
+      1,
+      Math.ceil(((failures[0] ?? now) + this.#failureWindowMs - now) / 1000),
+    );
     return {
       ...refusal("MOSTRA_HYGIENE_RATE_LIMITED", `Too many failed attempts; retry in ${retry} s.`),
       retryAfter: retry,
     };
   }
 
-  /** Counts a failed token for `artifactId`; a token for no artifact of this home counts once, under `""`. */
-  #fail(artifactId: string): void {
+  /**
+   * Counts a failed token for `artifactId` from `client`; a token for no artifact of this home
+   * counts under `""`. The clients counted at once are bounded: past the bound the oldest key goes,
+   * so a flood of addresses costs memory no more than it gains them.
+   */
+  #fail(artifactId: string, client?: string): void {
     const known =
       artifactId !== "" &&
       this.#ledger.read((db) => db.get("SELECT 1 FROM artifact WHERE id = ?", artifactId)) !==
         undefined;
-    const key = known ? artifactId : "";
+    const key = this.#failureKey(known ? artifactId : "", client);
     const now = this.#now();
-    const failures = (this.#failures.get(key) ?? []).filter((at) => at > now - FAILURE_WINDOW_MS);
+    const failures = (this.#failures.get(key) ?? []).filter(
+      (at) => at > now - this.#failureWindowMs,
+    );
     failures.push(now);
-    this.#failures.set(key, failures);
+    this.#failures.delete(key);
+    this.#failures.set(key, failures.slice(-this.#failureCount));
+    while (this.#failures.size > FAILURE_KEYS_MAX) {
+      const oldest = this.#failures.keys().next().value as string;
+      this.#failures.delete(oldest);
+    }
   }
 
   /**
@@ -602,11 +644,12 @@ export class Capabilities {
     secret: unknown,
     artifactId: string,
     shellOrigin?: string | ((origin: string) => boolean),
+    client?: string,
   ): Grant | (Refusal & { readonly retryAfter?: number }) {
-    const limited = this.limited(artifactId);
+    const limited = this.limited(artifactId, client);
     if (limited) return limited;
     if (!looksLikeSecret(secret)) {
-      this.#fail(artifactId);
+      this.#fail(artifactId, client);
       return refusal(
         "MOSTRA_HYGIENE_TOKEN_INVALID",
         "The capability token isn't one Mostra minted.",
@@ -616,7 +659,7 @@ export class Capabilities {
       db.get<TokenRow>("SELECT * FROM token WHERE secret_hash = ?", hashSecret(secret)),
     );
     if (!row || row.artifact_id !== artifactId) {
-      this.#fail(artifactId);
+      this.#fail(artifactId, client);
       return refusal(
         "MOSTRA_HYGIENE_TOKEN_INVALID",
         "No capability token in this home matches this link.",
@@ -971,8 +1014,9 @@ export class Capabilities {
     artifactId: string,
     spend: boolean,
     shellOrigin?: string,
+    client?: string,
   ): Grant | (Refusal & { readonly retryAfter?: number }) {
-    const limited = this.limited(artifactId);
+    const limited = this.limited(artifactId, client);
     if (limited) return limited;
     this.#sweepTickets();
     const key = looksLikeSecret(ticket) ? hashSecret(ticket) : undefined;
@@ -980,7 +1024,7 @@ export class Capabilities {
     const entry = found && found.expires > this.#now() ? found : undefined;
     const grant = entry ? this.grant(entry.tokenId) : undefined;
     if (!entry || !grant || grant.artifactId !== artifactId) {
-      this.#fail(artifactId);
+      this.#fail(artifactId, client);
       return refusal(
         "MOSTRA_HYGIENE_TOKEN_INVALID",
         "The launch ticket is unknown, used or expired.",

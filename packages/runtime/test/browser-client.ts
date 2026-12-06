@@ -125,7 +125,14 @@ export class Browser {
   fetchJson(
     origin: string,
     path: string,
-    init: { method?: string; body?: unknown; csrf?: string; signal?: AbortSignal } = {},
+    init: {
+      method?: string;
+      body?: unknown;
+      csrf?: string;
+      signal?: AbortSignal;
+      /** Further headers, as a proxy in front would add them (`X-Forwarded-For`). */
+      headers?: Readonly<Record<string, string>>;
+    } = {},
   ): Promise<Answer> {
     const method = init.method ?? (init.body === undefined ? "GET" : "POST");
     return this.ask({
@@ -137,6 +144,7 @@ export class Browser {
         "sec-fetch-dest": "empty",
         ...(method === "GET" ? {} : { origin, "content-type": "application/json" }),
         ...(init.csrf ? { "x-mostra-csrf": init.csrf } : {}),
+        ...init.headers,
       },
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
       ...(init.signal ? { signal: init.signal } : {}),
@@ -186,6 +194,10 @@ export function send(ask: Ask): Promise<Answer> {
       },
       (res) => {
         const chunks: Buffer[] = [];
+        // An answer the server cut off fails its request, as a browser's fetch does, rather than
+        // waiting for an end that never comes.
+        res.on("error", reject);
+        res.on("aborted", () => reject(new Error("The server ended the answer before its end.")));
         res.on("data", (chunk: Buffer) => chunks.push(chunk));
         res.on("end", () => {
           const headers: Record<string, string[]> = {};

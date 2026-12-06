@@ -13,8 +13,18 @@ export interface RemoteLinkParams {
    * home, owner-only, like a refresh token; never logged.
    */
   readonly key: string;
-  /** Makes this instance the account's default: the one chat-host authoring goes to (D165 item 1b). */
+  /**
+   * Was: makes this instance the account's default. Since MT-08 a machine linked with an
+   * operator's key is never the default, so it never receives a chat app's authoring; `true` is
+   * refused (`MOSTRA_HOST_INVALID_PARAMS`) rather than ignored.
+   */
   readonly default?: boolean;
+  /**
+   * Whether chat apps may build pages on this machine (MT-08). A machine an operator's key links
+   * builds only pages that run nothing of their own outside a browser (`browser` authoring), never
+   * a page's own code; `false` turns even that off. Default: on.
+   */
+  readonly authoring?: boolean;
 }
 
 /** The result of `remote/link`: this home is linked to the server for the key's account. */
@@ -34,6 +44,7 @@ const params: z.ZodType<RemoteLinkParams> = z
     server: ServerOrigin,
     key: z.string().min(20).max(512),
     default: z.boolean().exactOptional(),
+    authoring: z.boolean().exactOptional(),
   })
   .register(wireRegistry, { id: "RemoteLinkParams" });
 
