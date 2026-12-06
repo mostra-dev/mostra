@@ -298,7 +298,7 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
       // down), nothing is set aside, and everything waits for it as before.
       const lined = row.port === "events" || row.port === "metering";
       const refused = (error as { permanent?: unknown } | null)?.permanent === true;
-      const othersTaken = (lastTaken.get(row.port) ?? 0) > Date.parse(failingSince);
+      const othersTaken = (lastTaken.get(row.port) ?? -1) >= Date.parse(failingSince);
       const reason = !lined
         ? undefined
         : refused
@@ -341,11 +341,12 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
       await Promise.resolve();
       try {
         for (;;) {
-          // The oldest rows of each ordered line, due or not: a line whose oldest delivery waits
-          // for its retry waits whole, so an operator sees a home's events in the order they
-          // happened, and one home's refused event holds back no other home's (MT-08). Invitations have no order: each waits for its own retry and none holds
-          // another back, so one home that can't build its links never stops the server's
-          // other invitations (Opus review 4).
+          // The oldest delivery of each ordered line, when it is due: a line whose oldest
+          // delivery waits for its retry waits whole, so an operator sees a home's events in the
+          // order they happened, and one home's refused event holds back no other home's, however
+          // many it has queued (MT-08). Invitations have no order: each waits for its own retry and
+          // none holds another back, so one home that can't build its links never stops the
+          // server's other invitations (Opus review 4).
           const due = new Date(now()).toISOString();
           type Row = {
             id: string;
@@ -354,39 +355,29 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
             attempts: number;
             next_attempt_at: string;
             failing_since: string | null;
+            line: string | null;
           };
           const rows = directory.read((db) => [
-            // Events in each home's order (MT-08): enough of the oldest that one home whose
-            // event the operator keeps refusing holds back only its own, never every home's.
             ...db.all<Row>(
-              "SELECT id, port, payload_json, attempts, next_attempt_at, failing_since FROM outbound WHERE port = 'events' AND set_aside_at IS NULL ORDER BY rowid LIMIT 500",
+              `SELECT o.id, o.port, o.payload_json, o.attempts, o.next_attempt_at, o.failing_since, o.line
+                 FROM outbound o
+                 JOIN (SELECT MIN(rowid) AS head FROM outbound
+                        WHERE port IN ('events', 'metering') AND set_aside_at IS NULL
+                        GROUP BY port, line) heads ON o.rowid = heads.head
+                WHERE o.next_attempt_at <= ?
+                ORDER BY o.rowid LIMIT 500`,
+              due,
             ),
             ...db.all<Row>(
-              "SELECT id, port, payload_json, attempts, next_attempt_at, failing_since FROM outbound WHERE port = 'metering' AND set_aside_at IS NULL ORDER BY rowid LIMIT 50",
-            ),
-            ...db.all<Row>(
-              "SELECT id, port, payload_json, attempts, next_attempt_at, failing_since FROM outbound WHERE port = 'invitations' AND next_attempt_at <= ? ORDER BY rowid LIMIT 50",
+              "SELECT id, port, payload_json, attempts, next_attempt_at, failing_since, line FROM outbound WHERE port = 'invitations' AND next_attempt_at <= ? ORDER BY rowid LIMIT 50",
               due,
             ),
           ]);
-          if (rows.every((row) => row.next_attempt_at > due)) return;
-          // What waits behind a delivery that waits: an event's own home's later events, the
-          // meter's later batches; an invitation, nothing.
-          const lineOf = (row: Row): string | undefined => {
-            if (row.port === "invitations") return undefined;
-            if (row.port !== "events") return row.port;
-            const home = (JSON.parse(row.payload_json) as { home?: unknown }).home;
-            return `events:${typeof home === "string" ? home : ""}`;
-          };
-          const blocked = new Set<string>();
-          let delivered = 0;
+          if (rows.length === 0) return;
+          // Each line's head is tried once a pass; the next pass reads what follows a head that
+          // went (or was set aside, which holds its line back no more).
+          let moved = 0;
           for (const row of rows) {
-            const line = lineOf(row);
-            if (line !== undefined && blocked.has(line)) continue;
-            if (row.next_attempt_at > due) {
-              if (line !== undefined) blocked.add(line);
-              continue;
-            }
             const before = row.attempts;
             await deliverOne(row);
             const still = directory.read((db) =>
@@ -395,12 +386,9 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
                 row.id,
               ),
             );
-            // One set aside holds its line back no more: what follows it goes now.
-            if (still && still.attempts > before && still.set_aside_at === null) {
-              if (line !== undefined) blocked.add(line);
-            } else delivered += 1;
+            if (!still || still.attempts === before || still.set_aside_at !== null) moved += 1;
           }
-          if (delivered === 0) return;
+          if (moved === 0) return;
         }
       } finally {
         dispatching = undefined;
@@ -593,11 +581,12 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
             : item.invitation;
       directory.write((db) =>
         db.run(
-          "INSERT OR IGNORE INTO outbound (id, port, payload_json, attempts, next_attempt_at) VALUES (?, ?, ?, 0, ?)",
+          "INSERT OR IGNORE INTO outbound (id, port, payload_json, attempts, next_attempt_at, line) VALUES (?, ?, ?, 0, ?, ?)",
           `${item.port}:${id}`,
           item.port,
           JSON.stringify(payload),
           new Date(now()).toISOString(),
+          item.port === "events" ? item.event.home : item.port === "metering" ? "metering" : null,
         ),
       );
       void dispatch();

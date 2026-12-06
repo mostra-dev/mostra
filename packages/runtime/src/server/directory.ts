@@ -320,6 +320,16 @@ export const SERVER_MIGRATIONS: readonly Migration[] = [
         ALTER TABLE outbound ADD COLUMN set_aside_reason TEXT
           CHECK (set_aside_reason IN ('refused', 'refused-while-others-delivered'));
       `);
+      // Each ordered delivery's line (MT-08): an event's home, or the meter's one line; an
+      // invitation has none. The dispatcher reads each line's oldest delivery through this index,
+      // so no number of one line's deliveries keeps another line's from being read.
+      db.exec(`
+        ALTER TABLE outbound ADD COLUMN line TEXT;
+        UPDATE outbound SET line = COALESCE(json_extract(payload_json, '$.home'), '')
+          WHERE port = 'events';
+        UPDATE outbound SET line = 'metering' WHERE port = 'metering';
+        CREATE INDEX outbound_line ON outbound (port, line) WHERE set_aside_at IS NULL;
+      `);
     },
   },
 ];

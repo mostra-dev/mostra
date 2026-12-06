@@ -2300,8 +2300,9 @@ const SEEDS: readonly Seed[] = [
     requirement: "CO-01",
     name: "one invitation whose home can't build its link holds back the server's others (Opus review 4)",
     file: "src/server/operator.ts",
-    from: '            if (row.port === "invitations") return undefined;\n',
-    to: "",
+    // Invitations as one ordered line: the oldest holds every other back.
+    from: "FROM outbound WHERE port = 'invitations' AND next_attempt_at <= ? ORDER BY rowid LIMIT 50",
+    to: "FROM outbound WHERE port = 'invitations' AND next_attempt_at <= ? AND rowid = (SELECT MIN(rowid) FROM outbound WHERE port = 'invitations') ORDER BY rowid LIMIT 50",
     check: unit("operator-invitations.test.ts", "hands over every other invitation"),
   },
   {
@@ -8681,8 +8682,9 @@ const SEEDS: readonly Seed[] = [
     requirement: "HO-09",
     name: "outbound events overtake the one that waits for its retry",
     file: "src/server/operator.ts",
-    from: "            if (row.next_attempt_at > due) {\n              if (line !== undefined) blocked.add(line);\n              continue;\n            }\n",
-    to: "            if (row.next_attempt_at > due) continue;\n",
+    // The oldest of each line is chosen whether due or not, so a later one never goes first.
+    from: "                        WHERE port IN ('events', 'metering') AND set_aside_at IS NULL",
+    to: "                        WHERE port IN ('events', 'metering') AND set_aside_at IS NULL AND next_attempt_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
     check: integration("operator.test.ts", "at least once"),
   },
   {
@@ -10633,8 +10635,8 @@ const SEEDS: readonly Seed[] = [
     requirement: "MT-08",
     name: "AJ-44: one home's refused event holds back every home's",
     file: "src/server/operator.ts",
-    from: '            return `events:${typeof home === "string" ? home : ""}`;',
-    to: '            return "events";',
+    from: "                        GROUP BY port, line) heads ON o.rowid = heads.head",
+    to: "                        GROUP BY port) heads ON o.rowid = heads.head",
     check: integration("storage-bounds.test.ts", "AJ-44"),
   },
   {
@@ -11036,7 +11038,7 @@ const SEEDS: readonly Seed[] = [
     requirement: "MT-08",
     name: "AJ-44: an event refused while the operator takes others holds its home back for ever",
     file: "src/server/operator.ts",
-    from: "      const othersTaken = (lastTaken.get(row.port) ?? 0) > Date.parse(failingSince);",
+    from: "      const othersTaken = (lastTaken.get(row.port) ?? -1) >= Date.parse(failingSince);",
     to: "      const othersTaken = false;",
     check: integration("storage-bounds.test.ts", "holds back only its own"),
   },
@@ -11044,8 +11046,8 @@ const SEEDS: readonly Seed[] = [
     requirement: "MT-08",
     name: "AJ-44: a set-aside event is tried again and again",
     file: "src/server/operator.ts",
-    from: "FROM outbound WHERE port = 'events' AND set_aside_at IS NULL ORDER BY rowid LIMIT 500",
-    to: "FROM outbound WHERE port = 'events' ORDER BY rowid LIMIT 500",
+    from: "                        WHERE port IN ('events', 'metering') AND set_aside_at IS NULL",
+    to: "                        WHERE port IN ('events', 'metering')",
     check: integration("storage-bounds.test.ts", "refuses for good"),
   },
   {
@@ -11079,6 +11081,14 @@ const SEEDS: readonly Seed[] = [
     from: "        if (!existsSync(target)) renameSync(scratch, target);",
     to: "        renameSync(scratch, target);",
     check: integration("binding.test.ts", "takes from it only what its own push asks for"),
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-44: a home with many events waiting behind a refused one hides every other home's",
+    file: "src/server/operator.ts",
+    from: "                        GROUP BY port, line) heads ON o.rowid = heads.head",
+    to: "                        GROUP BY port) heads ON o.rowid = heads.head",
+    check: ["--project", "unit", "test/unit/operator-events.test.ts"],
   },
 ];
 
