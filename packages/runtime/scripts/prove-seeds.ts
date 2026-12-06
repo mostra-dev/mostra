@@ -1647,6 +1647,14 @@ const SEEDS: readonly Seed[] = [
       "identity providers at every sign-in",
     ],
   },
+  {
+    requirement: "MT-09",
+    name: "request 18: the whiteboard offers to export an empty canvas, which logs an error",
+    file: "../kit/src/whiteboard.tsx",
+    from: "        saveAsImage: drawn,",
+    to: "        saveAsImage: true,",
+    check: integration("kit-libraries.test.ts", "Excalidraw"),
+  },
   // The review of #357: each finding's rule, planted where it is enforced.
   {
     requirement: "MT-09",
