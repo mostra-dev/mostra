@@ -4,6 +4,7 @@
  * network binding (`/host`, JSON-RPC over WebSocket with a bearer token) and version files
  * (`PUT /files/<sha256>`). Never on a user-content domain (D165 item 7).
  */
+
 import { createHash, randomBytes } from "node:crypto";
 import { createWriteStream, existsSync, renameSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -17,6 +18,7 @@ import { type WebSocket, WebSocketServer } from "ws";
 import { type ServerPages, themePageCsp } from "../gateway/index.ts";
 import type { Log } from "../log.ts";
 import { BINDING_SUBPROTOCOL, MAX_FRAME_BYTES, serveWebSocket } from "../protocol-server/index.ts";
+import { keepsAliveOnly } from "./activity.ts";
 import type { Authenticated, Authorization } from "./auth.ts";
 import { type Authorize, type BrowserSession, PROMPT_VALUES, pageRequest } from "./authorize.ts";
 import type { ClientAddresses, RateLimiter } from "./clients.ts";
@@ -852,7 +854,10 @@ export function createApi(options: ApiOptions): Api {
                 bindings.delete(ws);
                 bindingHomes.delete(ws);
               });
-              ws.on("message", () => {
+              // Only frames that carry work count: the heartbeat keeps the connection, never the home
+              // open, nor the operator's relay messages (#251).
+              ws.on("message", (frame, binary) => {
+                if (!binary && keepsAliveOnly(frame.toString())) return;
                 options.touch(who.homeId);
                 options.message?.(who.homeId);
               });

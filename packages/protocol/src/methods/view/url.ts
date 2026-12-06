@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { ArtifactRef } from "../../artifact.ts";
 import { CapabilityScope } from "../../capability.ts";
+import { Diagnostic } from "../../diagnostics/diagnostic.ts";
 import { Duration } from "../../duration.ts";
 import { TokenId, VersionId } from "../../ids.ts";
 import { Viewer, ViewerSpec } from "../../interaction.ts";
@@ -41,6 +42,12 @@ export interface CapabilityLink {
   readonly expiresAt?: string;
   /** The viewer the link acts for, when it was minted with one (D104). */
   readonly viewer?: Viewer;
+  /**
+   * What the caller should know about who can reach the page now (MT-09): a page that takes one
+   * answer in total, reachable by a second person or a public link, is
+   * `MOSTRA_SUBMIT_ONCE_SHARED`.
+   */
+  readonly warnings?: readonly Diagnostic[];
 }
 
 /** The result of `view/url`. */
@@ -54,6 +61,7 @@ export const CapabilityLink: z.ZodType<CapabilityLink> = z
     scopes: z.array(CapabilityScope).readonly(),
     expiresAt: z.iso.datetime().exactOptional(),
     viewer: Viewer.exactOptional(),
+    warnings: z.array(Diagnostic).readonly().exactOptional(),
   })
   .register(wireRegistry, {
     id: "CapabilityLink",

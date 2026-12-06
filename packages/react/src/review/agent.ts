@@ -1,9 +1,9 @@
 /// <reference lib="dom" />
 /**
- * The page's review agent (WP-20, ROUND-3 §8): what the shell's review overlay asks the page over
+ * The page's review agent: what the shell's review overlay asks the page over
  * the bridge, answered from the page's own DOM. `hitTest` describes what is under a point, in
  * every anchor layer; `locate` finds an anchor again; `track` keeps reporting where anchors are as
- * the page scrolls, resizes and changes. The overlay itself is the shell's (RV-04): what the page
+ * the page scrolls, resizes and changes. The overlay itself is the shell's: what the page
  * answers places pins and fills anchors, never shows, hides or makes a thread.
  *
  * Frames inside the page: a frame Mostra serves carries the injected agent (`answerParent`), which
@@ -12,7 +12,14 @@
  * its coordinates, its frame's selector and the crop.
  */
 import type { AnchorLayer, AnchorRect, ReviewAnchor } from "@mostra/protocol";
-import { cssPath, describe, describeSelection, resolveAnchor, selectionRange } from "./anchors.ts";
+import {
+  cssPath,
+  describe,
+  describeSelection,
+  resolveAnchor,
+  revealContext,
+  selectionRange,
+} from "./anchors.ts";
 import { anchorProviders } from "./registry.ts";
 
 /** The nested review protocol's message key: `{ [NESTED]: "hitTest" | "resolve" | "answer", id, … }`. */
@@ -37,7 +44,7 @@ export interface Located {
 /**
  * Whether a frame is one Mostra serves: its address is the page's own origin's, so it carries the
  * injected agent, whether it runs there or in an opaque origin the artifact's `sandbox` gives it.
- * Only such a frame is asked about a point or an anchor (WP-20's review, finding 7): a widget of
+ * Only such a frame is asked about a point or an anchor: a widget of
  * another site the artifact embeds answers for nothing and is told nothing of the anchor.
  */
 function servedFrame(frame: HTMLIFrameElement): boolean {
@@ -56,7 +63,7 @@ let asked = 0;
 /**
  * Asks a frame Mostra serves over the nested protocol; `undefined` when it isn't one, or doesn't
  * answer in time. An answer counts only from the frame's own window at the page's origin, or at the
- * opaque origin its sandbox gives it (`"null"`), never from a frame of another site (finding 7).
+ * opaque origin its sandbox gives it (`"null"`), never from a frame of another site.
  */
 function askFrame<T>(
   frame: HTMLIFrameElement,
@@ -100,7 +107,7 @@ function sameOriginDocument(frame: HTMLIFrameElement): Document | undefined {
 
 /**
  * The CSS selector of a frame element in its document: a unique path, as CSS reads it, which an
- * agent reading results can use as it is (WP-20's review, finding 10).
+ * agent reading results can use as it is.
  */
 function frameSelector(frame: HTMLIFrameElement): string {
   return cssPath(frame);
@@ -136,8 +143,8 @@ function placeOf(view: Window): Pick<ReviewAnchor, "viewport" | "scroll"> {
 }
 
 /**
- * The words the viewer selected, as a hit: their anchor, and their box in the document's viewport
- * (WP-20, after Mirza's review). Empty when nothing is selected.
+ * The words the viewer selected, as a hit: their anchor, and their box in the document's viewport.
+ * Empty when nothing is selected.
  */
 export function selectionHit(doc: Document): Hit {
   const view = doc.defaultView;
@@ -257,9 +264,29 @@ export async function locate(doc: Document, anchor: ReviewAnchor): Promise<Locat
   };
 }
 
-/** Scrolls an anchor's place to the middle of the viewport; answers whether it was found. */
+/** Waits for the page to render what a change asked for: two frames, so React has committed. */
+function rendered(view: Window): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = view.setTimeout(resolve, 250);
+    view.requestAnimationFrame(() =>
+      view.requestAnimationFrame(() => {
+        view.clearTimeout(timer);
+        resolve();
+      }),
+    );
+  });
+}
+
+/**
+ * Scrolls an anchor's place to the middle of the viewport; answers whether it was found. A place in
+ * a container that isn't shown is shown first, as a person would show it (its tab chosen, its
+ * `details` opened, #250), so opening a thread, and its crop, bring the place back.
+ */
 export async function scrollTo(doc: Document, anchor: ReviewAnchor): Promise<Located> {
   const view = doc.defaultView;
+  if (view && anchor.context && (anchor.frames ?? []).length === 0) {
+    if (revealContext(doc, anchor.context)) await rendered(view);
+  }
   const placed = await locate(doc, anchor);
   if (!view || !placed.rect || placed.layer === "none") return placed;
   const top =
@@ -374,15 +401,25 @@ const SELECTION_SETTLE_MS = 150;
 
 /**
  * Follows the words the viewer selects in `doc`: `tell` hears their box in the viewport as it
- * settles, and nothing once the selection ends (WP-20, after Mirza's review). Words typed into a
+ * settles, and nothing once the selection ends. Words typed into a
  * field are the viewer's own answer, not the page's, and are never offered.
  */
-export function watchSelections(doc: Document, tell: (rect?: AnchorRect) => void): void {
+export function watchSelections(
+  doc: Document,
+  tell: (rect?: AnchorRect) => void,
+  /** Whether a pointer is down in the page as this starts: the drag that made the first selection. */
+  pressedAtStart = false,
+): void {
   const view = doc.defaultView;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let shown = false;
+  // While a pointer is down the viewer is still choosing the words: the shell hears of them once
+  // the pointer comes up, so its button stands where the selection ended and stays there while the
+  // pointer travels to it.
+  let pressed = pressedAtStart;
   const check = (): void => {
     timer = undefined;
+    if (pressed) return;
     const selection = doc.getSelection();
     const active = doc.activeElement;
     const typing =
@@ -411,6 +448,21 @@ export function watchSelections(doc: Document, tell: (rect?: AnchorRect) => void
     if (timer !== undefined) clearTimeout(timer);
     timer = setTimeout(check, SELECTION_SETTLE_MS);
   };
+  doc.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (event.isPrimary) pressed = true;
+    },
+    { capture: true, passive: true },
+  );
+  const up = (): void => {
+    if (!pressed) return;
+    pressed = false;
+    later();
+  };
+  view?.addEventListener("pointerup", up, { capture: true, passive: true });
+  view?.addEventListener("pointercancel", up, { capture: true, passive: true });
+  view?.addEventListener("blur", up);
   doc.addEventListener("selectionchange", later);
   // A selection moves with the page under it.
   view?.addEventListener("scroll", () => (shown ? later() : undefined), { passive: true });
@@ -422,8 +474,7 @@ export function watchSelections(doc: Document, tell: (rect?: AnchorRect) => void
 const CROP_HIGHLIGHT = "mostra-crop";
 
 /**
- * Marks the words a selection anchor names the way a selection looks, for its crop (WP-20, after
- * Mirza's review): exactly those words, part of a line too, where a box would cover whole lines.
+ * Marks the words a selection anchor names the way a selection looks, for its crop: exactly those words, part of a line too, where a box would cover whole lines.
  * `false` when the words aren't found or the browser has no CSS Custom Highlight API.
  */
 export function highlightSelection(doc: Document, anchor: ReviewAnchor): boolean {

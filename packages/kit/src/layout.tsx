@@ -6,7 +6,7 @@
  * `--stack-gap`, `--section-*`, `--figure*`), so a page that composes these looks like its theme
  * in every theme, and a theme's change reaches it. Ordinary React on plain elements, the same in
  * either base; every part takes `className`, and `mostra add mostra-layout` copies it into the
- * artifact for editing, where the copy then wins (D68).
+ * artifact for editing, where the copy then wins.
  */
 
 import { InsidePage } from "@mostra/kit/page-context";
@@ -56,7 +56,7 @@ export function Page({
       className={cn(
         "mx-auto flex w-full flex-col gap-(--stack-gap) px-5 py-(--page-pad) sm:px-8",
         // Blocks span the column, links among them; a button keeps its own width (#242, and the
-        // Opus review of WP-19, finding 8: a link card placed in the page still spans it).
+        // a link card placed in the page still spans it).
         "[&>:is(button,[data-slot=button],[data-slot=button-group])]:self-start",
         WIDTHS[width],
         className,

@@ -768,6 +768,7 @@ export interface CapabilityLink {
     readonly tokenId: string;
     readonly url: string;
     readonly viewer?: Viewer;
+    readonly warnings?: readonly Diagnostic[];
 }
 
 // @public
@@ -1157,6 +1158,9 @@ export interface DepsAddResult {
 }
 
 // @public
+export function describeLimit(figures: LimitFigures): string;
+
+// @public
 export function deserializeAll(batches: readonly unknown[], options?: ValueReaderOptions): Promise<unknown>;
 
 // @public
@@ -1212,6 +1216,7 @@ export interface Diagnostic {
     readonly docs: string;
     readonly fix?: DiagnosticFix;
     readonly hint?: string;
+    readonly limit?: LimitFigures;
     readonly location?: DiagnosticLocation;
     readonly message: string;
     readonly phase: DiagnosticPhase;
@@ -1238,6 +1243,7 @@ export interface DiagnosticDetails {
     readonly count?: number;
     readonly fix?: DiagnosticFix;
     readonly hint?: string;
+    readonly limit?: LimitFigures;
     readonly location?: DiagnosticLocation;
     readonly message: string;
 }
@@ -1621,6 +1627,7 @@ export type FieldScope = "viewer" | "artifact";
 // @public
 export interface FieldsParams {
     readonly fields: readonly FieldRegistration[];
+    readonly journal?: "memory";
     readonly save: SaveState;
     readonly unsaved: boolean;
 }
@@ -1666,6 +1673,9 @@ export interface FollowRequest {
 
 // @public
 export const FollowRequest: z.ZodType<FollowRequest>;
+
+// @public
+export function formatAmount(value: number, unit: LimitFigures["unit"]): string;
 
 // @public
 export type Frame = {
@@ -2212,6 +2222,18 @@ export interface LicensePolicy {
 
 // @public
 export const LicensePolicy: z.ZodType<LicensePolicy>;
+
+// @public
+export interface LimitFigures {
+    readonly limit: number;
+    readonly name: string;
+    readonly requested: number;
+    readonly unit: "bytes" | "count";
+    readonly used: number;
+}
+
+// @public
+export const LimitFigures: z.ZodType<LimitFigures>;
 
 // @public
 export class LineSplitter {
@@ -3213,6 +3235,7 @@ export interface PublishReceipt {
     readonly url?: string;
     readonly version: number;
     readonly versionId: string;
+    readonly warnings?: readonly Diagnostic[];
 }
 
 // @public
@@ -3678,6 +3701,19 @@ export interface ResultComment {
             readonly served: boolean;
         }[];
         readonly label?: string;
+        readonly stable?: {
+            readonly kind: "field" | "anchor";
+            readonly id: string;
+            readonly value?: string;
+            readonly index?: number;
+            readonly tag?: string;
+            readonly up?: number;
+        };
+        readonly context?: {
+            readonly kind: "tab" | "details" | "named";
+            readonly label: string;
+            readonly index?: number;
+        };
     };
     readonly crop: {
         readonly path: string;
@@ -3834,6 +3870,11 @@ export const REVIEW_TRACK_MAX = 2e3;
 export interface ReviewAnchor {
     readonly appearance?: "light" | "dark";
     readonly candidateId?: string;
+    readonly context?: {
+        readonly kind: "tab" | "details" | "named";
+        readonly label: string;
+        readonly index?: number;
+    };
     readonly frames?: readonly {
         readonly selector: string;
         readonly served: boolean;
@@ -3862,6 +3903,14 @@ export interface ReviewAnchor {
     readonly slide?: {
         readonly index: number;
         readonly step: number;
+    };
+    readonly stable?: {
+        readonly kind: "field" | "anchor";
+        readonly id: string;
+        readonly value?: string;
+        readonly index?: number;
+        readonly tag?: string;
+        readonly up?: number;
     };
     readonly time?: number;
     readonly viewport?: {
@@ -4107,6 +4156,7 @@ export interface RosterAddParams {
 export interface RosterAddResult {
     readonly links: readonly RespondentLink[];
     readonly roster: Roster;
+    readonly warnings?: readonly Diagnostic[];
 }
 
 // @public
@@ -4554,6 +4604,7 @@ export interface ShareStartParams {
     readonly requestId?: string;
     readonly respondents?: readonly RespondentSpec[];
     readonly scopes?: readonly CapabilityScope[];
+    readonly searchPath?: string;
     readonly server?: string;
     readonly state?: "carry" | "hosted";
     readonly ttl?: Duration;
@@ -4565,6 +4616,7 @@ export interface ShareStartParams {
 export type ShareStartResult = Share & {
     readonly url: string;
     readonly respondents?: readonly RespondentLink[];
+    readonly warnings?: readonly Diagnostic[];
 };
 
 // @public
@@ -4775,7 +4827,7 @@ export const SubmitChannel: z.ZodType<SubmitChannel>;
 export type SubmitDiagnosticCode = (typeof submitDiagnosticCodes)[number];
 
 // @public
-export const submitDiagnosticCodes: readonly ["MOSTRA_SUBMIT_ALREADY", "MOSTRA_SUBMIT_REVISION_MOVED", "MOSTRA_SUBMIT_POLICY_NONE", "MOSTRA_SUBMIT_NOT_FOUND", "MOSTRA_SUBMIT_VIEW_INVALID", "MOSTRA_SUBMIT_SIGNAL_INVALID", "MOSTRA_SUBMIT_CHANNEL_DENIED", "MOSTRA_SUBMIT_BLOCKED", "MOSTRA_SUBMIT_PAUSED"];
+export const submitDiagnosticCodes: readonly ["MOSTRA_SUBMIT_ALREADY", "MOSTRA_SUBMIT_REVISION_MOVED", "MOSTRA_SUBMIT_POLICY_NONE", "MOSTRA_SUBMIT_NOT_FOUND", "MOSTRA_SUBMIT_VIEW_INVALID", "MOSTRA_SUBMIT_SIGNAL_INVALID", "MOSTRA_SUBMIT_CHANNEL_DENIED", "MOSTRA_SUBMIT_BLOCKED", "MOSTRA_SUBMIT_PAUSED", "MOSTRA_SUBMIT_ONCE_SHARED", "MOSTRA_SUBMIT_ONCE_UNSCOPED"];
 
 // @public
 export interface SubmitRequest {

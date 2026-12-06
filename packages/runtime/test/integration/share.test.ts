@@ -5,7 +5,14 @@
  * responses as quick tunnels do). The real tools are exercised by the external checks
  * (`test/external`, PROGRESS-WP-13).
  */
-import { mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +21,7 @@ import { MutationId } from "@mostra/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Answer, Browser, type Opened, openLink, parseLink, raw } from "../browser-client.ts";
 import { GatewayHome, ok, type Receipt, refused } from "../gateway-home.ts";
-import { connectTo, initializeParams } from "../support.ts";
+import { connectTo, initializeParams, tempDir } from "../support.ts";
 
 const TUNNELS = fileURLToPath(new URL("../../../conformance/tunnels/", import.meta.url));
 const REV = "/_mostra/v/2026-10-15";
@@ -621,6 +628,44 @@ describe("share lifecycles the GPT review of WP-13 found", () => {
 });
 
 describe("shares that can't start", () => {
+  // A shell script stands in for the tool; Windows runs the same lookup with its own suffix.
+  it.skipIf(process.platform === "win32")(
+    "finds cloudflared on the caller's PATH, and names every place it looked when it can't (#319)",
+    async () => {
+      // A `cloudflared` only the caller's PATH holds: it records that it ran, then fails, so no
+      // tunnel is ever opened; the daemon's own PATH lacks it, and the machine's installed tools
+      // are left out of the lookup.
+      const bin = tempDir("caller-path");
+      const ran = join(bin, "ran.txt");
+      const tool = join(bin, "cloudflared");
+      writeFileSync(tool, `#!/bin/sh\necho "$@" > "${ran}"\nexit 1\n`);
+      chmodSync(tool, 0o755);
+      const gateway = new GatewayHome();
+      await gateway.start({
+        env: { PATH: "/usr/bin:/bin", MOSTRA_TEST_TOOLS_PATH_ONLY: "1" },
+      });
+      try {
+        const receipt = await gateway.publish("single-tsx", "page.tsx");
+        const share = (searchPath: string) =>
+          gateway.client.call("share/start", {
+            artifact: { artifactId: receipt.artifactId },
+            via: "cloudflare",
+            searchPath,
+          });
+        const missing = await share("/nonexistent/caller/bin");
+        expect(refused(missing)).toBe("MOSTRA_SHARE_TOOL_MISSING");
+        expect(missing.error?.data.message).toContain("/nonexistent/caller/bin");
+        expect(missing.error?.data.message).toContain("/usr/bin");
+        const found = await share(`${bin}:/nonexistent/caller/bin`);
+        expect(refused(found)).not.toBe("MOSTRA_SHARE_TOOL_MISSING");
+        expect(existsSync(ran)).toBe(true);
+      } finally {
+        await gateway.stop();
+      }
+    },
+    120_000,
+  );
+
   it("names the missing tool and how to install it", async () => {
     const gateway = new GatewayHome();
     await gateway.start({

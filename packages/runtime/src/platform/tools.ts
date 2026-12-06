@@ -85,8 +85,13 @@ function findTool(
       if (executable(candidate)) return candidate;
     }
   }
+  // Tests keep a machine's own installed tools out of the lookup, so nothing real ever runs.
+  if (env[PATH_ONLY_VARIABLE] === "1") return undefined;
   return usualLocations(tool, env).find(executable);
 }
+
+/** Looks a tool up on `PATH` only, never where it is usually installed (tests, #319). */
+const PATH_ONLY_VARIABLE = "MOSTRA_TEST_TOOLS_PATH_ONLY";
 
 /** How a tool runs: its executable and the arguments before the tool's own. */
 export interface ToolCommand {

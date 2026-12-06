@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * A button that runs an action (D54, D185 item 8): it shows the run's state while it runs and,
+ * A button that runs an action: it shows the run's state while it runs and,
  * where no server runs the action (an export of the page), it shows itself unavailable where it
  * sits, disabled with the reason beside it, instead of failing when someone presses it.
  *
@@ -14,7 +14,7 @@
  * ```
  *
  * Ordinary React on the theme's tokens, the same in either base; it takes `className`, and
- * `mostra add mostra-action` copies it into the artifact for editing (D68, KT-10).
+ * `mostra add mostra-action` copies it into the artifact for editing.
  */
 
 import type { ActionHandle } from "@mostra/react";

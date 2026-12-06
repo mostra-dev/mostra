@@ -1,9 +1,9 @@
 /**
  * Unpacking a downloaded archive (RT-01) into a new, empty directory. Only regular files,
  * directories and symbolic links are accepted, all under the archive's one top directory, which is
- * stripped; an entry's path must be relative, with no `..`, `.` or empty part and no backslash
- * (nor, on Windows, a colon; node-tar reads a backslash there as a separator, so its parts are
- * judged as separate ones), and no path may appear twice. Links are made only after every file
+ * stripped; an entry's path must be relative, with no `..`, `.` or empty part and no backslash on
+ * any platform (nor, on Windows, a colon: tar 8's parser hands paths over as the archive holds
+ * them, MT-10), and no path may appear twice. Links are made only after every file
  * and directory is written, and after every link's own directory, so no write and no link ever
  * goes through one. Setup then checks the whole tree
  * against the bundle's file list (`checkTree`), which refuses any file or link it doesn't list and
@@ -11,15 +11,18 @@
  * Windows archive holds no links at all (D153): one that does is refused, since its junctions are
  * made by setup, from `files.json`.
  *
- * The files are written synchronously as node-tar's parser reads them. node-tar's own `x` checks
+ * The files are written synchronously as node-tar's parser reads them (tar 8's pull parser, fed the
+ * decompressed archive, MT-10; tar 8's own readers would also bound the decompression ratio, which
+ * a pinned archive, checked by its SHA-256 first, doesn't need). node-tar's own `extract` checks
  * and clobbers what each path already holds, and on Windows writes one entry at a time; into an
  * empty directory none of that is needed, and a first install wrote its ~50,000 files 4 to 10
  * times slower for it: 6 minutes on Windows arm64 (#88, VERIFIED_FACTS, MT-02).
  */
 import { closeSync, createReadStream, mkdirSync, openSync, symlinkSync, writeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { createGunzip } from "node:zlib";
 import { createDiagnostic, RpcError } from "@mostra/protocol";
-import { Parser, type ReadEntry } from "tar";
+import { Parser } from "tar";
 
 const FILES = new Set(["File", "OldFile", "ContiguousFile"]);
 
@@ -111,86 +114,137 @@ async function unpack(archive: string, root: string, top: string, refuseLinks: b
       ),
     );
 
+  // tar 8's parser is pulled (MT-10): each chunk of the decompressed archive is pushed, then its
+  // events are taken until it needs more, so every write happens in the order the archive holds.
   const parser = new Parser({ strict: true });
-  parser.on("entry", (entry: ReadEntry) => {
-    const type = String(entry.type);
-    if (failure !== undefined) return entry.resume();
-    const parts = entryParts(entry.path, top, windows);
-    if (typeof parts === "string") {
-      refuse(entry.path, type, parts);
-      return entry.resume();
-    }
-    const path = parts.length === 0 ? root : join(root, ...parts);
-    // Windows and macOS keep one file for names that differ only in case or (macOS) in Unicode
-    // normalization, so those are the same path there.
-    const key =
-      windows || process.platform === "darwin" ? path.normalize("NFC").toLowerCase() : path;
-    if (parts.length > 0 && seen.has(key)) {
-      refuse(entry.path, type, "its path appears twice");
-      return entry.resume();
-    }
-    seen.add(key);
-    try {
-      if (type === "Directory") {
-        entry.resume();
-        ensureDir(path);
-      } else if (type === "SymbolicLink" && parts.length > 0) {
-        entry.resume();
-        if (refuseLinks) refuse(entry.path, type, "a Windows bundle's links are made by setup");
-        else if (!entry.linkpath) refuse(entry.path, type, "it links to nothing");
-        else links.push({ path, target: entry.linkpath });
-      } else if (FILES.has(type) && parts.length > 0) {
-        ensureDir(dirname(path));
-        // A new file only (`wx`): nothing that was there before, a link least of all, is written to.
-        const fd = openSync(path, "wx", (entry.mode ?? 0) & 0o111 ? 0o755 : 0o644);
-        open = fd;
-        entry.on("data", (chunk: Buffer) => {
-          if (failure !== undefined) return;
-          try {
-            let at = 0;
-            while (at < chunk.length) at += writeSync(fd, chunk, at);
-          } catch (error) {
-            fail(error);
-          }
-        });
-        entry.on("end", () => {
+  /** The file being written, while its body's events come. */
+  let writing: number | undefined;
+  let ended = false;
+  const take = (): void => {
+    for (let event = parser.next(); event !== undefined; event = parser.next()) {
+      if (event.type === "end") {
+        ended = true;
+        return;
+      }
+      if (event.type === "body") {
+        if (writing === undefined || failure !== undefined) continue;
+        try {
+          const data = event.data;
+          let at = 0;
+          while (at < data.length) at += writeSync(writing, data, at);
+        } catch (error) {
+          fail(error);
+        }
+        continue;
+      }
+      if (event.type === "entryEnd") {
+        if (writing !== undefined) {
+          const fd = writing;
+          writing = undefined;
           open = undefined;
           try {
             closeSync(fd);
           } catch (error) {
             fail(error);
           }
+        }
+        continue;
+      }
+      const entry = event.entry;
+      const type = String(entry.type);
+      if (failure !== undefined) continue;
+      const parts = entryParts(entry.path, top, windows);
+      if (typeof parts === "string") {
+        refuse(entry.path, type, parts);
+        continue;
+      }
+      const path = parts.length === 0 ? root : join(root, ...parts);
+      // Windows and macOS keep one file for names that differ only in case or (macOS) in Unicode
+      // normalization, so those are the same path there.
+      const key =
+        windows || process.platform === "darwin" ? path.normalize("NFC").toLowerCase() : path;
+      if (parts.length > 0 && seen.has(key)) {
+        refuse(entry.path, type, "its path appears twice");
+        continue;
+      }
+      seen.add(key);
+      try {
+        if (type === "Directory") {
+          ensureDir(path);
+        } else if (type === "SymbolicLink" && parts.length > 0) {
+          if (refuseLinks) refuse(entry.path, type, "a Windows bundle's links are made by setup");
+          else if (!entry.linkpath) refuse(entry.path, type, "it links to nothing");
+          else links.push({ path, target: entry.linkpath });
+        } else if (FILES.has(type) && parts.length > 0) {
+          ensureDir(dirname(path));
+          // A new file only (`wx`): nothing that was there before, a link least of all, is written to.
+          writing = openSync(path, "wx", (entry.mode ?? 0) & 0o111 ? 0o755 : 0o644);
+          open = writing;
+        } else {
+          refuse(entry.path, type, "a bundle holds only files, directories and links");
+        }
+      } catch (error) {
+        if (collides(error))
+          refuse(
+            entry.path,
+            type,
+            "its path meets another entry's, as this file system names them",
+          );
+        else fail(error);
+      }
+    }
+  };
+  // The parser throws at a damaged header or a cut-off archive (strict), and the decompressor at a
+  // bad gzip stream: both are the archive's. Reading the file failing is the disk's.
+  const parse = (step: () => void): void => {
+    try {
+      step();
+    } catch (error) {
+      fail(
+        new ArchiveRefused(
+          `The runtime bundle's archive couldn't be read: ${(error as Error).message}`,
+        ),
+      );
+    }
+  };
+  const source = createReadStream(archive, { highWaterMark: 1024 * 1024 });
+  const gunzip = createGunzip();
+  source.on("error", (error) => gunzip.destroy(error));
+  source.pipe(gunzip);
+  try {
+    try {
+      for await (const chunk of gunzip) {
+        parse(() => {
+          parser.push(chunk as Buffer);
+          take();
         });
-      } else {
-        refuse(entry.path, type, "a bundle holds only files, directories and links");
-        entry.resume();
+        if (failure !== undefined) break;
       }
     } catch (error) {
-      if (collides(error))
-        refuse(entry.path, type, "its path meets another entry's, as this file system names them");
-      else fail(error);
-      entry.resume();
-    }
-  });
-  // A parser error (a damaged header, a bad gzip stream) is the archive's: it settles the wait
-  // rather than rejecting a promise nobody awaits yet.
-  const ended = new Promise<void>((done) => {
-    parser.on("end", done);
-    parser.on("error", (error: Error) => {
-      fail(new ArchiveRefused(`The runtime bundle's archive couldn't be read: ${error.message}`));
-      done();
-    });
-  });
-  try {
-    for await (const chunk of createReadStream(archive, { highWaterMark: 1024 * 1024 })) {
-      parser.write(chunk as Buffer);
-      if (failure !== undefined) break;
+      const code = (error as NodeJS.ErrnoException).code;
+      fail(
+        typeof code === "string" && code.startsWith("Z_")
+          ? new ArchiveRefused(
+              `The runtime bundle's archive couldn't be read: ${(error as Error).message}`,
+            )
+          : error,
+      );
     }
     if (failure === undefined) {
-      parser.end();
-      await ended;
+      parse(() => {
+        parser.end();
+        take();
+      });
+      if (failure === undefined && !ended)
+        fail(
+          new ArchiveRefused(
+            "The runtime bundle's archive couldn't be read: it ends before its end.",
+          ),
+        );
     }
   } finally {
+    source.destroy();
+    gunzip.destroy();
     if (open !== undefined) closeSync(open);
   }
   if (failure !== undefined) throw failure;

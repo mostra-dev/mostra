@@ -1,5 +1,5 @@
 /**
- * The frame's service worker in worker mode (D70, D158 item 5): where the shell and the artifact
+ * The frame's service worker in worker mode: where the shell and the artifact
  * are two sites, Mostra's own service worker at `/` signs every request of the frame with its
  * session. An artifact's own worker can't run there: its script is fetched without the session
  * (a browser adds nothing to that request), and a page it controlled would send requests no

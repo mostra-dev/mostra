@@ -261,6 +261,93 @@ describe("useField (D52)", () => {
   });
 });
 
+describe("one field ID used twice (MT-09, #233)", () => {
+  function Embed(props: { readonly label: string; readonly testid: string }) {
+    // Each question declares the shared field its own way: its own label, its own options.
+    const [value, setValue] = useField("q.embed", "", {
+      label: props.label,
+      options: [{ value: "yes" }, { value: "no" }],
+    });
+    return (
+      <div>
+        <span data-testid={`${props.testid}-value`}>{value}</span>
+        <button type="button" data-testid={props.testid} onClick={() => setValue("yes")} />
+      </div>
+    );
+  }
+
+  it("two declarations, each with its own label and options, share one value and render once", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      let renders = 0;
+      function Page() {
+        renders += 1;
+        return (
+          <div>
+            <span data-testid="ready" />
+            <Embed label="Embed it in the first section?" testid="first" />
+            <Embed label="Embed it here too?" testid="second" />
+          </div>
+        );
+      }
+      const page = await render(<Page />);
+      // The page settles: no render loop (React's "Maximum update depth exceeded", #185).
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const settled = renders;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(renders).toBe(settled);
+      page.click("second");
+      await vi.waitFor(() => expect(page.text("first-value")).toBe("yes"));
+      expect(page.text("second-value")).toBe("yes");
+      await vi.waitFor(() =>
+        expect(page.gateway.docs.viewer.fields.get("q.embed")?.value).toBe("yes"),
+      );
+      // Once the write is answered the page says saved, with both mounts of the field (#148).
+      await vi.waitFor(() => expect(page.store.pageSave()).toBe("saved"));
+      expect(page.store.unsaved()).toBe(false);
+      // One registration, its first mount's declaration.
+      expect(page.store.registrations().filter((one) => one.id === "q.embed")).toEqual([
+        expect.objectContaining({ label: "Embed it in the first section?" }),
+      ]);
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it("two declarations of another initial type say so on the console, naming the ID and both", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      function Count() {
+        const [count] = useField<number>("q.embed", 0, { label: "How many?" });
+        return <span data-testid="count">{count}</span>;
+      }
+      function Page() {
+        return (
+          <div>
+            <span data-testid="ready" />
+            <Embed label="Embed it?" testid="first" />
+            <Count />
+          </div>
+        );
+      }
+      await render(<Page />);
+      await vi.waitFor(() =>
+        expect(errors).toHaveBeenCalledWith(
+          expect.stringMatching(
+            /the field "q\.embed" is declared twice in different ways: useField\("q\.embed", string\) labelled "Embed it\?" and useField\("q\.embed", number\) labelled "How many\?"/,
+          ),
+        ),
+      );
+      expect(errors.mock.calls.filter(([text]) => String(text).includes("q.embed"))).toHaveLength(
+        1,
+      );
+    } finally {
+      errors.mockRestore();
+    }
+  });
+});
+
 describe("asynchronous validation (GPT review finding 14)", () => {
   it("blocks while a Standard Schema checks asynchronously, and a submit waits for its answer", async () => {
     // Every check started (StrictMode renders twice) answers together.

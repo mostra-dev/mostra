@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The client side of `"use server"` functions (D19 seam 2, D54). The builder compiles every export
+ * The client side of `"use server"` functions. The builder compiles every export
  * of a `"use server"` module in client code into a server reference: a function that carries the
  * server function's ID and hands the call to the page's runtime, as React's own server references
  * hand theirs to the callback `setServerCallback` installs. The runtime calls Mostra (a plain

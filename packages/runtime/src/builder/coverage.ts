@@ -55,14 +55,19 @@ function escapeRegExp(text: string): string {
 /**
  * Whether a version with this coverage covers a draft field ID (D109). A version without
  * coverage (built before WP-07) covers everything, as does an open one. Only entries that may be
- * viewer-scoped count: an artifact-scoped field never lives in a draft.
+ * viewer-scoped count, unless `scopes` is `"all"`: an artifact-scoped field never lives in a
+ * draft, but a version that stops using one has removed it all the same (verify's regression check,
+ * MT-09, #260).
  */
-export function coverageMatcher(coverage: FieldCoverage | undefined): (fieldId: string) => boolean {
+export function coverageMatcher(
+  coverage: FieldCoverage | undefined,
+  scopes: "drafts" | "all" = "drafts",
+): (fieldId: string) => boolean {
   if (coverage === undefined || coverage.open) return () => true;
   const ids = new Set<string>();
   const templates: RegExp[] = [];
   for (const entry of coverage.entries) {
-    if (entry.scope === "artifact") continue;
+    if (entry.scope === "artifact" && scopes === "drafts") continue;
     if (entry.id !== undefined) ids.add(entry.id);
     else if (entry.template !== undefined) {
       templates.push(new RegExp(`^${entry.template.map(escapeRegExp).join("[\\s\\S]*")}$`));

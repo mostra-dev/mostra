@@ -22,8 +22,8 @@
 
 ## Decisions
 
-- **M121** (2026-12-04T18:57Z): Mirza's answers to the session's questions: the candidate and the next releases stay below 1.0 (0.24.0, then 0.24.x or 0.25.0), and 1.0 comes at the very end with the release notes, which wait in a scratch folder until then; two pull requests (the supply chain first, the README and the release notes after MT-08 and MT-09); the dependency updates as the session judges most robust; the README's picture and clip come from him at the end; `mostradev.com/use` will be live before the launch; he runs the review of the first pull request.
-- **M122** (2026-12-05T13:53Z): the merge queue's check timeout rises to 360 minutes rather than paid Blacksmith runners ("I can't afford paid Blacksmith"); applied with `tools/github/settings.ts apply` and committed in `.github/rulesets/main.json`.
+- **M122** (2026-12-04T18:57Z): Mirza's answers to the session's questions: the candidate and the next releases stay below 1.0 (0.24.0, then 0.24.x or 0.25.0), and 1.0 comes at the very end with the release notes, which wait in a scratch folder until then; two pull requests (the supply chain first, the README and the release notes after MT-08 and MT-09); the dependency updates as the session judges most robust; the README's picture and clip come from him at the end; `mostradev.com/use` will be live before the launch; he runs the review of the first pull request.
+- **M123** (2026-12-05T13:53Z): the merge queue's check timeout rises to 360 minutes rather than paid Blacksmith runners ("I can't afford paid Blacksmith"); applied with `tools/github/settings.ts apply` and committed in `.github/rulesets/main.json`.
 - **D191** (items 1 to 6): the scope and order, each dependency update on its own, the advisories check and `osv-scanner.toml`'s policy, keyless signed tags, the provenance on the release, and how anyone checks a release.
 
 ## What was built
@@ -40,7 +40,7 @@
 | The npm smoke tests' failure message | `packages/bundle/scripts/npm-smoke.sh`, `npm-old-node.sh` | `tail -n 20`: Git for Windows' tail refused the obsolete `tail -20` with two files, and #145's Windows arm64 leg lost the install's error |
 | One pinned download | `packages/bundle/scripts/pinned-download.ts` | Node.js for the bundles, gitsign and OSV-Scanner fetched alike: retried with the body, time-limited, checked before written (the review of #334) |
 | The advisories check every day | `.github/workflows/advisories.yml`, `tools/advisories/explained.ts` | The check on `main` daily, since CI's nightly may skip for days; dependency review allows exactly the GHSA IDs the policy reads |
-| Dossier and playbooks | D191, M121; REPO_STANDARDS §2, §6, §9, §10; VERIFIED_FACTS (MT-10); `docs/agents/handle-an-advisory.md` (new), `release.md`; `packages/bundle/AGENTS.md` | |
+| Dossier and playbooks | D191, M122; REPO_STANDARDS §2, §6, §9, §10; VERIFIED_FACTS (MT-10); `docs/agents/handle-an-advisory.md` (new), `release.md`; `packages/bundle/AGENTS.md` | |
 
 ## Issues filed
 
@@ -85,7 +85,7 @@ MT-10 owns no requirement (D152): one row per item of its scope, each checked th
 | OpenSSF Scorecard re-run and read | validated | Scorecard 5.7.0 on the branch; each check below 10 with a reason or an issue (§Scorecard) | `scorecard --repo=github.com/mostra-dev/mostra --commit=<sha>` | Pinned-Dependencies 9 to 10; Signed-Releases and Vulnerabilities after the candidate and the dependency pull requests (pending) |
 | The README | unverified | Part 2 | | waits for MT-08 and MT-09 |
 | The release notes | unverified | Part 2 | | waits for MT-08 and MT-09 |
-| MT-10's decision entry | validated | D191 items 1 to 7, M121, M122 | `python3 tools/design/wp_specs.py --check`; the docs job | accepted with the package (pending) |
+| MT-10's decision entry | validated | D191 items 1 to 7, M122, M123 | `python3 tools/design/wp_specs.py --check`; the docs job | accepted with the package (pending) |
 
 ## Reviews (D80, D172 item 0)
 

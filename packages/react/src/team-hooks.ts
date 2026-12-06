@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Team hooks (D121, D168; INTERFACES §2.3): who is expected to answer and where each stands, and
+ * Team hooks: who is expected to answer and where each stands, and
  * who is here now with the cursor and selection they share. Both are data for the page to show in
- * its own design: the shell draws nothing (D121). What a viewer sees of others is the artifact's
+ * its own design: the shell draws nothing. What a viewer sees of others is the artifact's
  * `team.visibility` (`private` unless the manifest opts in); the artifact's owner sees everyone.
  * Outside a live page (a static export) both say `unavailable`.
  */
@@ -28,7 +28,7 @@ export type {
   TeamVisibility,
 } from "@mostra/protocol";
 
-/** What `useRespondents` returns (CO-03). */
+/** What `useRespondents` returns. */
 export interface Respondents {
   /** `loading` until the roster first arrives; `unavailable` outside a live page. */
   readonly status: "loading" | "ready" | "unavailable";
@@ -52,7 +52,7 @@ export interface Respondents {
 
 /**
  * The people this artifact expects answers from, and where each stands in the round: not opened,
- * drafting or submitted (CO-03). It follows changes as they happen.
+ * drafting or submitted. It follows changes as they happen.
  *
  * ```tsx
  * const { counts, respondents } = useRespondents();
@@ -91,7 +91,7 @@ export function useRespondents(): Respondents {
   }, [team, roster, error]);
 }
 
-/** What `usePresence` shares of this viewer (CO-04): nothing unless the page asks. */
+/** What `usePresence` shares of this viewer: nothing unless the page asks. */
 export interface PresenceOptions {
   /** Share this viewer's pointer, in the page's document coordinates. */
   readonly cursor?: boolean;
@@ -102,7 +102,7 @@ export interface PresenceOptions {
   readonly selection?: boolean;
 }
 
-/** What `usePresence` returns (CO-04). */
+/** What `usePresence` returns. */
 export interface Presence {
   /** `joining` until the first answer; `unavailable` outside a live page. */
   readonly status: "joining" | "present" | "unavailable";
@@ -117,7 +117,7 @@ export interface Presence {
 }
 
 /**
- * Who is viewing this artifact now (CO-04), as data for the page to draw. With `cursor` and
+ * Who is viewing this artifact now, as data for the page to draw. With `cursor` and
  * `selection`, this viewer shares their pointer and where they are, ephemerally: never stored,
  * at most 10 updates a second, gone when they leave. Without the hook, nothing is shared.
  *

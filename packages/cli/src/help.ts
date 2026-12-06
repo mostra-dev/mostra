@@ -70,6 +70,10 @@ export function exitCodes(command: CommandDef): number[] {
 /** One command's help, for people. */
 export function commandHelp(command: CommandDef): string {
   const lines = [command.summary, "", "Usage:", `  ${usageLine(command)}`];
+  if ((command.notes ?? []).length > 0) {
+    lines.push("", "Before you run it:");
+    for (const note of command.notes ?? []) lines.push(`  ${note}`);
+  }
   if ((command.args ?? []).length > 0) {
     lines.push("", "Arguments:");
     for (const arg of command.args ?? [])
@@ -126,6 +130,7 @@ export function commandDefinition(command: CommandDef): Record<string, unknown> 
     command: commandName(command),
     summary: command.summary,
     usage: usageLine(command),
+    ...(command.notes !== undefined ? { notes: [...command.notes] } : {}),
     args: (command.args ?? []).map((arg) => ({
       name: arg.name,
       summary: arg.summary,

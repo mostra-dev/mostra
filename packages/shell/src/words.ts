@@ -15,6 +15,16 @@ export const SAVE_WORDS: Readonly<
   conflict: "Changed elsewhere",
 };
 
+/**
+ * When the page's browser store didn't open within its bound, or can't be used (MT-09, #222):
+ * answers still reach the page as they are saved, but nothing keeps an unsent one on this device.
+ */
+export const JOURNAL_WORDS = {
+  memory: "This browser isn't keeping your answers on this device.",
+  memoryDetail:
+    "They're saved as you go: stay online until it says Draft saved before you close or reload.",
+} as const;
+
 /** The mark of a `mostra dev` preview (D140 item 12), shown as long as the view lasts. */
 export const DEV_WORDS = {
   preview: "Development preview, not published",
@@ -302,6 +312,16 @@ export const REVIEW_WORDS = {
   cropAlt: (label: string | undefined): string =>
     label ? `The place this comment points at: ${label}` : "The place this comment points at",
   otherPage: (page: string): string => `On ${page}`,
+  /**
+   * Where a comment's place is when it was made inside a tab or another part of the page that can
+   * be hidden (MT-09, #250): showing the comment shows that part again.
+   */
+  inContext: (context: { readonly kind: string; readonly label: string }): string =>
+    context.label === ""
+      ? "In a part of the page that can be hidden"
+      : context.kind === "tab"
+        ? `In the tab \u201c${context.label}\u201d`
+        : `In \u201c${context.label}\u201d`,
   failed: "The comment couldn't be saved. Try again.",
   mentionUnknown: "Someone you mentioned can't be mentioned on this page.",
 } as const;

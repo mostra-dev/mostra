@@ -1,16 +1,16 @@
 "use client";
 
 /**
- * Review sets (ROUND-3 §2, D23, RV-03): candidates a person compares, comments on and chooses
+ * Review sets: candidates a person compares, comments on and chooses
  * between. A `<ReviewSet>` lays its `<Candidate>`s out as a gallery (every candidate in a grid), a
  * focus view (one at a time) or a compare view (two to four side by side, scrolled together, with
  * a difference view that shows, pixel by pixel, where two candidates differ). With `choose`, the
- * shell draws its trusted Choose for the candidate in view, outside the page (D06, D113), and the
+ * shell draws its trusted Choose for the candidate in view, outside the page, and the
  * choice is the field `review.<id>.choice`, delivered with the submission. Each candidate is marked
  * for the shell's review overlay, so a comment on it records the set and the candidate.
  *
  * Ordinary React on the theme's tokens, the same in either base; every part takes `className`, and
- * `mostra add mostra-review` copies it into the artifact for editing (D68, KT-10).
+ * `mostra add mostra-review` copies it into the artifact for editing.
  */
 
 import { useChoice, useReviewSurface } from "@mostra/react";

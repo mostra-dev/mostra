@@ -47,6 +47,8 @@ describe("the macOS and Linux integration groups (MT-01)", () => {
       "kit",
       // The kit through verify, beside the conformance kit's reference host (WP-19).
       "conformance",
+      // What verify makes of page errors and a field used twice, beside its other modes (MT-09).
+      "conformance-adapters",
     ].map((name) => [name, INTEGRATION_GROUPS[name]] as const);
     const member = (group: { include: string[]; exclude: string[] }, file: string): boolean =>
       group.include.some((glob) => matchesGlob(file, glob)) &&

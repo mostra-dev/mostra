@@ -265,6 +265,11 @@ export interface FieldsParams {
   readonly save: SaveState;
   /** Whether edits are waiting to be saved (typed, offline, or in the journal). */
   readonly unsaved: boolean;
+  /**
+   * `memory` when the page keeps the edits it hasn't sent only in memory: the browser's store
+   * didn't open within its bound, or can't be used (MT-09, #222). The shell says so.
+   */
+  readonly journal?: "memory";
 }
 
 /**
@@ -292,6 +297,7 @@ export const mostraFields: BridgeMessage<FieldsParams, undefined> = {
       .readonly(),
     save: z.enum(["saved", "saving", "offline", "conflict"]),
     unsaved: z.boolean(),
+    journal: z.literal("memory").exactOptional(),
   }),
   result: z.undefined(),
 };

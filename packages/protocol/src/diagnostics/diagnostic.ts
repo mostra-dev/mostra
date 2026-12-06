@@ -4,6 +4,7 @@
  */
 import * as z from "zod";
 import { wireRegistry } from "../wire-registry.ts";
+import { LimitFigures } from "./limit.ts";
 
 /**
  * Diagnostic areas. A code is `MOSTRA_<AREA>_<NAME>`. INTERFACES §13 holds the authoritative list,
@@ -161,6 +162,8 @@ export interface Diagnostic {
   readonly docs: string;
   /** How many identical occurrences this one stands for, when deduplicated. */
   readonly count?: number;
+  /** The numbers of the limit a request met, on a limit's refusal (MT-09, #271). */
+  readonly limit?: LimitFigures;
 }
 
 const positiveInt = z.int().min(1);
@@ -247,6 +250,7 @@ export const Diagnostic: z.ZodType<Diagnostic> = z
     phase: DiagnosticPhase,
     docs: z.url(),
     count: positiveInt.exactOptional(),
+    limit: LimitFigures.exactOptional(),
   })
   .register(wireRegistry, {
     id: "Diagnostic",

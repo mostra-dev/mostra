@@ -2,14 +2,14 @@
 
 /**
  * The questionnaire (ROUND-3 §1.4, KT-05): questions people answer, each answer a field
- * (`<questionnaire>.<question>`, D52) saved as they go, labelled in results with the options the
+ * (`<questionnaire>.<question>`) saved as they go, labelled in results with the options the
  * person saw and whether they took the one recommended. Choices (one or several, with an answer of
  * their own), scales, rankings and text; a comment on any question; required questions, which the
  * trusted Submit waits for; sections; progress; on one page or a step at a time.
  *
  * Ordinary React on native inputs, so it works in either base and anywhere React runs; every part
  * reads the theme's tokens and takes `className`, and `mostra add mostra-questionnaire` copies it
- * into the artifact for editing, where the copy then wins (D68, KT-10).
+ * into the artifact for editing, where the copy then wins.
  */
 
 import { useInsidePage } from "@mostra/kit/page-context";
@@ -89,7 +89,7 @@ function Questionnaire({
   const [step, setStep] = React.useState(0);
   const current = Math.min(step, Math.max(steps.length - 1, 0));
   const count = ids.filter((question) => answered.has(question)).length;
-  // Inside a page, the page has the title: the questionnaire's is a section's (#242).
+  // Inside a page, the page has the title: the questionnaire's is a section's.
   const Title = useInsidePage() ? "h2" : "h1";
 
   return (
@@ -113,7 +113,7 @@ function Questionnaire({
           ? numbered
           : steps.map((child, index) => (
               // Every step stays mounted, so a required question on a later step still waits for
-              // its answer and a submit sends what each step holds (D110).
+              // its answer and a submit sends what each step holds.
               <div
                 key={child.key ?? index}
                 data-slot="questionnaire-step"
@@ -661,7 +661,7 @@ function ChoiceCard({
   );
 }
 
-/** The mark of an answer: a giallo dot that drops in, the theme's signature move (D181 item 1). */
+/** The mark of an answer: a giallo dot that drops in, the theme's signature move. */
 function AnswerMark({
   shape = "circle",
 }: {

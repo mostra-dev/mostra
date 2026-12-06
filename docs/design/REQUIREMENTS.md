@@ -70,7 +70,7 @@
 | ID | Requirement | Release | Source | Route |
 |---|---|---|---|---|
 | IN-01 | Drafts persist server-side with monotonically increasing revisions, compare-and-set writes and idempotent mutation IDs | v1 | D22 | M, I |
-| IN-02 | Autosave flushes on blur, visibility change and before submit; a closed tab loses no saved input | v1 | D22 | B |
+| IN-02 | Autosave flushes on blur, visibility change and before submit; a closed tab loses no saved input (a page whose browser store doesn't open within 8 s keeps working in memory and says so, D190 item 13) | v1 | D22 | B |
 | IN-03 | Tabs and devices viewing the same draft converge through the event stream; overlapping edits surface as conflicts | v1 | D22 | B |
 | IN-04 | Offline edits are journaled in IndexedDB and replay in order; edits against incompatible versions are mapped or reported | v1 | D22 | B |
 | IN-05 | **Invariant.** Submit creates an immutable submission from the canonical server draft, bound to the exact version and view, with a snapshot digest; duplicates return the original | v1 | D22 | M, I, B |
