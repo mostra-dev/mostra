@@ -395,6 +395,31 @@ describe("the relay (§18.3)", () => {
     }
   }, 120_000);
 
+  it("asks the owner only for the live sources the version declares, and a view follows a bounded number of keys (MT-08, AJ-11)", async () => {
+    const page = await openPage(hosted["queue"]?.url as string);
+    const before = readFileSync(trace, "utf8").length;
+    // A page reads hundreds of made-up keys, again and again.
+    for (let round = 0; round < 4; round += 1) {
+      const keys = Array.from({ length: 128 }, (_, n) => ({
+        key: `madeUp_${round}_${n}_${"x".repeat(64)}`,
+      }));
+      const answer = await page.live(keys);
+      expect(answer.status, answer.body).toBe(200);
+    }
+    // That view follows no more than its bound: a declared key past it isn't followed.
+    const full = await page.live([{ key: "counter" }]);
+    expect(full.status, full.body).toBe(200);
+    // Another view's declared source is still asked for, and nothing made up reaches the owner.
+    const other = await openPage(hosted["queue"]?.url as string);
+    let since = "";
+    await eventually(async () => {
+      expect((await other.live([{ key: "counter" }])).status).toBe(200);
+      since = readFileSync(trace, "utf8").slice(before);
+      return /port\/relay\.live[^\n]*"counter"/.test(since);
+    }, 20_000);
+    expect(since).not.toContain("madeUp_");
+  }, 120_000);
+
   it("waits while the owner is offline, refuses past the cap, and drains in order at the rate", async () => {
     await owner.stop();
     const page = await openPage(hosted["queue"]?.url as string);

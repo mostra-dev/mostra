@@ -406,6 +406,11 @@ export interface RenderRequest {
   };
   /** When this render must have ended, in ms since the epoch. */
   readonly deadline: number;
+  /**
+   * The egress guard every request of the page goes through (MT-08): a page built `browser`-only
+   * reaches only the public internet and its own sandbox. Absent: the browser's own network.
+   */
+  readonly proxy?: string;
 }
 
 /** `verify/render`'s answer; internal to Mostra. */
@@ -512,6 +517,8 @@ export interface CropRenderRequest {
   readonly out: string;
   /** When the crop must have ended, in ms since the epoch. */
   readonly deadline: number;
+  /** The egress guard every request of the page goes through, as for a render (MT-08). */
+  readonly proxy?: string;
 }
 
 /** `verify/crop`'s answer; internal to Mostra (WP-20). */

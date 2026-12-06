@@ -116,7 +116,14 @@ import { BOOTSTRAP_PAGE, SERVICE_WORKER_PATH, SERVICE_WORKER_SOURCE } from "./wo
 export { Capabilities, capabilityKey } from "./capabilities.ts";
 export { CONTROLS_POLICY_TIMEOUT_MS, controlsPolicy } from "./controls.ts";
 export type { DevUpstream } from "./dev.ts";
-export { BASE_HEADERS, documentHeaders, isRefusal, jsonResponse, readJsonObject } from "./http.ts";
+export {
+  BASE_HEADERS,
+  documentHeaders,
+  HOSTED_PERMISSIONS_POLICY,
+  isRefusal,
+  jsonResponse,
+  readJsonObject,
+} from "./http.ts";
 export { IDENTITY_TIMEOUT_MS, resolveIdentity } from "./identity.ts";
 export type { RouteContext, RouteSpec } from "./routes.ts";
 export { checkRespondentLinks } from "./team.ts";
@@ -310,7 +317,10 @@ export interface HostedAddressing {
   readonly shellPath: (artifactId: string) => string;
   /** The origin of an artifact's frames beside a domain's shell: its route's label there. */
   readonly artifactOrigin: (artifactId: string, shellOrigin: string) => string | undefined;
-  /** The client's address of a request, through the server's trusted proxies (D165 item 13). */
+  /**
+   * Who a request's client is, for its limits: its address through the server's trusted proxies
+   * (D165 item 13), keyed by its IPv6 prefix (MT-08).
+   */
   readonly client?: (incoming: IncomingMessage) => string | undefined;
   /**
    * The shell origin a new link of an artifact is minted on (an operator's host for it, D167), or
@@ -328,7 +338,11 @@ export interface HostedAddressing {
    * viewer per browser, by the route's derived key (`browser`), or a fresh one when the shell
    * sent none. Sign-in turns a session's viewer into its account's later.
    */
-  readonly anonymousViewer?: (browser: string | undefined) => string;
+  readonly anonymousViewer?: (
+    browser: string | undefined,
+    /** The client's address and the artifact asked for: new viewers are bounded per both (MT-08). */
+    from: { readonly client: string | undefined; readonly artifactId: string },
+  ) => string;
   /**
    * Before a view's frame ticket (WP-30): a quarantined route or version shows the neutral "under
    * review" page, and the operator's `limits` may refuse a view. A refusal, or nothing.
@@ -343,11 +357,15 @@ export interface HostedAddressing {
   }) => Promise<(Refusal & { readonly retryAfter?: number }) | undefined>;
   /** A version whose files are withheld now (a quarantine): refused even to an open frame. */
   readonly blocked?: (artifactId: string, versionId: string) => Refusal | undefined;
+  /** Why the home keeps nothing more a viewer sends now (MT-08), or nothing. */
+  readonly full?: () => Refusal | undefined;
   /** The hosted shell's trusted chrome for a view (D161). */
   readonly chrome?: (input: {
     readonly artifactId: string;
     readonly tokenId: string;
     readonly viewerId: string;
+    /** The shell origin the link was minted for: where the page shows. */
+    readonly shellOrigin: string;
   }) => Promise<HostedChrome>;
   /**
    * Before a submit from the shell or the frame (D165 item 13): sign-in when the artifact asks for
@@ -485,6 +503,7 @@ function laterArtifactRoutes(
       path: "/_mostra/v/:rev/fields",
       intent: "mutation",
       auth: "session",
+      stores: true,
       scope: () => "draft",
       handler: served.fields,
     },
@@ -493,6 +512,7 @@ function laterArtifactRoutes(
       path: "/_mostra/v/:rev/submit",
       intent: "mutation",
       auth: "session",
+      stores: true,
       scope: () => "submit",
       handler: served.submit,
     },
@@ -501,6 +521,7 @@ function laterArtifactRoutes(
       path: "/_mostra/v/:rev/signal",
       intent: "mutation",
       auth: "session",
+      stores: true,
       scope: () => "signal",
       handler: served.signal,
     },
@@ -518,6 +539,7 @@ function laterArtifactRoutes(
       path: "/_mostra/v/:rev/runs",
       intent: "mutation",
       auth: "session",
+      stores: true,
       scope: () => "any-action",
       ...(acting ? { handler: acting.runs } : {}),
     },
@@ -651,6 +673,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     ...(options.crops ? { crops: options.crops } : {}),
     ...(options.beforeSubmit ? { beforeSubmit: options.beforeSubmit } : {}),
     ...(options.hosted?.admitSubmit ? { admitSubmit: options.hosted.admitSubmit } : {}),
+    ...(options.hosted?.blocked ? { blocked: options.hosted.blocked } : {}),
     ...(options.revisions ? { revisions: options.revisions } : {}),
     ...(options.bus ? { bus: options.bus } : {}),
   });
@@ -886,7 +909,12 @@ export function createGateway(options: GatewayOptions): Gateway {
     // (`viewed`): both before the view is recorded, so a failure leaves no view without a load
     // (review finding R01-10), and an inline view is counted as a browser's is (R02-16).
     const chrome = hosted?.chrome
-      ? await hosted.chrome({ artifactId, tokenId: grant.tokenId, viewerId })
+      ? await hosted.chrome({
+          artifactId,
+          tokenId: grant.tokenId,
+          viewerId,
+          shellOrigin: grant.shellOrigin,
+        })
       : undefined;
     const viewId = interaction.openView({
       artifactId,
@@ -1254,6 +1282,8 @@ export function createGateway(options: GatewayOptions): Gateway {
     // The shell's own stream is refused where streams don't pass, as the frame's is (D158 item 5).
     streams: () => way().streams(),
     ...(hosted?.client ? { client: hosted.client } : {}),
+    ...(hosted?.blocked ? { blocked: hosted.blocked } : {}),
+    ...(hosted?.full ? { full: hosted.full } : {}),
   });
 
   const shellMissing = (): Response =>
@@ -1387,7 +1417,12 @@ export function createGateway(options: GatewayOptions): Gateway {
       if (way.via === "local") return undefined;
       // On a remote server, one anonymous viewer per browser, by the route's own key (D165 item 8):
       // a public page answered by thousands needs one draft per person.
-      if (way.by === "hosted" && hosted?.anonymousViewer) return hosted.anonymousViewer(browser);
+      if (way.by === "hosted" && hosted?.anonymousViewer) {
+        return hosted.anonymousViewer(browser, {
+          client: context.client,
+          artifactId: grant.artifactId,
+        });
+      }
       if (way.via === "tailnet") {
         const person = tailnetPerson(context.request.headers, context.remote);
         if (person) return interaction.viewerForTailnet(person);
@@ -1428,8 +1463,8 @@ export function createGateway(options: GatewayOptions): Gateway {
       const launch = body["token"] === undefined && body["launch"] !== undefined;
       const browser = browserKey(artifactId, body["browser"]);
       let grant = launch
-        ? capabilities.presentLaunch(body["launch"], artifactId, false, origin)
-        : capabilities.presentToken(body["token"], artifactId, origin);
+        ? capabilities.presentLaunch(body["launch"], artifactId, false, origin, context.client)
+        : capabilities.presentToken(body["token"], artifactId, origin, context.client);
       if (isRefusal(grant)) return refuse(checks, grant, meta);
       // A live session from another link is never replaced silently (D98 item 8): a page elsewhere
       // could send the viewer to its own, narrower link and take over their tabs.
@@ -1494,8 +1529,8 @@ export function createGateway(options: GatewayOptions): Gateway {
       // finding 3), and a launch ticket is spent here, so it opens one session however many
       // exchanges presented it while the identity port answered (GPT review finding 1).
       const now = launch
-        ? capabilities.presentLaunch(body["launch"], artifactId, true, origin)
-        : capabilities.presentToken(body["token"], artifactId, origin);
+        ? capabilities.presentLaunch(body["launch"], artifactId, true, origin, context.client)
+        : capabilities.presentToken(body["token"], artifactId, origin, context.client);
       if (isRefusal(now)) return refuse(checks, now, meta);
       grant = now;
       const made = browser === undefined ? undefined : madeSessions.get(browser);
@@ -1716,6 +1751,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         path: "/a/:artifactId/_mostra/v/:rev/submit",
         intent: "mutation",
         auth: "session",
+        stores: true,
         scope: () => "submit",
         handler: served.shellSubmit,
       },
@@ -1724,6 +1760,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         path: "/a/:artifactId/_mostra/v/:rev/review/choose",
         intent: "mutation",
         auth: "session",
+        stores: true,
         scope: () => "review",
         handler: served.choose,
       },
@@ -1740,6 +1777,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         path: "/a/:artifactId/_mostra/v/:rev/review/threads",
         intent: "mutation",
         auth: "session",
+        stores: true,
         scope: () => "review",
         handler: served.createThread,
       },
@@ -1748,6 +1786,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         path: "/a/:artifactId/_mostra/v/:rev/review/threads/:threadId/comments",
         intent: "mutation",
         auth: "session",
+        stores: true,
         scope: () => "review",
         handler: served.replyThread,
       },
@@ -1834,6 +1873,8 @@ export function createGateway(options: GatewayOptions): Gateway {
     mode: () => modeOf(wayOf(), group),
     streams: () => wayOf().streams(),
     ...(hosted?.client ? { client: hosted.client } : {}),
+    ...(hosted?.blocked ? { blocked: hosted.blocked } : {}),
+    ...(hosted?.full ? { full: hosted.full } : {}),
   });
 
   const artifactRoutes = (
@@ -2613,7 +2654,14 @@ export function createGateway(options: GatewayOptions): Gateway {
       handler(appOpenMethod, async (params, session): Promise<AppOpenResult> => {
         // The link's secret authorizes, as in a browser (D06), and only while the home serves the
         // address it was made for: the app channel has none of its own (D175 item 4, R01-4).
-        const grant = capabilities.presentToken(params.token, params.artifactId, servesShell);
+        const grant = capabilities.presentToken(
+          params.token,
+          params.artifactId,
+          servesShell,
+          // The app channel's caller is the session's account: one account's wrong secrets hold
+          // back no one else's (MT-08).
+          `app:${String(session.attributes["accountId"] ?? "")}`,
+        );
         if (isRefusal(grant)) return fail(grant);
         // A link minted without a viewer acts as the home's local user, and on a hosted home as
         // the account the session's grant names (verified, kind `account`).
@@ -2681,7 +2729,19 @@ export function createGateway(options: GatewayOptions): Gateway {
         };
       }),
       handler(appRequestMethod, (params, session) =>
-        dispatchAppRequest({ routes: appRoutes, capabilities, log }, params, appCaller(session)),
+        dispatchAppRequest(
+          {
+            routes: appRoutes,
+            capabilities,
+            log,
+            checks: {
+              ...(options.hosted?.blocked ? { blocked: options.hosted.blocked } : {}),
+              ...(options.hosted?.full ? { full: options.hosted.full } : {}),
+            },
+          },
+          params,
+          appCaller(session),
+        ),
       ),
       handler(viewDefaultMethod, async (params) => {
         const detail = artifacts.get(params.artifact);

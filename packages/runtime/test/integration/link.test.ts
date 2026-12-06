@@ -62,7 +62,10 @@ describe("the owner instance's link (§18.2)", () => {
     expect(link).toMatchObject({
       server: `http://api.localhost:${port}`,
       instanceId: signedIn.instanceId,
-      default: true,
+      // Since MT-08 no machine becomes the account's default by itself, not even its first, and
+      // none builds chat apps' pages unless its owner turned that on here (`--authoring`).
+      default: false,
+      authoring: "off",
       account: { id: signedIn.account.id, name: "Ada" },
     });
 

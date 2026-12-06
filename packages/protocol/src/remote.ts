@@ -21,6 +21,13 @@ export const ServerOrigin: z.ZodType<ServerOrigin> = z
 /** The state of an instance's link to one server (INTERFACES §18.2). */
 export type RemoteLinkState = "connected" | "connecting" | "offline" | "signed-out";
 
+/**
+ * How an owner instance takes remote MCP's authoring (MT-08): `full`, code and all, on a person's
+ * own machine whose owner turned it on; `browser`, only pages that run nothing of their own outside
+ * a browser, on a machine an operator's key links; `off`, none.
+ */
+export type AuthoringMode = "full" | "browser" | "off";
+
 /** One server this home is linked to (`remote/status`). */
 export interface RemoteLink {
   /** The server's API origin. */
@@ -33,6 +40,14 @@ export interface RemoteLink {
   readonly name: string;
   /** Whether this instance is the account's default instance (D165 item 1b). */
   readonly default: boolean;
+  /**
+   * How this instance takes remote MCP's authoring from that server (MT-08), always this
+   * machine's own choice, never the server's: `full` builds and runs a chat app's pages here, code
+   * and all (a person's machine whose owner ran `mostra login --authoring`); `browser` builds
+   * pages that run no code of their own outside a browser (a machine an operator's key links);
+   * `off` takes none. Absent from an instance older than MT-08.
+   */
+  readonly authoring?: AuthoringMode;
   /** Whether the binding is open, being dialled, offline, or signed out. */
   readonly state: RemoteLinkState;
   /** When the link reached its state. */
@@ -51,6 +66,7 @@ export const RemoteLink: z.ZodType<RemoteLink> = z
     instanceId: z.string(),
     name: z.string(),
     default: z.boolean(),
+    authoring: z.enum(["full", "browser", "off"]).exactOptional(),
     state: z.enum(["connected", "connecting", "offline", "signed-out"]),
     since: z.string(),
     pendingPushes: z.int().min(0),
@@ -73,6 +89,12 @@ export interface OwnerLinkInfo {
   readonly relayMark: number;
   /** The hosted home's position the owner committed: its incarnation and cursor. */
   readonly followed?: { readonly incarnation: string; readonly cursor: Cursor };
+  /**
+   * How the owner takes remote MCP's authoring on this link (MT-08, {@link AuthoringMode}): its
+   * own local choice, which the server uses only to route a chat app's authoring and to say so on
+   * the consent page. The owner refuses what it didn't turn on, whatever the server believes.
+   */
+  readonly authoring?: AuthoringMode;
 }
 
 /** The Zod schema of the `OwnerLinkInfo` type. */
@@ -81,6 +103,7 @@ export const OwnerLinkInfo: z.ZodType<OwnerLinkInfo> = z
     instanceId: z.string().min(1),
     relayMark: z.int().min(0),
     followed: z.object({ incarnation: z.string().min(1), cursor: Cursor.schema }).exactOptional(),
+    authoring: z.enum(["full", "browser", "off"]).exactOptional(),
   })
   .register(wireRegistry, {
     id: "OwnerLinkInfo",

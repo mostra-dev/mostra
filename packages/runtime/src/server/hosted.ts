@@ -11,12 +11,13 @@
  * artifact's owner link (D165, after the Opus review).
  */
 import { createHash, randomBytes } from "node:crypto";
-import { linkSync, mkdirSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { copyFile, readFile, rm, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isAbsolute, join, relative } from "node:path";
 import {
   ArtifactManifest,
+  type AuthoringMode,
   appPageMethod,
   artifactGetMethod,
   artifactListMethod,
@@ -41,7 +42,12 @@ import {
   viewUrlMethod,
 } from "@mostra/protocol";
 import type { Addressing } from "../addressing/index.ts";
-import { coverageMatcher, readFieldCoverage, readServerFunctions } from "../builder/index.ts";
+import {
+  coverageMatcher,
+  readFieldCoverage,
+  readLiveSources,
+  readServerFunctions,
+} from "../builder/index.ts";
 import { type Faults, noFaults } from "../faults.ts";
 import {
   Capabilities,
@@ -58,6 +64,7 @@ import {
   type Interaction,
   readState,
   replaceState,
+  reviewBytes,
   type StateSnapshot,
 } from "../interaction/index.ts";
 import type { Ledger, LedgerDb } from "../ledger/index.ts";
@@ -76,6 +83,7 @@ import { openRegistry, type Registry } from "../registry/index.ts";
 import { CROP_WAIT_MS, createCropper, openBlobs } from "../review/index.ts";
 import { type AppPages, createAppPages } from "./app-pages.ts";
 import type { Authorization } from "./auth.ts";
+import { DEFAULT_BOUNDS, type ServerBounds } from "./bounds.ts";
 import type { ClientAddresses, RateLimiter } from "./clients.ts";
 import { rotateIncarnation } from "./data.ts";
 import { createOperatorFeed, type OperatorFeed } from "./feed.ts";
@@ -123,6 +131,21 @@ export function randomLabel(): string {
   return label;
 }
 
+/** Page directories a hosted home remembers the machine of, at most (MT-08). */
+const AUTHORING_DIRS_MAX = 10_000;
+
+/** One instance link of a home, as a chat app's authoring is routed among them (MT-08). */
+export interface AuthoringLink {
+  readonly linkId: string;
+  /** The account's chosen default machine (the person ticked it when approving it). */
+  readonly isDefault: boolean;
+  /** How its owner said it takes authoring; `undefined` from an owner older than MT-08. */
+  readonly mode: AuthoringMode | undefined;
+  /** Its owner session while it is connected. */
+  readonly session: number | undefined;
+  readonly linkedAt: string;
+}
+
 /** What the server keeps of one open hosted home. */
 export interface HostedHome {
   readonly id: string;
@@ -140,7 +163,11 @@ export interface HostedHome {
    */
   wanted(sha256: string): number | undefined;
   /** Records a file this home uploaded (`PUT /files/<sha256>`, §18.2). */
-  uploaded(sha256: string, size: number): void;
+  /**
+   * A version file this home uploaded: `place` puts its bytes where files are kept, inside the
+   * transaction that records them, so no collection can come between (MT-08).
+   */
+  uploaded(sha256: string, size: number, place?: () => void): void;
   /** Pauses or resumes an artifact as its owner or the operator (D165 item 14). */
   pause(
     artifactId: string,
@@ -168,10 +195,21 @@ export interface HostedHome {
    */
   remove(artifactId: string): Promise<{ readonly rows: number }>;
   /**
-   * The session of the account's default owner instance, while it is connected: where remote MCP's
-   * authoring goes (D165 items 1b, 5). The newest session of the link is its own.
+   * The instance links of this home that could take a chat app's authoring (MT-08), each with its
+   * owner's mode as it said it at its binding's start (`undefined`: an owner older than MT-08), its
+   * owner session while it is connected, and whether it is the account's chosen default.
    */
-  defaultOwnerSession(): number | undefined;
+  authoringLinks(): readonly AuthoringLink[];
+  /** The owner session of an instance link while it is connected; the newest is its own. */
+  ownerSession(linkId: string): number | undefined;
+  /** The owner link of an artifact this home hosts, as its route names it now. */
+  routeOwner(artifactId: string): string | undefined;
+  /**
+   * Which instance link holds a chat app's page directory (MT-08): a directory names files on one
+   * machine, so every later request naming it goes there. `note` records it, bounded per home.
+   */
+  authoringDir(dir: string): string | undefined;
+  noteAuthoringDir(dir: string, linkId: string): void;
   /**
    * Hears the stages of a relayed `artifact/verify` its progress token names, as the owner
    * reports them (`relay/author.progress`, #157); returns the function that stops listening.
@@ -199,6 +237,8 @@ export type HostedAddress =
 
 /** Options for {@link openHostedHome}. */
 export interface HostedHomeOptions {
+  /** What the server holds at most for anyone (MT-08); the defaults when absent. */
+  readonly bounds?: ServerBounds;
   readonly id: string;
   readonly dir: string;
   readonly ledger: Ledger;
@@ -220,6 +260,8 @@ export interface HostedHomeOptions {
   readonly faults?: Faults;
   /** How often a session's activity is written at most (tests shorten it; an hour by default). */
   readonly sessionTouchMs?: number | undefined;
+  /** How long a push not yet complete holds its version's output (tests shorten it; MT-08). */
+  readonly pendingPushMs?: number | undefined;
   /** The relay's server settings (`relay` in the configuration, D165 item 4). */
   readonly relay?: {
     readonly waitingRunsPerArtifact?: number | undefined;
@@ -243,7 +285,7 @@ export interface HostedServices {
   readonly rateLimits: HostedPagesOptions["rateLimits"];
   /** Who owns a home, as its pages' sender line names them. */
   readonly owner: (homeId: string) => HomeOwner;
-  readonly signInOffered: () => boolean;
+  readonly signInOffered: (shellOrigin: string) => boolean;
   readonly madeWith?: { readonly href?: string } | undefined;
   /** The server's own pages, in its operator's theme and name (D171). */
   readonly pages?: (() => ServerPages) | undefined;
@@ -259,6 +301,12 @@ function refuse(code: Parameters<typeof createDiagnostic>[0], message: string): 
   return new RpcError(createDiagnostic(code, { message }));
 }
 
+/**
+ * How long a push not yet complete holds its version to the output it named (MT-08): long enough
+ * for an owner to upload what its first round named missing, short of a rebuild's return.
+ */
+const PENDING_PUSH_MS = 10 * 60_000;
+
 /** A refusal of the operator's `limits`, with its numbers when it gave them (#271). */
 function refuseLimit(verdict: Parameters<typeof limitDetails>[0]): RpcError {
   return new RpcError(createDiagnostic("MOSTRA_REMOTE_LIMIT_REACHED", limitDetails(verdict)));
@@ -271,6 +319,14 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
   const registry = await openRegistry({ home: dir, ledger });
   /** Pending pushes: version ID → each missing client file's SHA-256 and the size its listing gives. */
   const pending = new Map<string, Map<string, number>>();
+  /**
+   * The output each pending push named in its first round, and when it last pushed (MT-08): later
+   * rounds name the same while it is under way. One left longer than `PENDING_PUSH_MS` (its owner
+   * went away, or rebuilt the version with another output) is a push no more, and the next push of
+   * the version starts afresh.
+   */
+  const pendingOutputs = new Map<string, { readonly outputDigest: string; readonly at: number }>();
+  const pendingPushMs = options.pendingPushMs ?? PENDING_PUSH_MS;
   let incarnation = options.incarnation;
 
   const ownerLinkOf = (artifactId: string): string | undefined =>
@@ -282,6 +338,13 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
           artifactId,
         )?.owner_link_id,
     );
+
+  /** An instance link's owner session while it is connected: the newest is its own. */
+  const ownerSessionOf = (linkId: string): number | undefined =>
+    protocol
+      .registrants("relay")
+      .filter((entry) => entry.owner === linkId)
+      .at(-1)?.session;
 
   const coverage = (() => {
     const cache = new Map<string, (fieldId: string) => boolean>();
@@ -297,9 +360,37 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
   })();
 
   let protocol: ProtocolServer;
+  /** The bytes a page's stored crops hold (MT-08): each captured crop's file in `blobs/`. */
+  const cropBytesOf = (db: LedgerDb, artifactId: string): number => {
+    let bytes = 0;
+    for (const row of db.all<{ crop_blob: string }>(
+      "SELECT DISTINCT crop_blob FROM thread WHERE artifact_id = ? AND crop_state = 'captured'",
+      artifactId,
+    )) {
+      if (!/^[0-9a-f]{64}$/.test(row.crop_blob)) continue;
+      try {
+        bytes += statSync(join(options.dir, "blobs", `${row.crop_blob}.png`)).size;
+      } catch {
+        // A crop removed with its artifact holds nothing.
+      }
+    }
+    return bytes;
+  };
   const interaction = createInteraction({
     // A respondent on a hosted link learns only that the answer was sent (D165 item 1a).
     sentOnly: true,
+    // What one page's drafts may hold, and change events that name a draft value's digest, never
+    // the value: rewriting a field grows the draft, not the log (MT-08).
+    drafts: {
+      maxBytesPerArtifact: (options.bounds ?? DEFAULT_BOUNDS).draftBytesPerArtifact,
+      eventValues: "digest",
+    },
+    // How many threads one page holds, and the bytes its comments hold with their crops (MT-08).
+    review: {
+      threadsPerArtifact: (options.bounds ?? DEFAULT_BOUNDS).threadsPerArtifact,
+      bytesPerArtifact: (options.bounds ?? DEFAULT_BOUNDS).commentBytesPerArtifact,
+      cropBytes: (db, artifactId) => cropBytesOf(db, artifactId),
+    },
     // The owner is the account the home belongs to, signed in on its page (CO-07): it sees every
     // respondent and every present viewer, whatever the artifact's visibility.
     isOwner: (viewer) =>
@@ -419,6 +510,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       : domains.includes(host);
   };
   const capabilities: Capabilities = new Capabilities({
+    failureLimit: (options.bounds ?? DEFAULT_BOUNDS).wrongSecrets,
     ledger,
     log,
     key: capabilityKey(dir, log),
@@ -455,7 +547,47 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
     releaseFace: () => undefined,
     faceLocal: () => "",
   };
-  const bus = createEphemeralBus();
+  /**
+   * Whether this home's ledger holds its bound (MT-08, `ledgerBytesPerHome`): its file and its
+   * write-ahead log, as the disk holds them, read at most once a second. Past it, every route that
+   * would keep what a viewer sends refuses (507) before anything is kept; viewing goes on.
+   */
+  let ledgerChecked = { at: 0, bytes: 0 };
+  let ledgerWarned = 0;
+  const ledgerBytes = (): number => {
+    const at = Date.now();
+    if (at - ledgerChecked.at < 1_000) return ledgerChecked.bytes;
+    const size = (file: string): number => {
+      try {
+        return statSync(file).size;
+      } catch {
+        return 0;
+      }
+    };
+    ledgerChecked = { at, bytes: size(ledger.file) + size(`${ledger.file}-wal`) };
+    return ledgerChecked.bytes;
+  };
+  const ledgerFull = () => {
+    const max = (options.bounds ?? DEFAULT_BOUNDS).ledgerBytesPerHome;
+    if (ledgerBytes() < max) return undefined;
+    // Said once a minute at most: every refused write would say it again.
+    if (Date.now() - ledgerWarned >= 60_000) {
+      ledgerWarned = Date.now();
+      log.warn("hosted.ledger_full", { home: id, bytes: ledgerChecked.bytes, max });
+    }
+    return {
+      status: 507,
+      diagnostic: createDiagnostic("MOSTRA_REMOTE_STORAGE_FULL", {
+        message: `This page's home holds ${max} bytes, the most this server keeps for one account's pages (ledgerBytesPerHome); nothing more can be kept now.`,
+      }),
+    };
+  };
+  /** The live sources each version declares, as read from its `registry.json` (MT-08). */
+  const declaredLive = new Map<string, ReadonlySet<string>>();
+  // A view follows a bounded number of live keys (MT-08): made-up keys cost the server nothing.
+  const bus = createEphemeralBus({
+    liveKeysPerView: (options.bounds ?? DEFAULT_BOUNDS).liveKeysPerView,
+  });
   // Live values a hosted page reads: tallies (counted here, RM-07) and the values its owner's
   // producers push through the relay. No producer runs here: the home runs no artifact code.
   const noPool = new Proxy(
@@ -493,6 +625,20 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
     call: (session, method, params, timeoutMs) =>
       protocol.callSession(session, method, params, timeoutMs),
     functions: (versionId) => readServerFunctions(registry.store.versionDir(versionId)),
+    // Only the live sources a version declares are asked of its owner (MT-08). A version never
+    // changes, so its list is read once.
+    liveSources: (versionId) => {
+      let keys = declaredLive.get(versionId);
+      if (keys === undefined) {
+        keys = new Set(
+          readLiveSources(registry.store.versionDir(versionId)).map((source) => source.key),
+        );
+        if (declaredLive.size >= 1024)
+          declaredLive.delete(declaredLive.keys().next().value as string);
+        declaredLive.set(versionId, keys);
+      }
+      return keys;
+    },
     ...(options.relay?.waitingRunsPerArtifact !== undefined
       ? { waitingRunsPerArtifact: options.relay.waitingRunsPerArtifact }
       : {}),
@@ -591,6 +737,14 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       };
     },
     away: (job) => ownerSession(job.artifactId) === undefined,
+    // A crop is a PNG of at most `cropBytes`, and counts toward the page's comments (MT-08).
+    maxBytes: (options.bounds ?? DEFAULT_BOUNDS).cropBytes,
+    room: (job, bytes) =>
+      ledger.read(
+        (db) =>
+          reviewBytes(db, job.artifactId) + cropBytesOf(db, job.artifactId) + bytes <=
+          (options.bounds ?? DEFAULT_BOUNDS).commentBytesPerArtifact,
+      ),
     pending: (which) => interaction.pendingCrops(which),
     record: (threadId, outcome) => interaction.setCrop(threadId, outcome),
   });
@@ -672,6 +826,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
             },
           }
         : {}),
+      full: ledgerFull,
       ...(options.services
         ? hostedPages({
             homeId: id,
@@ -688,7 +843,8 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
             rateLimits: options.services.rateLimits,
             madeWith: options.services.madeWith,
             ...(options.services.signin ? { signin: options.services.signin } : {}),
-            viewed: (input) => metered(input.artifactId, input.viewerId),
+            viewed: (input) => metered(input.artifactId, input.viewerId, input.pooled),
+            newAnonymousViewers: (options.bounds ?? DEFAULT_BOUNDS).newAnonymousViewers,
             performed: (input) => performed(input),
             log,
           })
@@ -883,9 +1039,10 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
   };
   /**
    * A view for metering, under the viewer's monthly pseudonymous key (D167): the account for a
-   * signed-in viewer, the viewer for a link minted with one, the route's key for anyone else.
+   * signed-in viewer, the viewer for a link minted with one, the route's key for anyone else;
+   * `pooled` for a new visitor past `newAnonymousViewers` from its address (MT-08, AJ-14).
    */
-  const metered = (artifactId: string, viewerId: string): void => {
+  const metered = (artifactId: string, viewerId: string, pooled?: string): void => {
     const meter = options.services?.meter;
     if (!meter?.on) return;
     const viewer = ledger.read((db) =>
@@ -895,9 +1052,11 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       ),
     );
     const subject =
-      viewer?.kind === "account" || viewer?.kind === "anonymous"
-        ? `${viewer.kind}:${viewer.external_ref ?? viewerId}`
-        : `viewer:${id}:${viewerId}`;
+      pooled !== undefined
+        ? pooled
+        : viewer?.kind === "account" || viewer?.kind === "anonymous"
+          ? `${viewer.kind}:${viewer.external_ref ?? viewerId}`
+          : `viewer:${id}:${viewerId}`;
     const route = routeOf(artifactId);
     meter.add("views", {
       account: (options.services as HostedServices).owner(id).account,
@@ -1126,6 +1285,19 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
         route,
       };
     }
+    // One version has one listing (MT-08): a later round of a push not yet complete names the
+    // same output its first round did, so the storage the operator was asked about is the storage
+    // the version takes. A version is its files; another listing is another version.
+    const first = pendingOutputs.get(version.versionId);
+    if (first !== undefined && Date.now() - first.at > pendingPushMs) {
+      pendingOutputs.delete(version.versionId);
+      pending.delete(version.versionId);
+    } else if (first !== undefined && first.outputDigest !== version.outputDigest) {
+      throw refuse(
+        "MOSTRA_HOME_INTEGRITY",
+        "This version's push already named other files; a version's files never change. Publish again for new ones.",
+      );
+    }
     // Only client files are stored: server code never reaches the server (D165 item 3).
     const clientFiles = version.listing.filter(([path]) => path.startsWith("client/"));
     // The sizes a listing gives are what the storage limit is asked with, so each is held to the
@@ -1170,8 +1342,10 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
           home: id,
           artifact: params.artifactId,
           routeId: route.routeId,
-          // The version itself, so a push that takes several rounds is one version (MT-03).
+          // The version itself, so a push that takes several rounds is one version (MT-03), and
+          // the output it names, so another output of it is asked about as such (MT-08).
           versionId: version.versionId,
+          outputDigest: version.outputDigest,
           operation,
           quantity,
         });
@@ -1190,9 +1364,14 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
         version.versionId,
         new Map(missing.map((sha) => [sha, sizes.get(sha) as number])),
       );
+      pendingOutputs.set(version.versionId, {
+        outputDigest: version.outputDigest,
+        at: Date.now(),
+      });
       return { status: "missing", files: missing, route };
     }
     pending.delete(version.versionId);
+    pendingOutputs.delete(version.versionId);
 
     // Every file is here: lay the version out as the gateway serves versions, then commit it.
     const stage = join(
@@ -1345,6 +1524,18 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
             link.relayMark,
           ),
         );
+        // Whether the owner builds chat apps' pages, as it says (MT-08): only reported here (the
+        // consent page, and no authoring asked of an owner that said no); the owner enforces it.
+        const authoring = link.authoring ?? null;
+        directory.write((db) =>
+          db.run(
+            // Written only when it changed: an owner reconnecting writes nothing (MT-05).
+            "UPDATE instance_link SET authoring = ? WHERE id = ? AND authoring IS NOT ?",
+            authoring,
+            link.instanceId,
+            authoring,
+          ),
+        );
       }
       // An owner link is its own grant's: a session can't speak for another instance's link.
       if (params.link !== undefined && params.link.instanceId !== session.attributes["linkId"]) {
@@ -1456,6 +1647,7 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
           return {
             ...(owner.name !== undefined ? { name: owner.name } : {}),
             ...(owner.verifiedBy !== undefined ? { verifiedBy: owner.verifiedBy } : {}),
+            ...(owner.handle !== undefined ? { handle: owner.handle } : {}),
           };
         },
         routeOf,
@@ -1479,8 +1671,13 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       }
       return undefined;
     },
-    uploaded(sha, size) {
-      directory.write((db) => holdFile(db, sha, size));
+    uploaded(sha, size, place) {
+      // The file is put in place in the same transaction that references it, so the collector of
+      // files nothing references (MT-08) never takes it in between.
+      directory.write((db) => {
+        place?.();
+        holdFile(db, sha, size);
+      });
       for (const files of pending.values()) files.delete(sha);
     },
     pause: (artifactId, change) => interaction.pause(artifactId, change),
@@ -1630,19 +1827,53 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
         if (authorProgress.get(progressToken) === listener) authorProgress.delete(progressToken);
       };
     },
-    defaultOwnerSession() {
-      const link = directory.read(
-        (db) =>
-          db.get<{ id: string }>(
-            "SELECT id FROM instance_link WHERE home_id = ? AND is_default = 1 AND revoked_at IS NULL",
-            id,
-          )?.id,
+    authoringLinks() {
+      const rows = directory.read((db) =>
+        db.all<{
+          id: string;
+          is_default: number;
+          authoring: AuthoringMode | null;
+          linked_at: string;
+        }>(
+          "SELECT id, is_default, authoring, linked_at FROM instance_link WHERE home_id = ? AND revoked_at IS NULL ORDER BY linked_at DESC",
+          id,
+        ),
       );
-      if (link === undefined) return undefined;
-      return protocol
-        .registrants("relay")
-        .filter((entry) => entry.owner === link)
-        .at(-1)?.session;
+      return rows.map((row) => ({
+        linkId: row.id,
+        isDefault: row.is_default === 1,
+        mode: row.authoring ?? undefined,
+        session: ownerSessionOf(row.id),
+        linkedAt: row.linked_at,
+      }));
+    },
+    ownerSession: (linkId) => ownerSessionOf(linkId),
+    routeOwner: (artifactId) => ownerLinkOf(artifactId),
+    authoringDir(dir) {
+      return ledger.read(
+        (db) =>
+          db.get<{ link_id: string }>("SELECT link_id FROM authoring_dir WHERE dir = ?", dir)
+            ?.link_id,
+      );
+    },
+    noteAuthoringDir(dir, linkId) {
+      ledger.write((db) => {
+        db.run(
+          `INSERT INTO authoring_dir (dir, link_id, at) VALUES (?, ?, ?)
+             ON CONFLICT (dir) DO UPDATE SET link_id = excluded.link_id, at = excluded.at
+             WHERE authoring_dir.link_id IS NOT excluded.link_id`,
+          dir,
+          linkId,
+          new Date().toISOString(),
+        );
+        // Bounded per home: the oldest directories past the bound are forgotten, and a request
+        // naming one goes where a new page would.
+        db.run(
+          `DELETE FROM authoring_dir WHERE dir IN (
+             SELECT dir FROM authoring_dir ORDER BY at DESC LIMIT -1 OFFSET ?)`,
+          AUTHORING_DIRS_MAX,
+        );
+      });
     },
     busy: () => protocol.connections > 0 || bus.activeViews() > 0 || relay.busy(),
     serving: () => bus.activeViews() > 0,

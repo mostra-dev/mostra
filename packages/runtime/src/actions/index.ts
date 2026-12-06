@@ -138,6 +138,15 @@ export interface Actions {
    * the owner's link reports it back. Starts nothing for a run that is running or has ended.
    */
   runRelayed(runId: string, extra: RelayedRun): void;
+  /**
+   * Refuses a relayed run before it is recorded, as a local run is refused (MT-08): a function the
+   * version doesn't have, or arguments this instance would never take, throw their diagnostic.
+   */
+  admitRelayed(input: {
+    readonly versionId: string;
+    readonly fnId: string;
+    readonly args: Batches;
+  }): void;
   /** Cancels a relayed run: its `abortSignal` fires if it runs (AC-04). */
   cancelRelayed(runId: string): void;
   /** A relayed plain call (D165 item 4): no record, its lines as they come. */
@@ -449,8 +458,14 @@ export function createActions(options: ActionsOptions): Actions {
       } else if (result.status === "cancelled") {
         end("cancelled", "cancelled");
       } else {
-        // The stack goes to the run's log, never to the page (INTERFACES §2.4).
-        if (result.error.stack) pendingLines.push(...redact(result.error.stack).split("\n"));
+        // The stack goes to the run's log, never to the page (INTERFACES §2.4). A relayed run's
+        // log is read by the hosted page's viewers on another machine, so its stack (this
+        // machine's paths and user name) stays in this instance's own log instead (MT-08).
+        if (result.error.stack) {
+          if (relayed) {
+            log.info("action.relayed_threw", { runId: row.id, stack: redact(result.error.stack) });
+          } else pendingLines.push(...redact(result.error.stack).split("\n"));
+        }
         end(
           "failed",
           result.error.code === "MOSTRA_ACTION_UNSERIALIZABLE" ? "unserializable" : "threw",
@@ -750,6 +765,11 @@ export function createActions(options: ActionsOptions): Actions {
 
     activity() {
       return executing.size + calls;
+    },
+
+    admitRelayed(input) {
+      checkArgs(input.args);
+      functionOf(input.versionId, input.fnId);
     },
 
     runRelayed(runId, relayed) {

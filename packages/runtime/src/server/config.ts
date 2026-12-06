@@ -71,6 +71,50 @@ export interface Rate {
   readonly per: string;
 }
 
+/** The `bounds` section of the server's configuration, as written: every key optional. */
+export interface BoundsConfig {
+  /** Draft bytes one hosted artifact holds across all its viewers. Default 256 MiB. */
+  readonly draftBytesPerArtifact?: number | undefined;
+  /** Bytes one hosted home's ledger holds before it takes nothing new. Default 2 GiB. */
+  readonly ledgerBytesPerHome?: number | undefined;
+  /**
+   * New anonymous viewers one client address makes on one hosted route. Default 300 an hour.
+   * Past it a visitor still views the page, but is counted as no new viewer and keeps no new draft.
+   */
+  readonly newAnonymousViewers?: Rate | undefined;
+  /** Comment threads one artifact holds. Default 2,000. */
+  readonly threadsPerArtifact?: number | undefined;
+  /** Bytes of comments (their text and anchors) one artifact holds. Default 64 MiB. */
+  readonly commentBytesPerArtifact?: number | undefined;
+  /** Bytes of one comment's crop, a PNG the server decodes and checks. Default 2 MiB. */
+  readonly cropBytes?: number | undefined;
+  /** Live sources one view follows at once, of those its version declares. Default 64. */
+  readonly liveKeysPerView?: number | undefined;
+  /** Open bindings one account holds at once. Default 8. */
+  readonly bindingsPerAccount?: number | undefined;
+  /**
+   * Bytes of one binding message, whole. Default 32 MiB: a relayed run's result batch may be 16 MiB
+   * (D131) before its message's envelope and escaping.
+   */
+  readonly bindingFrameBytes?: number | undefined;
+  /** Bytes of an authorization request's `state`. Default 512. */
+  readonly oauthStateBytes?: number | undefined;
+  /** Device codes one client address starts. Default 10 a minute. */
+  readonly deviceCodesPerIp?: Rate | undefined;
+  /** Device codes waiting for approval on the whole server. Default 1,000. */
+  readonly deviceCodesLive?: number | undefined;
+  /** Wrong device codes one client address, or one signed-in account, enters. Default 10 in 10 minutes. */
+  readonly deviceCodeGuesses?: Rate | undefined;
+  /** Wrong link secrets one client address presents for one route. Default 30 a minute. */
+  readonly wrongSecrets?: Rate | undefined;
+  /** How long an answer may wait for its reader before the connection is dropped. Default 30 s. */
+  readonly slowReaderSeconds?: number | undefined;
+  /** Unsent bytes one client address's answers may hold together. Default 64 MiB. */
+  readonly pendingBytesPerClient?: number | undefined;
+  /** MCP requests one account has open at once, streams included. Default 16. */
+  readonly mcpRequestsPerAccount?: number | undefined;
+}
+
 /** An identity provider sign-in goes through (§18.5); WP-30 adds `oidc` and `github`. */
 export interface IdentityProviderConfig {
   readonly id: string;
@@ -215,7 +259,15 @@ export interface RemoteServerConfig {
    * epoch.
    */
   readonly metering?: { readonly windowSeconds?: number | undefined } | undefined;
+  /**
+   * What the server holds and does for anyone, at most (MT-08): each bound a setting with a
+   * documented default (`bounds.ts`), whatever an operator allows an account.
+   */
+  readonly bounds?: BoundsConfig | undefined;
 }
+
+/** A whole number of bytes, at least one kibibyte. */
+const Bytes = z.int().min(1024);
 
 /** The schema of {@link RemoteServerConfig}. */
 const Config: z.ZodType<RemoteServerConfig> & { readonly shape: Record<string, unknown> } =
@@ -297,6 +349,31 @@ const Config: z.ZodType<RemoteServerConfig> & { readonly shape: Record<string, u
               "must be whole minutes that divide an hour (60, 120, 180, 240, 300, 360, 600, 720, 900, 1200, 1800 or 3600)",
           })
           .optional(),
+      })
+      .optional(),
+    bounds: z
+      .strictObject({
+        draftBytesPerArtifact: Bytes.optional(),
+        ledgerBytesPerHome: Bytes.optional(),
+        newAnonymousViewers: RateSchema.optional(),
+        threadsPerArtifact: z.int().min(1).optional(),
+        commentBytesPerArtifact: Bytes.optional(),
+        cropBytes: Bytes.optional(),
+        liveKeysPerView: z.int().min(1).max(4096).optional(),
+        bindingsPerAccount: z.int().min(1).optional(),
+        bindingFrameBytes: Bytes.max(256 * 1024 * 1024).optional(),
+        oauthStateBytes: z
+          .int()
+          .min(64)
+          .max(64 * 1024)
+          .optional(),
+        deviceCodesPerIp: RateSchema.optional(),
+        deviceCodesLive: z.int().min(1).optional(),
+        deviceCodeGuesses: RateSchema.optional(),
+        wrongSecrets: RateSchema.optional(),
+        slowReaderSeconds: z.int().min(1).max(3_600).optional(),
+        pendingBytesPerClient: Bytes.optional(),
+        mcpRequestsPerAccount: z.int().min(1).optional(),
       })
       .optional(),
     operatorClients: z

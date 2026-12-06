@@ -5,9 +5,10 @@
  */
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { reportedApi } from "../api/gate.ts";
 import { eeLeaks } from "../api/pack.ts";
 import { affectedPackages, directOwners } from "../check/plan.ts";
-import { checkMessage } from "../commits/cli.ts";
+import { checkMessage, RECORDED_EXCEPTIONS } from "../commits/cli.ts";
 import { brokenLinks } from "../docs/links.ts";
 import { runSync } from "../lib/repo.ts";
 import { listPackages } from "../lib/workspace.ts";
@@ -308,6 +309,13 @@ describe("commit messages", () => {
     expect(checkMessage(commit(`feat: ${"x".repeat(120)}${signed}`))[0]).toContain("at most 100");
   });
 
+  it("records an exception only by a full commit ID, with why", () => {
+    for (const [id, why] of RECORDED_EXCEPTIONS) {
+      expect(id).toMatch(/^[0-9a-f]{40}$/);
+      expect(why.length).toBeGreaterThan(20);
+    }
+  });
+
   it("checks merge commits for a sign-off and accepts Git's merge subjects (review finding 12)", () => {
     expect(checkMessage(commit(`Merge branch 'main' into wp/02-x${signed}`))).toEqual([]);
     expect(checkMessage(commit("Merge branch 'main' into wp/02-x"))).toEqual([
@@ -442,6 +450,17 @@ describe("the release group (RT-01, EN-05)", () => {
         packages,
       ),
     ).toEqual([expect.stringContaining("privatePackages")]);
+  });
+});
+
+describe("API reports across API Extractor's versions (MT-10)", () => {
+  it("reads a report without the note 7.59 wrote and 7.60 doesn't, and nothing else", () => {
+    const before =
+      "export const A = 1;\n\n// (No @packageDocumentation comment for this package)\n\n```\n";
+    const after = "export const A = 1;\n\n```\n";
+    expect(reportedApi(before)).toBe(reportedApi(after));
+    expect(reportedApi(after.replace("A = 1", "A = 2"))).not.toBe(reportedApi(before));
+    expect(reportedApi(undefined)).toBeUndefined();
   });
 });
 

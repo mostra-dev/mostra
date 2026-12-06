@@ -130,8 +130,15 @@ export interface EphemeralBus {
   ): void;
   /** Sends a run's change to every view following it. */
   publishRun(artifactId: string, message: Extract<EphemeralMessage, { kind: "run" }>): void;
-  /** Sends a live update to every view reading the source. */
-  publishLive(artifactId: string, message: Extract<EphemeralMessage, { kind: "live" }>): void;
+  /**
+   * Sends a live update to every view reading the source; `per`, when given, chooses each view's
+   * own message by its view ID (a tally's owner reads its exact counts, MT-08).
+   */
+  publishLive(
+    artifactId: string,
+    message: Extract<EphemeralMessage, { kind: "live" }>,
+    per?: (viewId: string) => Extract<EphemeralMessage, { kind: "live" }>,
+  ): void;
   /**
    * Sends one view its own roster or presence (D168), when it listens or polls now: each view's
    * is its own, under the visibility policy.
@@ -166,7 +173,15 @@ export interface EphemeralBus {
 
 /** Creates the bus. */
 export function createEphemeralBus(
-  options: { readonly now?: () => number; readonly leaseMs?: number } = {},
+  options: {
+    readonly now?: () => number;
+    readonly leaseMs?: number;
+    /**
+     * How many live keys one view follows at once (MT-08; a hosted home's bound, none locally):
+     * past it a view's new keys are read but not followed, so made-up keys hold nothing.
+     */
+    readonly liveKeysPerView?: number;
+  } = {},
 ): EphemeralBus {
   const now = options.now ?? Date.now;
   const lease = options.leaseMs ?? INTEREST_LEASE_MS;
@@ -250,8 +265,12 @@ export function createEphemeralBus(
     },
     watchLive(artifactId, viewId, keys) {
       const view = viewOf(artifactId, viewId);
-      const until = now() + lease;
+      const at = now();
+      const until = at + lease;
+      const most = options.liveKeysPerView ?? Number.POSITIVE_INFINITY;
+      for (const [key, held] of view.live) if (held.until <= at) view.live.delete(key);
       for (const entry of keys) {
+        if (!view.live.has(entry.key) && view.live.size >= most) continue;
         view.live.set(entry.key, {
           until,
           ...(entry.window === undefined ? {} : { window: entry.window }),
@@ -266,11 +285,13 @@ export function createEphemeralBus(
         if ((view.runs.get(message.run.runId) ?? 0) > at) deliver(view, message);
       }
     },
-    publishLive(artifactId, message) {
+    publishLive(artifactId, message, per) {
       const at = now();
-      for (const view of views.values()) {
+      for (const [viewId, view] of views) {
         if (view.artifactId !== artifactId) continue;
-        if ((view.live.get(message.live.key)?.until ?? 0) > at) deliver(view, message);
+        if ((view.live.get(message.live.key)?.until ?? 0) > at) {
+          deliver(view, per ? per(viewId) : message);
+        }
       }
     },
     send(artifactId, viewId, message) {

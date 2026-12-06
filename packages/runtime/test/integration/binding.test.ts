@@ -5,7 +5,7 @@
  * pushes a version, sending only the client files the server lacks and never server code.
  */
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   type HostedPushResult,
@@ -29,6 +29,7 @@ import {
   send,
   startServer,
   stopServer,
+  testConfig,
 } from "../server-support.ts";
 import { eventually, tempDir } from "../support.ts";
 
@@ -39,10 +40,13 @@ afterEach(async () => {
   for (const server of running.splice(0)) await stopServer(server);
 });
 
-async function serve(): Promise<{ port: number; data: string; server: RunningServer }> {
+async function serve(
+  config: Record<string, unknown> = {},
+  env: Record<string, string> = {},
+): Promise<{ port: number; data: string; server: RunningServer }> {
   const port = await freePort();
   const data = tempDir("server-data");
-  const server = await startServer({ data, port });
+  const server = await startServer({ data, port, config: testConfig(port, config), env });
   running.push(server);
   return { port, data, server };
 }
@@ -181,6 +185,131 @@ describe("sign-in by the device grant (§18.5)", () => {
   });
 });
 
+describe("what one account's push and bindings hold (MT-08)", () => {
+  it("takes one listing for a version in every round of its push, so storage is asked once for its bytes (AJ-09)", async () => {
+    const { port } = await serve();
+    const ada = await deviceSignIn(port, "Ada");
+    const session = await bind(port, ada).ready();
+    const artifactId = "art_01JZ0000000000000000000009";
+    const { push } = version(artifactId, "first");
+    const first = await session.call(hostedPushMethod, { artifactId, version: push });
+    expect(first.status).toBe("missing");
+    // The same version again, now naming other (larger) files: another output is another version.
+    const other = version(artifactId, `other-${"x".repeat(4096)}`).push;
+    await expect(
+      session.call(hostedPushMethod, {
+        artifactId,
+        version: {
+          ...other,
+          versionId: push.versionId,
+          number: push.number,
+          sourceDigest: push.sourceDigest,
+          envDigest: push.envDigest,
+          // Its manifest names the version it claims to be.
+          manifest: JSON.stringify({
+            ...(JSON.parse(other.manifest) as Record<string, unknown>),
+            versionId: push.versionId,
+            number: push.number,
+          }),
+        },
+      }),
+    ).rejects.toMatchObject({ diagnostic: { code: "MOSTRA_HOME_INTEGRITY" } });
+    // The first listing still pushes.
+    expect((await session.call(hostedPushMethod, { artifactId, version: push })).status).toBe(
+      "missing",
+    );
+  });
+
+  it("lets a version's push start afresh with another output once the push it began was left (AJ-09)", async () => {
+    // A rebuilt version (a repair, or a build that isn't byte for byte the same) names another
+    // output for the same version ID: once the push of the first was left, it goes through.
+    const { port } = await serve({}, { MOSTRA_TEST_PENDING_PUSH_MS: "1000" });
+    const ada = await deviceSignIn(port, "Ada");
+    const session = await bind(port, ada).ready();
+    const artifactId = "art_01JZ000000000000000000000A";
+    const { push } = version(artifactId, "first");
+    expect((await session.call(hostedPushMethod, { artifactId, version: push })).status).toBe(
+      "missing",
+    );
+    const other = version(artifactId, `rebuilt-${"y".repeat(512)}`).push;
+    const rebuilt = {
+      ...other,
+      versionId: push.versionId,
+      number: push.number,
+      sourceDigest: push.sourceDigest,
+      envDigest: push.envDigest,
+      manifest: JSON.stringify({
+        ...(JSON.parse(other.manifest) as Record<string, unknown>),
+        versionId: push.versionId,
+        number: push.number,
+      }),
+    };
+    // While the first push is under way, the version keeps its output.
+    await expect(
+      session.call(hostedPushMethod, { artifactId, version: rebuilt }),
+    ).rejects.toMatchObject({ diagnostic: { code: "MOSTRA_HOME_INTEGRITY" } });
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    const again = await session.call(hostedPushMethod, { artifactId, version: rebuilt });
+    expect(again.status).toBe("missing");
+  });
+
+  it("holds an account to its bindings at once, and a message to the server's bound (AJ-63)", async () => {
+    const { port } = await serve({ bounds: { bindingsPerAccount: 2, bindingFrameBytes: 65_536 } });
+    const ada = await deviceSignIn(port, "Ada");
+    const dial = () =>
+      new Promise<{ status: number; socket?: WebSocket }>((resolve) => {
+        const socket = new WebSocket(`ws://127.0.0.1:${port}/host`, "mostra.host", {
+          headers: { host: `api.localhost:${port}`, authorization: `Bearer ${ada.accessToken}` },
+        });
+        socket.on("open", () => resolve({ status: 101, socket }));
+        socket.on("unexpected-response", (_request, response) =>
+          resolve({ status: response.statusCode ?? 0 }),
+        );
+        socket.on("error", () => {});
+      });
+    const one = await dial();
+    const two = await dial();
+    expect([one.status, two.status]).toEqual([101, 101]);
+    expect((await dial()).status).toBe(429);
+    // A message past the bound closes its binding (1009), and frees its place.
+    const closed = new Promise<number>((resolve) =>
+      one.socket?.on("close", (code) => resolve(code)),
+    );
+    one.socket?.send("x".repeat(70_000));
+    expect(await closed).toBe(1009);
+    // The server frees the place once its side of the connection has closed too.
+    let three = await dial();
+    for (let tries = 0; three.status !== 101 && tries < 40; tries += 1) {
+      expect(three.status).toBe(429);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      three = await dial();
+    }
+    expect(three.status).toBe(101);
+    two.socket?.close();
+    three.socket?.close();
+  });
+
+  it("holds an account to its bindings when its dials arrive together (AJ-63)", async () => {
+    const { port } = await serve({ bounds: { bindingsPerAccount: 2 } });
+    const ada = await deviceSignIn(port, "Ada");
+    const dial = () =>
+      new Promise<{ status: number; socket?: WebSocket }>((resolve) => {
+        const socket = new WebSocket(`ws://127.0.0.1:${port}/host`, "mostra.host", {
+          headers: { host: `api.localhost:${port}`, authorization: `Bearer ${ada.accessToken}` },
+        });
+        socket.on("open", () => resolve({ status: 101, socket }));
+        socket.on("unexpected-response", (_request, response) =>
+          resolve({ status: response.statusCode ?? 0 }),
+        );
+        socket.on("error", () => resolve({ status: 0 }));
+      });
+    const dials = await Promise.all(Array.from({ length: 12 }, dial));
+    expect(dials.filter((one) => one.status === 101)).toHaveLength(2);
+    expect(dials.filter((one) => one.status === 429)).toHaveLength(10);
+    for (const one of dials) one.socket?.close();
+  });
+});
+
 describe("the network binding (§18.2)", () => {
   it("refuses a dial without a valid token with 401 and the resource metadata", async () => {
     const { port } = await serve();
@@ -275,7 +404,7 @@ describe("the network binding (§18.2)", () => {
   });
 
   it("tells one home nothing of another's files, and takes from it only what its own push asks for (RM-03)", async () => {
-    const { port } = await serve();
+    const { port, data } = await serve();
     const ada = await deviceSignIn(port, "Ada");
     const grace = await deviceSignIn(port, "Grace");
     expect(grace.accountId).not.toBe(ada.accountId);
@@ -326,9 +455,16 @@ describe("the network binding (§18.2)", () => {
       expect(held.status, method).toBe(none.status);
       expect(held.status, method).not.toBe(200);
     }
+    // The server already holds those bytes: the stored file stays as it is (Windows refuses a
+    // file replaced while it is read), and nothing of the upload is left beside it.
+    const stored = statSync(join(data, "files", clientShas[0] as string)).ino;
     for (const path of ["client/index.html", "client/assets/app.js"]) {
       expect((await upload(grace, files.get(path) as string)).status).toBe(201);
     }
+    expect(statSync(join(data, "files", clientShas[0] as string)).ino).toBe(stored);
+    expect(readdirSync(join(data, "files")).filter((name) => name.startsWith(".upload-"))).toEqual(
+      [],
+    );
     const graceDone = await graces.call(hostedPushMethod, { artifactId, version: push });
     expect(graceDone).toMatchObject({ status: "complete", versionId: push.versionId });
   }, 120_000);

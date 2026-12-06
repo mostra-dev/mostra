@@ -267,6 +267,7 @@ export const RUNTIME_MODULES: readonly string[] = [
   "builder",
   "home",
   "platform",
+  "net",
   "instance",
 ];
 

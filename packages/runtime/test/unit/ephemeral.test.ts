@@ -63,3 +63,20 @@ describe("coalescing for slow readers (Opus review 12)", () => {
     bus.close();
   });
 });
+
+describe("what one view follows (MT-08, AJ-11)", () => {
+  it("follows at most its bound of live keys, renewing those it has, and none of a view's extras", () => {
+    const bus = createEphemeralBus({ liveKeysPerView: 4 });
+    const keys = (from: number, count: number) =>
+      Array.from({ length: count }, (_, n) => ({ key: `k${from + n}` }));
+    bus.watchLive("art_A", "vw_1", keys(0, 10));
+    expect(bus.liveInterest().map((entry) => entry.key)).toEqual(["k0", "k1", "k2", "k3"]);
+    // Asking again for followed keys renews them; new ones still don't join.
+    bus.watchLive("art_A", "vw_1", [...keys(0, 2), ...keys(50, 3)]);
+    expect(bus.liveInterest().map((entry) => entry.key)).toEqual(["k0", "k1", "k2", "k3"]);
+    // Another view has bounds of its own.
+    bus.watchLive("art_A", "vw_2", keys(100, 2));
+    expect(bus.liveInterest()).toHaveLength(6);
+    bus.close();
+  });
+});

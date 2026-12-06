@@ -122,6 +122,8 @@ export interface Registry {
   passedVersion(artifactId: string): string | undefined;
   /** The version row of `versionId`, if it was committed. */
   hasVersion(versionId: string): boolean;
+  /** Whether this home has the artifact `artifactId`, published here or imported (MT-08). */
+  hasArtifact(artifactId: string): boolean;
   /** Commits a version in one ledger transaction. Throws `MOSTRA_PUBLISH_ID_CONFLICT` for a copied ID. */
   commit(input: VersionCommit): CommittedVersion;
   /** The source path an artifact was last published from. */
@@ -230,6 +232,11 @@ export async function openRegistry(options: {
     hasVersion(versionId) {
       return ledger.read(
         (db) => db.get("SELECT 1 FROM version WHERE id = ?", versionId) !== undefined,
+      );
+    },
+    hasArtifact(artifactId) {
+      return ledger.read(
+        (db) => db.get("SELECT 1 FROM artifact WHERE id = ?", artifactId) !== undefined,
       );
     },
     commit(input) {

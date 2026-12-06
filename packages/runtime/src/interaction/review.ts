@@ -40,6 +40,50 @@ export const COMMENTS_PER_THREAD_MAX = 500;
 /** An anchor's JSON at most (the provider's 16 KiB and the other layers). */
 export const ANCHOR_JSON_MAX: number = 32 * 1024;
 
+/**
+ * A hosted home's bounds on one artifact's comments (MT-08): how many threads it holds, and how
+ * many bytes its comments hold together, their words, anchors and crops. None locally.
+ */
+export interface ReviewBounds {
+  readonly threadsPerArtifact?: number;
+  readonly bytesPerArtifact?: number;
+  /** The bytes the artifact's stored crops hold now, read in the caller's transaction. */
+  readonly cropBytes?: (db: LedgerDb, artifactId: string) => number;
+}
+
+/** The bytes an artifact's comments hold in the ledger: their words and their threads' anchors. */
+export function reviewBytes(db: LedgerDb, artifactId: string): number {
+  return (
+    (db.get<{ n: number }>(
+      `SELECT COALESCE(SUM(length(CAST(c.text AS BLOB))), 0) AS n
+         FROM comment c JOIN thread t ON t.id = c.thread_id WHERE t.artifact_id = ?`,
+      artifactId,
+    )?.n ?? 0) +
+    (db.get<{ n: number }>(
+      "SELECT COALESCE(SUM(length(CAST(anchor_json AS BLOB))), 0) AS n FROM thread WHERE artifact_id = ?",
+      artifactId,
+    )?.n ?? 0)
+  );
+}
+
+/** Refuses a comment that would take the artifact's comments past their bound (MT-08). */
+function assertReviewRoom(
+  db: LedgerDb,
+  artifactId: string,
+  adding: number,
+  bounds: ReviewBounds | undefined,
+): void {
+  const max = bounds?.bytesPerArtifact;
+  if (max === undefined) return;
+  const held = reviewBytes(db, artifactId) + (bounds?.cropBytes?.(db, artifactId) ?? 0);
+  if (held + adding > max) {
+    throw refused(
+      "MOSTRA_REMOTE_STORAGE_FULL",
+      `This page's comments hold ${max} bytes together, the most this server keeps for one page (commentBytesPerArtifact); this comment would keep more.`,
+    );
+  }
+}
+
 /** A `thread` row. */
 export interface ThreadRow {
   readonly id: string;
@@ -341,6 +385,7 @@ export function createThread(
     readonly mentions?: readonly { readonly key: string }[];
   },
   open: DraftGuard,
+  bounds?: ReviewBounds,
 ): { readonly row: ThreadRow; readonly created: boolean } {
   const existing = db.get<ThreadRow>("SELECT * FROM thread WHERE id = ?", input.threadId);
   if (existing) {
@@ -381,6 +426,25 @@ export function createThread(
       `This viewer has ${count} threads on this artifact, the most one keeps.`,
     );
   }
+  if (bounds?.threadsPerArtifact !== undefined) {
+    const all =
+      db.get<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM thread WHERE artifact_id = ?",
+        page.artifactId,
+      )?.n ?? 0;
+    if (all >= bounds.threadsPerArtifact) {
+      throw refused(
+        "MOSTRA_REMOTE_STORAGE_FULL",
+        `This page holds ${all} comment threads, the most this server keeps for one page (threadsPerArtifact).`,
+      );
+    }
+  }
+  assertReviewRoom(
+    db,
+    page.artifactId,
+    Buffer.byteLength(input.text) + Buffer.byteLength(JSON.stringify(input.anchor)),
+    bounds,
+  );
   if (!CommentId.is(input.commentId))
     throw refused("MOSTRA_HOST_INVALID_PARAMS", "The comment ID isn't a cmt_ ID.");
   const mentioned = resolveMentions(db, page, input.mentions);
@@ -437,6 +501,7 @@ export function reply(
     readonly mentions?: readonly { readonly key: string }[];
   },
   open: DraftGuard,
+  bounds?: ReviewBounds,
 ): { readonly row: ThreadRow; readonly created: boolean } {
   const row = threadRow(db, page.artifactId, threadId);
   if (!visible(db, page, row, seesEveryone(db, page))) {
@@ -469,6 +534,13 @@ export function reply(
       "MOSTRA_REVIEW_TOO_MANY",
       `This thread has ${count} comments, the most one holds.`,
     );
+  }
+  const threadArtifact = db.get<{ artifact_id: string }>(
+    "SELECT artifact_id FROM thread WHERE id = ?",
+    threadId,
+  )?.artifact_id;
+  if (threadArtifact !== undefined) {
+    assertReviewRoom(db, threadArtifact, Buffer.byteLength(input.text), bounds);
   }
   const mentioned = resolveMentions(db, page, input.mentions);
   const at = new Date().toISOString();

@@ -4,11 +4,14 @@
  * submit transaction, one more for the choice the new submission holds, and read by viewers under
  * the reserved live key `$tally/<field>`. Nothing else of a submission reaches viewers this way: a
  * value outside the listed choices counts nothing, so free text is never shown, and below the
- * entry's `minTotal` viewers see only the total.
+ * entry's `minTotal` viewers see only the total. Viewers see the counts only as they stood at the
+ * last multiple of the entry's `batch` answers (MT-08): a count that moved with every answer would
+ * tell anyone who saw who answered what each person chose. The page's owner sees them exact.
  */
 import {
   ArtifactManifest,
   type Batches,
+  TALLY_BATCH_DEFAULT,
   TALLY_LIVE_PREFIX,
   type TallySpec,
   type TallyValue,
@@ -66,6 +69,28 @@ export function countSubmission(
         value,
       );
     }
+    // At a multiple of the entry's batch, the counts as they stand now become what viewers see.
+    const counted =
+      db.get<{ n: number }>(
+        "SELECT COALESCE(SUM(count), 0) AS n FROM tally WHERE artifact_id = ? AND field_id = ?",
+        input.artifactId,
+        spec.field,
+      )?.n ?? 0;
+    if (counted % (spec.batch ?? TALLY_BATCH_DEFAULT) === 0) {
+      const rows = db.all<{ choice: string; count: number }>(
+        "SELECT choice, count FROM tally WHERE artifact_id = ? AND field_id = ? ORDER BY choice",
+        input.artifactId,
+        spec.field,
+      );
+      db.run(
+        `INSERT INTO tally_shown (artifact_id, field_id, counts_json, total) VALUES (?, ?, ?, ?)
+           ON CONFLICT (artifact_id, field_id) DO UPDATE SET counts_json = excluded.counts_json, total = excluded.total`,
+        input.artifactId,
+        spec.field,
+        JSON.stringify(rows.map((row) => [row.choice, row.count])),
+        counted,
+      );
+    }
     grown.push(spec.field);
   }
   return grown;
@@ -94,6 +119,8 @@ export function tallyState(
   db: LedgerDb,
   artifactId: string,
   field: string,
+  /** The page's owner reads every answer counted; every other viewer, the counts last shown. */
+  exact = false,
 ): TallyState | undefined {
   const latest = db.get<{ latest_version_id: string | null }>(
     "SELECT latest_version_id FROM artifact WHERE id = ?",
@@ -102,11 +129,26 @@ export function tallyState(
   if (!latest) return undefined;
   const spec = tallySpecs(db, latest).find((entry) => entry.field === field);
   if (!spec) return undefined;
-  const rows = db.all<{ choice: string; count: number }>(
-    "SELECT choice, count FROM tally WHERE artifact_id = ? AND field_id = ?",
-    artifactId,
-    field,
-  );
+  let rows: { choice: string; count: number }[];
+  if (exact) {
+    rows = db.all<{ choice: string; count: number }>(
+      "SELECT choice, count FROM tally WHERE artifact_id = ? AND field_id = ?",
+      artifactId,
+      field,
+    );
+  } else {
+    const shown = db.get<{ counts_json: string }>(
+      "SELECT counts_json FROM tally_shown WHERE artifact_id = ? AND field_id = ?",
+      artifactId,
+      field,
+    );
+    rows = shown
+      ? (JSON.parse(shown.counts_json) as [string, number][]).map(([choice, count]) => ({
+          choice,
+          count,
+        }))
+      : [];
+  }
   const byChoice = new Map(rows.map((row) => [row.choice, row.count]));
   // Every answer ever counted for the field: an earlier version's choices included, so the
   // revision only grows whatever a later version lists.

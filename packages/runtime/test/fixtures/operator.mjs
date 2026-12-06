@@ -162,8 +162,18 @@ export default function operator(server) {
     },
     events: {
       async deliver(event) {
-        record("events.attempt", { eventId: event.eventId, kind: event.kind });
+        record("events.attempt", { eventId: event.eventId, kind: event.kind, home: event.home });
         await behave(state.events);
+        // An operator whose intake refuses large bodies (MT-08): it refuses such an event for good.
+        if (
+          typeof state.eventsRefuseOver === "number" &&
+          JSON.stringify(event).length > state.eventsRefuseOver
+        ) {
+          // Said to be for good when the test asks (MT-08: an `OperatorRefusal`, duck-typed).
+          throw Object.assign(new Error("the fixture operator refuses an event this large"), {
+            permanent: state.eventsRefusePermanently === true,
+          });
+        }
         record("events", event);
       },
     },
