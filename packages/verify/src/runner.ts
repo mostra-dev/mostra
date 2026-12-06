@@ -760,6 +760,7 @@ async function renderPage(
         stateChanges: outcome.stateChanges,
         skipped: network.skippedSince(0),
         budget: outcome.budget,
+        settleTimeouts: outcome.settleTimeouts,
       };
       timings["smoke"] = Date.now() - started;
     }

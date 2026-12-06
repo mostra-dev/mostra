@@ -32,7 +32,6 @@ export const API_PAGE_WORDS = {
   signInLede: "Choose how to sign in.",
   continueWith: (label: string): string => `Continue with ${label}`,
   noProviders: "This server has no sign-in set up yet, so nobody can sign in.",
-  neverPassword: "You sign in with your provider. This server never sees your password.",
   devTitle: "Development sign-in",
   devNote:
     "This server signs people in with a development provider, which trusts the name you type. Use it only on a server you run for yourself or for tests.",
@@ -106,7 +105,7 @@ export interface ApiPages {
   readonly name: string | null;
   signIn(
     request: PageRequest,
-    providers: readonly { readonly id: string; readonly label: string }[],
+    providers: readonly { readonly id: string; readonly label: string; readonly button?: string }[],
     next: string,
     message?: string,
     signedIn?: SignedIn,
@@ -204,7 +203,7 @@ export function createApiPages(server: ServerPages, name: string | null): ApiPag
       const list = providers.map((provider, index) =>
         linkButton(
           `/signin/${encodeURIComponent(provider.id)}/start?next=${encodeURIComponent(next)}`,
-          W.continueWith(provider.label),
+          provider.button ?? W.continueWith(provider.label),
           {
             primary: index === 0,
             ...(PROVIDER_ICONS[provider.id]
@@ -218,9 +217,7 @@ export function createApiPages(server: ServerPages, name: string | null): ApiPag
         title: W.signInTitle(name),
         lede: W.signInLede,
         body: html`${signedInLineOf(signedIn)}${message ? alert(message) : ""}${
-          list.length > 0
-            ? html`<div class="m-list">${list}</div>${fine(W.neverPassword)}`
-            : alert(W.noProviders, "note")
+          list.length > 0 ? html`<div class="m-list">${list}</div>` : alert(W.noProviders, "note")
         }`,
         ...request,
       });

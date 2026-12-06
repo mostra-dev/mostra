@@ -940,6 +940,44 @@ describe("operator ports (HO-09)", () => {
     );
     expect(hung.status).toBe(503);
     expect(Date.now() - started).toBeLessThan(10_000);
+    // A provider's own words for its button (an operator's request 19): exactly them, linking to its
+    // start; one without reads "Continue with" its label; words the page can't show aren't used.
+    // No line about passwords on the sign-in page or the device page.
+    await operator.set({
+      providers: [
+        { id: "email", label: "email", button: "Log in with email", behaviour: "ok" },
+        { id: "acme", label: "Acme SSO", behaviour: "ok" },
+        { id: "odd", label: "Odd", button: "x".repeat(65), behaviour: "ok" },
+        // Words that show nothing, and a label read backwards: never on the page (the review of
+        // #357, findings 3 and 4).
+        { id: "blank", label: "Blank", button: "\u2800\u2800", behaviour: "ok" },
+        { id: "filler", label: "\u3164", behaviour: "ok" },
+        { id: "reversed", label: "\u202eBUHtiG", behaviour: "ok" },
+      ],
+    });
+    const words = await page();
+    expect(words).toContain("Continue with Blank");
+    expect(words).not.toContain("\u2800");
+    expect(words).toContain("Continue with filler");
+    expect(words).toContain("Continue with reversed");
+    expect(words).not.toContain("\u202e");
+    // Each refusal is logged by the provider's ID, never its words (finding 6).
+    const log = server.stderr();
+    for (const id of ["odd", "blank"]) {
+      expect(log).toMatch(new RegExp(`signin\\.button_refused[^\\n]*"provider":"${id}"`));
+    }
+    for (const id of ["filler", "reversed"]) {
+      expect(log).toMatch(new RegExp(`signin\\.label_refused[^\\n]*"provider":"${id}"`));
+    }
+    expect(log).not.toContain("x".repeat(65));
+    expect(words).toMatch(
+      /href="\/signin\/email\/start\?next=[^"]*"[^>]*>(?:<[^>]+>)*\s*Log in with email\s*</,
+    );
+    expect(words).not.toContain("Continue with email");
+    expect(words).toContain("Continue with Acme SSO");
+    expect(words).toContain("Continue with Odd");
+    expect(words).not.toContain("x".repeat(65));
+    expect(words).not.toMatch(/password/i);
     // Turned off, it's gone at once.
     await operator.set({ providers: [] });
     expect(await page()).not.toContain("Acme SSO");
