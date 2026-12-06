@@ -4,7 +4,7 @@
  * of verify's cache crosses the relay (Fable review of WP-30, 10); directories stay inside the MCP
  * workspace.
  */
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -41,7 +41,7 @@ describe("relayed authoring on the owner", () => {
     hostedOn: () => [],
   });
   const screenshot = (path: string) =>
-    author("https://api.example", { method: "verify/screenshot", params: { path } });
+    author("https://api.example", { method: "verify/screenshot", params: { path } }, "full");
 
   it("returns a screenshot verify wrote", async () => {
     expect(await screenshot(join(runs, "desktop.png"))).toEqual({ png: PNG.toString("base64") });
@@ -59,15 +59,41 @@ describe("relayed authoring on the owner", () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "index.tsx"), "export default () => null;");
     const fingerprint = async (at: string) =>
-      (await author("https://api.example", {
-        method: "workspace/fingerprint",
-        params: { dir: at },
-      })) as { fingerprint?: string };
+      (await author(
+        "https://api.example",
+        { method: "workspace/fingerprint", params: { dir: at } },
+        "full",
+      )) as { fingerprint?: string };
     const first = await fingerprint("page");
     expect(first.fingerprint).toMatch(/^[0-9a-f]{64}$/);
     expect(await fingerprint("page")).toEqual(first);
     writeFileSync(join(dir, "index.tsx"), "export default () => 'edited, and longer';");
     expect((await fingerprint("page")).fingerprint).not.toBe(first.fingerprint);
     await expect(fingerprint(home)).rejects.toThrow();
+  });
+
+  it("writes nothing outside the workspace through a link inside it to a directory not made yet (AJ-42)", async () => {
+    const work = join(home, "work");
+    const outside = join(home, "elsewhere");
+    mkdirSync(work, { recursive: true });
+    mkdirSync(outside, { recursive: true });
+    try {
+      symlinkSync(outside, join(work, "escape"), "dir");
+    } catch {
+      return; // no link can be made here (Windows without the privilege)
+    }
+    const answer = author(
+      "https://api.example",
+      {
+        method: "workspace/apply",
+        params: {
+          dir: "escape/LaunchAgents",
+          write: [{ path: "agent.plist", content: Buffer.from("<plist/>").toString("base64") }],
+        },
+      },
+      "full",
+    );
+    await expect(answer).rejects.toThrow(/workspace/);
+    expect(existsSync(join(outside, "LaunchAgents"))).toBe(false);
   });
 });

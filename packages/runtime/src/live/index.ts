@@ -29,6 +29,7 @@ import {
   type EphemeralBus,
   type Interaction,
   type PageIdentity,
+  type TallyState,
   tallyField,
   tallyState,
 } from "../interaction/index.ts";
@@ -54,7 +55,10 @@ export interface LiveOptions {
   readonly log: Log;
   readonly bus: EphemeralBus;
   readonly pool: WorkerPool;
-  readonly interaction: Pick<Interaction, "subscribedArtifacts" | "checkView" | "onTallied">;
+  readonly interaction: Pick<
+    Interaction,
+    "subscribedArtifacts" | "checkView" | "onTallied" | "isOwner"
+  >;
   /** The latest version of an artifact with live sources, or `undefined`. */
   readonly latest: (artifactId: string) => LatestLive | undefined;
   /** Every artifact whose latest version defines live sources. */
@@ -511,11 +515,18 @@ export function createLive(options: LiveOptions): Live {
     });
   };
 
-  const stateOf = (db: LedgerDb, artifactId: string, key: string, window?: number): LiveState => {
-    // A tally's key reads its counts (D165 item 12): no producer, no push, no relay.
+  const stateOf = (
+    db: LedgerDb,
+    artifactId: string,
+    key: string,
+    window?: number,
+    owner = false,
+  ): LiveState => {
+    // A tally's key reads its counts (D165 item 12): no producer, no push, no relay; exact for
+    // the page's owner, as last shown for anyone else (MT-08).
     const field = tallyField(key);
     if (field !== undefined) {
-      const tally = tallyState(db, artifactId, field);
+      const tally = tallyState(db, artifactId, field, owner);
       return tally ? { key, revision: tally.revision, value: tally.batches } : { key };
     }
     const row = db.get<LiveRow>(
@@ -593,7 +604,15 @@ export function createLive(options: LiveOptions): Live {
       }
       schedule();
       return ledger.read((db) =>
-        input.keys.map((entry) => stateOf(db, page.artifactId, entry.key, entry.window)),
+        input.keys.map((entry) =>
+          stateOf(
+            db,
+            page.artifactId,
+            entry.key,
+            entry.window,
+            tallyField(entry.key) !== undefined && options.interaction.isOwner(page.viewerId),
+          ),
+        ),
       );
     },
 
@@ -786,16 +805,28 @@ export function createLive(options: LiveOptions): Live {
         for (const field of fields) {
           const key = `${TALLY_LIVE_PREFIX}${field}`;
           try {
-            const tally = ledger.read((db) => tallyState(db, artifactId, field));
-            if (!tally) continue;
-            bus.publishLive(artifactId, {
-              kind: "live",
-              live: {
-                key,
-                revision: tally.revision,
-                at: new Date().toISOString(),
-                value: tally.batches,
-              },
+            const [shown, exact] = ledger.read((db) => [
+              tallyState(db, artifactId, field),
+              tallyState(db, artifactId, field, true),
+            ]);
+            if (!shown || !exact) continue;
+            const at = new Date().toISOString();
+            const message = (tally: TallyState) =>
+              ({
+                kind: "live",
+                live: { key, revision: tally.revision, at, value: tally.batches },
+              }) as const;
+            // The owner's pages hear every answer counted; every other page, the counts shown,
+            // which move only at a batch's end (MT-08).
+            bus.publishLive(artifactId, message(shown), (viewId) => {
+              const viewerId = ledger.read(
+                (db) =>
+                  db.get<{ viewer_id: string }>("SELECT viewer_id FROM view WHERE id = ?", viewId)
+                    ?.viewer_id,
+              );
+              return viewerId !== undefined && options.interaction.isOwner(viewerId)
+                ? message(exact)
+                : message(shown);
             });
           } catch (error) {
             log.error("live.tally_failed", { key, error });

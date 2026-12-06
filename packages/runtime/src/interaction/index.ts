@@ -90,6 +90,7 @@ import {
   pendingCrops,
   pendingCropsOf,
   personFor,
+  type ReviewBounds,
   type ReviewPage,
   relativeCrop,
   reply,
@@ -182,6 +183,7 @@ export {
   type CropOutcome,
   type CropPaths,
   commentMarkdown,
+  reviewBytes,
   type ThreadChange,
 } from "./review.ts";
 export { peerKey } from "./roster.ts";
@@ -198,7 +200,7 @@ export {
   runState,
 } from "./runs.ts";
 export { SubmitConflict } from "./submissions.ts";
-export { tallyField, tallyState } from "./tally.ts";
+export { type TallyState, tallyField, tallyState } from "./tally.ts";
 export { createTeamTraffic, type TeamTraffic } from "./team.ts";
 export { viewerForSpec } from "./viewers.ts";
 
@@ -249,6 +251,13 @@ export interface InteractionOptions {
    * on a hosted home the account that owns it.
    */
   readonly isOwner?: (viewer: { readonly kind: string; readonly ref: string }) => boolean;
+  /**
+   * A hosted home's bounds on viewers' drafts (MT-08): what one artifact's drafts hold together,
+   * and draft change events that name a value's digest, never the value. None locally.
+   */
+  readonly drafts?: { readonly maxBytesPerArtifact?: number; readonly eventValues?: "digest" };
+  /** A hosted home's bounds on one artifact's comments (MT-08). None locally. */
+  readonly review?: ReviewBounds;
   /**
    * Where a crop's file is, for results (WP-20): the home's absolute path, so an agent reads it;
    * `blobs/<sha256>.png` relative to the home without one.
@@ -689,6 +698,47 @@ function submissionShown(
   return standing.visibility === "counts" ? "anonymous" : "as-is";
 }
 
+/**
+ * A draft's change event as its own page reads it (MT-08, D189 item 11). A hosted home keeps each
+ * changed field's digest in the event, never its value, so rewriting one field doesn't grow its
+ * ledger by the value each time; every page (and every version's runtime, whatever its revision)
+ * reads values in these events, so the page gets each field's value as the draft holds it now. A
+ * value newer than the event's revision is the state the page converges to anyway; a field since
+ * removed reads as removed, and a sensitive one as sensitive, as in any draft event.
+ */
+function withDraftValues(db: LedgerDb, event: EventRecord, viewerId: string): EventRecord {
+  if (event.type !== "draft.changed") return event;
+  const changes = event.payload["changes"] as readonly Record<string, unknown>[] | undefined;
+  if (!changes?.some((change) => change["digest"] !== undefined)) return event;
+  const document = db.get<{ id: number }>(
+    "SELECT id FROM document WHERE artifact_id = ? AND scope = 'viewer' AND viewer_id = ?",
+    event.artifactId ?? "",
+    viewerId,
+  );
+  const now = (id: string): Record<string, unknown> => {
+    const row =
+      document === undefined
+        ? undefined
+        : db.get<{ value_json: string; deleted: number; sensitive: number }>(
+            "SELECT value_json, deleted, sensitive FROM field WHERE document_id = ? AND field_id = ?",
+            document.id,
+            id,
+          );
+    if (row === undefined || row.deleted === 1) return { id, deleted: true };
+    if (row.sensitive === 1) return { id, sensitive: true };
+    return { id, value: JSON.parse(row.value_json) as unknown };
+  };
+  return {
+    ...event,
+    payload: {
+      ...event.payload,
+      changes: changes.map((change) =>
+        change["digest"] === undefined ? change : now(String(change["id"])),
+      ),
+    },
+  };
+}
+
 /** An event as a page sees it: other viewers' identities left out. */
 function eventForPage(event: EventRecord, viewerId: string): EventRecord {
   // A worker's crash shows a page only what the shell's notice needs: never the server code's
@@ -821,6 +871,14 @@ export function createInteraction(options: InteractionOptions): Interaction {
   });
 
   /** Whether a viewer is the artifact's owner (CO-07): the local user, or a hosted home's account. */
+  /** A hosted home's bounds on a viewer's draft writes (MT-08), spread into each mutation. */
+  const draftBounds = {
+    ...(options.drafts?.maxBytesPerArtifact !== undefined
+      ? { draftBytesMax: options.drafts.maxBytesPerArtifact }
+      : {}),
+    ...(options.drafts?.eventValues === "digest" ? { draftEventValues: "digest" as const } : {}),
+  };
+
   const ownerOf = (db: LedgerDb, viewerId: string): boolean => {
     const row = db.get<{ kind: string; external_ref: string }>(
       "SELECT kind, external_ref FROM viewer WHERE id = ?",
@@ -942,6 +1000,7 @@ export function createInteraction(options: InteractionOptions): Interaction {
           actor,
           viewId: input.viewId,
           versionNumber: versionNumber(db, view.version_id),
+          ...draftBounds,
         };
         // A committed mutation replays its result even after a submission closed the draft (D106):
         // the retry of a save whose answer was lost must not turn into a failure.
@@ -1133,6 +1192,7 @@ export function createInteraction(options: InteractionOptions): Interaction {
           viewId: input.viewId,
           versionNumber: versionNumber(db, view.version_id),
           channel: "shell" as const,
+          ...draftBounds,
         };
         const replay = replayedMutation(db, mutation);
         if (replay) return { result: replay, changed: false, replayed: true };
@@ -1185,7 +1245,7 @@ export function createInteraction(options: InteractionOptions): Interaction {
       const outcome = asPage(() =>
         ledger.write((db) => {
           const review = reviewPageOf(db, page);
-          const made = createThread(db, review, request, assertDraftOpen);
+          const made = createThread(db, review, request, assertDraftOpen, options.review);
           return { ...made, thread: threadForPage(db, review, made.row) };
         }),
       );
@@ -1197,7 +1257,7 @@ export function createInteraction(options: InteractionOptions): Interaction {
       const outcome = asPage(() =>
         ledger.write((db) => {
           const review = reviewPageOf(db, page);
-          const made = reply(db, review, threadId, request, assertDraftOpen);
+          const made = reply(db, review, threadId, request, assertDraftOpen, options.review);
           return { ...made, thread: threadForPage(db, review, made.row) };
         }),
       );
@@ -1443,7 +1503,9 @@ export function createInteraction(options: InteractionOptions): Interaction {
               );
               continue;
             }
-            if (visibleTo(event, page, runOf)) events.push(eventForPage(event, page.viewerId));
+            if (visibleTo(event, page, runOf)) {
+              events.push(withDraftValues(db, eventForPage(event, page.viewerId), page.viewerId));
+            }
           }
           cursor = Math.max(cursor, Number(read.cursor));
           if (read.events.length < limit || events.length === limit) {

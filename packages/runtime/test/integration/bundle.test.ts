@@ -92,11 +92,26 @@ describe("bundles move a version between homes with its identity (RM-01)", () =>
     expect(echoed.value).toMatchObject({ args: ["from another home"] });
   }, 120_000);
 
-  it("imports an archive bundle, and an import repeated finds the version it made (reused)", async () => {
+  it("adds an archive bundle's version to an artifact the home has only when asked (AJ-65), and an import repeated finds the version it made (reused)", async () => {
     const archive = join(out, "first.tar.zst");
     expect((await exported(archive, 1)).versionId).toBe(published.versionId);
+    // `to` holds version 2 of the artifact (the case before imports it; it is imported here too
+    // when this case runs alone, and found again otherwise).
+    const latest = join(out, "latest.tar.zst");
+    await exported(latest, 2);
+    ok(await to.client.call("artifact/import", { bundle: latest }, 120_000));
+    // A bundle naming that artifact, with a version `to` lacks, is refused unless asked, and
+    // nothing of it is kept (MT-08).
+    expect(refused(await to.client.call("artifact/import", { bundle: archive }, 120_000))).toBe(
+      "MOSTRA_ARTIFACT_EXISTS",
+    );
+    expect(
+      ok<Detail>(
+        await to.client.call("artifact/get", { artifact: { artifactId: published.artifactId } }),
+      ).versions.map((version) => version.number),
+    ).toEqual([2]);
     const first = ok<Receipt>(
-      await to.client.call("artifact/import", { bundle: archive }, 120_000),
+      await to.client.call("artifact/import", { bundle: archive, intoExisting: true }, 120_000),
     );
     expect(first).toMatchObject({ versionId: published.versionId, version: 1, reused: false });
     const again = ok<Receipt>(

@@ -829,6 +829,72 @@ describe("operator ports (HO-09)", () => {
     await operator.set({ providers: [] });
   }, 60_000);
 
+  it("offers no page sign-in on a host the operator supplies, and refuses one started there (AJ-28)", async () => {
+    const home = await homeOf();
+    const outside = `pages.tenant.localhost:${port}`;
+    await operator.set({
+      routing: { [outside]: { shell: { domain: outside, home } } },
+      linkHost: outside,
+    });
+    try {
+      const { answer: shared } = await share();
+      const url = ok<{ url: string }>(shared).url;
+      expect(new URL(url).host).toBe(outside);
+      const browser = new Browser();
+      const link = new URL(url);
+      const api = `${link.pathname}/_mostra`;
+      const shell = `${link.protocol}//${link.host}`;
+      const exchange = await browser.fetchJson(shell, `${api}/session`, {
+        body: { token: link.hash.slice("#t=".length) },
+      });
+      expect(exchange.status, exchange.body).toBe(200);
+      browser.shells.set(`${shell}${link.pathname}`, exchange.json<{ session: string }>().session);
+      const csrf = exchange.json<{ csrf: string }>().csrf;
+      const ticket = await browser.fetchJson(shell, `${api}/ticket`, { body: {}, csrf });
+      expect(ticket.status, ticket.body).toBe(200);
+      expect(ticket.json<{ hosted?: { signIn?: boolean } }>().hosted?.signIn).toBe(false);
+      const started = await browser.fetchJson(shell, `${api}/session/signin/start`, {
+        body: { challenge: "c".repeat(43) },
+        csrf,
+      });
+      expect(started.status).toBe(403);
+      expect(started.body).toContain("MOSTRA_HYGIENE_ORIGIN_REFUSED");
+      // Nor does the authorization server take that host's shell as one of its own clients.
+      const authorize = await send(
+        port,
+        `api.localhost:${port}`,
+        `/oauth/authorize?${new URLSearchParams({
+          response_type: "code",
+          client_id: `http://${outside}/_mostra/signin`,
+          redirect_uri: `http://${outside}/_mostra/signin`,
+          code_challenge: "c".repeat(43),
+          code_challenge_method: "S256",
+          state: "s",
+        })}`,
+      );
+      expect(authorize.status).toBe(400);
+      expect(authorize.headers["location"]).toBeUndefined();
+    } finally {
+      await operator.set({ routing: {}, linkHost: null });
+    }
+    // On the server's own domain, the same kind of page offers it.
+    const { answer: own } = await share();
+    const ownLink = new URL(ok<{ url: string }>(own).url);
+    expect(ownLink.host).toBe(`content.localhost:${port}`);
+    const browser = new Browser();
+    const shell = `${ownLink.protocol}//${ownLink.host}`;
+    const api = `${ownLink.pathname}/_mostra`;
+    const exchange = await browser.fetchJson(shell, `${api}/session`, {
+      body: { token: ownLink.hash.slice("#t=".length) },
+    });
+    browser.shells.set(`${shell}${ownLink.pathname}`, exchange.json<{ session: string }>().session);
+    const ticket = await browser.fetchJson(shell, `${api}/ticket`, {
+      body: {},
+      csrf: exchange.json<{ csrf: string }>().csrf,
+    });
+    expect(ticket.json<{ hosted?: { signIn?: boolean } }>().hosted?.signIn).toBe(true);
+  }, 120_000);
+
   it("links no instance for an operator's key used on /mcp first (Fable review, 3)", async () => {
     const key = "op-key-bob-3a9c7e1f5d2b8a4c6e0f";
     await operator.set({
@@ -846,15 +912,16 @@ describe("operator ports (HO-09)", () => {
       }
     };
     expect(links()).toEqual([]);
-    // Its binding links one, the account's default.
+    // Its binding links one, never the account's default (MT-08): a machine an operator's key
+    // links builds no chat app's pages.
     const cell = new GatewayHome();
     await cell.start({ env: ownerEnv(port) });
     try {
       const linked = ok<{ instanceId: string; default: boolean }>(
         await cell.client.call("remote/link", { server: `http://api.localhost:${port}`, key }),
       );
-      expect(linked.default).toBe(true);
-      expect(links()).toEqual([{ id: linked.instanceId, is_default: 1 }]);
+      expect(linked.default).toBe(false);
+      expect(links()).toEqual([{ id: linked.instanceId, is_default: 0 }]);
     } finally {
       await cell.stop();
     }
@@ -1003,14 +1070,21 @@ describe("operator ports (HO-09)", () => {
         (refused as { error?: { data?: { code?: string } } }).error?.data?.code,
         JSON.stringify(refused),
       ).toBe("MOSTRA_REMOTE_LOGIN_FAILED");
+      // A machine an operator's key links is never the account's default (MT-08): asking for it
+      // is refused, never silently ignored.
+      const asked = await cell.client.call("remote/link", { server: api, key, default: true });
+      expect(
+        (asked as { error?: { data?: { code?: string } } }).error?.data?.code,
+        JSON.stringify(asked),
+      ).toBe("MOSTRA_HOST_INVALID_PARAMS");
       const linked = ok<{
         account: { id: string };
         instanceId: string;
         default: boolean;
-      }>(await cell.client.call("remote/link", { server: api, key, default: true }));
+      }>(await cell.client.call("remote/link", { server: api, key }));
       expect(linked.account.id).toBe("op:ada");
       expect(linked.instanceId).toMatch(/^lnk_/);
-      expect(linked.default).toBe(true);
+      expect(linked.default).toBe(false);
       await eventually(async () => {
         const links = ok<{ links: { state: string }[] }>(
           await cell.client.call("remote/status", {}),
@@ -1155,6 +1229,11 @@ describe("operator ports (HO-09)", () => {
       expect(round.payload["versionId"]).toBe(receipt.versionId);
       expect(Number(round.payload["quantity"])).toBeGreaterThan(0);
     }
+    // And the output it names, the same in every round (MT-08): another output of the same
+    // version is asked about as such.
+    const outputs = new Set([...rounds, ...stored].map((call) => call.payload["outputDigest"]));
+    expect(outputs.size).toBe(1);
+    expect([...outputs][0]).toMatch(/^[0-9a-f]{64}$/);
     // A second version names its own.
     const second = await again();
     expect(second.versionId).not.toBe(receipt.versionId);

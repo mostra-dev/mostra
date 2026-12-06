@@ -28,6 +28,8 @@ export const SPEC_SECONDS: Readonly<Record<string, number>> = {
   // MT-09: a comment in a tab with its crop, and the selection's button in both themes.
   "review-tabs.spec.ts": 57,
   "hosted.spec.ts": 56,
+  // MT-08: estimated from hosted.spec.ts, its server and owner the same, five cases of its own.
+  "isolation.spec.ts": 48,
   "gateway.spec.ts": 45,
   "kit.spec.ts": 44,
   // WP-19: a minute on a laptop, but its three measurements wait out the source's 10,000 points

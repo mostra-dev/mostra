@@ -16,6 +16,7 @@
  * await cropper.settled(interaction.pendingCropsOf(artifactId, viewerId), 20_000);
  * ```
  */
+
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -153,6 +154,48 @@ export interface CropperOptions {
   readonly away?: (job: CaptureJob) => boolean;
   /** Tests shorten the pauses between attempts (2 s, then 4 s). */
   readonly pauseMs?: number;
+  /** The bytes one crop may have (MT-08: a hosted home's `cropBytes`); 8 MiB by default. */
+  readonly maxBytes?: number;
+  /**
+   * Whether the artifact's comments have room for a crop of `bytes` (MT-08: a hosted home's
+   * `commentBytesPerArtifact`, which counts crops); without room the crop fails, and says why.
+   */
+  readonly room?: (job: CaptureJob, bytes: number) => boolean;
+}
+
+/**
+ * The size a PNG's header gives, once its whole layout is checked (signature, a header first, whole
+ * chunks, an end and nothing after it); throws for anything else. Chunks' CRCs aren't judged: one
+ * an owner computes proves nothing, and the bounds on a crop's bytes are what hold (MT-08).
+ */
+export function checkPng(png: Uint8Array): { readonly width: number; readonly height: number } {
+  const bytes = Buffer.from(png.buffer, png.byteOffset, png.byteLength);
+  if (bytes.length < PNG_SIGNATURE.length || PNG_SIGNATURE.some((byte, at) => bytes[at] !== byte)) {
+    throw new Error("the crop isn't a PNG");
+  }
+  let at = PNG_SIGNATURE.length;
+  let size: { width: number; height: number } | undefined;
+  let ended = false;
+  while (at < bytes.length) {
+    if (ended) throw new Error("the crop has bytes after its end");
+    if (at + 12 > bytes.length) throw new Error("the crop's last chunk is cut short");
+    const length = bytes.readUInt32BE(at);
+    const type = bytes.toString("latin1", at + 4, at + 8);
+    if (!/^[A-Za-z]{4}$/.test(type)) throw new Error("the crop has a chunk with no type");
+    const end = at + 8 + length;
+    if (end + 4 > bytes.length) throw new Error("the crop's chunk runs past its end");
+    if (size === undefined) {
+      if (type !== "IHDR" || length !== 13) throw new Error("the crop starts with no header");
+      size = { width: bytes.readUInt32BE(at + 8), height: bytes.readUInt32BE(at + 12) };
+      if (size.width < 1 || size.height < 1 || size.width > 16_384 || size.height > 16_384) {
+        throw new Error("the crop's size is out of bounds");
+      }
+    }
+    if (type === "IEND") ended = true;
+    at = end + 4;
+  }
+  if (!size || !ended) throw new Error("the crop has no end");
+  return size;
 }
 
 /** The capture queue: one capture at a time, oldest first. */
@@ -186,8 +229,17 @@ export function createCropper(options: CropperOptions): Cropper {
       const captured = await options.capture(job);
       // An instance stopping records nothing more; the crop stays pending for its next start.
       if (stopped) return false;
-      if (captured.png.byteLength > CROP_BYTES_MAX) {
+      const most = options.maxBytes ?? CROP_BYTES_MAX;
+      if (captured.png.byteLength > most) {
         throw new Error(`the crop is ${captured.png.byteLength} bytes, more than a crop may be`);
+      }
+      // A PNG whose layout holds and whose header names the size it was said to be (MT-08).
+      const size = checkPng(captured.png);
+      if (size.width !== captured.width || size.height !== captured.height) {
+        throw new Error("the crop isn't the size its answer gave");
+      }
+      if (options.room && !options.room(job, captured.png.byteLength)) {
+        throw new Error("the page's comments hold as much as this server keeps for one page");
       }
       const blob = await options.blobs.put(captured.png);
       options.record(job.threadId, {

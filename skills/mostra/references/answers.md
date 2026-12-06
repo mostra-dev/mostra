@@ -201,6 +201,7 @@ function Decision() {
 
 - Counts are of answers, never of people, and only of the listed `choices` (2 to 50): any other value counts nothing, so what someone typed never shows. Counts only grow.
 - Below `minTotal` (default 0) a page gets only `total`, so with a handful of answers no one can tell how each person answered.
+- Counts move in steps of `batch` answers (default 5), so a count that changes never tells anyone how the person who just answered chose; the page's owner sees every answer counted. For a small team that may see each answer, set `batch: 1`.
 - The field is a viewer field (each person's own answer), and the counts come from submissions, so the policy must submit (`once` per viewer or `epochs`).
 
 ## Signals

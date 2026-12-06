@@ -278,6 +278,12 @@ describe("every command, with --json and no terminal", () => {
       const receipt = PublishReceipt.parse(value.result);
       expect(receipt).toMatchObject({ artifactId, versionId, version: 1, reused: false });
       covered.add("run");
+      // `--into-existing` reaches the import (MT-08): the version is the home's now, found again.
+      const again = await cli(["run", bundle, "--into-existing", "--json"], { env: other.env });
+      expect(PublishReceipt.parse(envelope(again).result)).toMatchObject({
+        versionId,
+        reused: true,
+      });
       // A file that isn't a bundle is refused with its own code, exit 1.
       const notBundle = join(other.root, "x.tar.zst");
       writeFileSync(notBundle, "not a bundle");

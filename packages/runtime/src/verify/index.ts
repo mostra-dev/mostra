@@ -44,6 +44,7 @@ import type { Ledger } from "../ledger/index.ts";
 import type { StoredLiveValue } from "../live/index.ts";
 import type { Log, Redactor } from "../log.ts";
 import type { Registry } from "../registry/index.ts";
+import { type EgressGuard, startEgressGuard } from "./egress.ts";
 import { probedFieldLint, staticFieldLint, unstableFieldLint } from "./fields.ts";
 import { ariaRegression, contractRegressions, pixelRegression } from "./regression.ts";
 import type { RunnerClient } from "./runner.ts";
@@ -171,6 +172,11 @@ export interface VerifyRun {
   readonly screenshots?: ScreenshotPolicy;
   /** Told as each stage starts. */
   readonly progress?: (stage: string) => void;
+  /**
+   * The page was built `browser`-only (MT-08): its renders reach only the public internet and the
+   * run's own sandbox, through the egress guard.
+   */
+  readonly confined?: boolean;
 }
 
 /** What a run found: its verdict, and whether compile produced a build (D138 item 7). */
@@ -225,6 +231,8 @@ export interface CropJobRequest {
   readonly live: readonly StoredLiveValue[];
   /** Where the PNG is written. */
   readonly out: string;
+  /** The version was built `browser`-only (MT-08): its crop renders behind the egress guard. */
+  readonly confined?: boolean;
 }
 
 /** How long one crop may take, the sandbox's start included. */
@@ -533,6 +541,7 @@ export function createVerifier(options: VerifierOptions): Verifier {
       const deadline = Date.now() + (options.limits?.timeoutMs ?? VERIFY_TIMEOUT_MS);
       const candidateDir = join(buildsDir, prepared.versionId);
       let sandbox: Sandbox | undefined;
+      let guard: EgressGuard | undefined;
       let stage = "boot";
       try {
         run.progress?.("boot");
@@ -549,6 +558,10 @@ export function createVerifier(options: VerifierOptions): Verifier {
           () => undefined,
         );
         if (!health?.ok) throw new Error("The verify sandbox's shell didn't answer.");
+        if (run.confined === true) {
+          const serving = sandbox;
+          guard = await startEgressGuard({ serves: (origin) => serving.serves(origin), log });
+        }
         time("boot", bootStart);
 
         const clockMs = Math.floor(started / 1000) * 1000;
@@ -567,6 +580,7 @@ export function createVerifier(options: VerifierOptions): Verifier {
               name,
               collect,
               deadline,
+              ...(guard !== undefined ? { proxy: guard.server } : {}),
             })
             .catch((error: unknown) => {
               if (error instanceof RpcError && error.diagnostic.code === "MOSTRA_VERIFY_TIMEOUT")
@@ -803,6 +817,7 @@ export function createVerifier(options: VerifierOptions): Verifier {
           }
           await sandbox.close();
         }
+        await guard?.close();
       }
     }
 
@@ -913,6 +928,15 @@ export function createVerifier(options: VerifierOptions): Verifier {
         seed: { draft: request.draft, state: request.state },
         crop: { viewer: request.viewer, live: request.live },
       });
+      const guard =
+        request.confined === true
+          ? await startEgressGuard({ serves: (origin) => sandbox.serves(origin), log }).catch(
+              async (error: unknown) => {
+                await sandbox.close();
+                throw error;
+              },
+            )
+          : undefined;
       try {
         return await options.runner.crop({
           url: sandbox.link(request.versionId),
@@ -921,8 +945,10 @@ export function createVerifier(options: VerifierOptions): Verifier {
           anchor: request.anchor,
           out: request.out,
           deadline,
+          ...(guard !== undefined ? { proxy: guard.server } : {}),
         });
       } finally {
+        await guard?.close();
         await sandbox.close();
       }
     },

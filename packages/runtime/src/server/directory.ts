@@ -291,4 +291,45 @@ export const SERVER_MIGRATIONS: readonly Migration[] = [
       db.exec(`UPDATE identity SET email = NULL WHERE email IS NOT NULL;`);
     },
   },
+  {
+    version: 8,
+    name: "the security fixes before the first release",
+    up(db) {
+      // MT-08. How a linked instance takes a chat app's authoring, as its owner said at its
+      // binding's start (`full`, `browser` or `off`): the owner's own choice, which only it
+      // enforces; the server routes authoring by it and names a `full` machine on the consent
+      // page. NULL: an owner older than MT-08.
+      db.exec(
+        `ALTER TABLE instance_link ADD COLUMN authoring TEXT CHECK (authoring IN ('full', 'browser', 'off'));`,
+      );
+      // A device code is found by its user code's digest through an index, never by reading every
+      // live code (MT-08); a row kept before has none, and lives at most ten minutes.
+      db.exec(`
+        ALTER TABLE token ADD COLUMN lookup TEXT;
+        CREATE INDEX token_lookup ON token (lookup) WHERE lookup IS NOT NULL;
+      `);
+      // The handle the provider verified as the person's own (GitHub's login), recorded with the
+      // verifier each time they sign in: the sender line names it, never the display name (MT-08).
+      db.exec("ALTER TABLE identity ADD COLUMN handle TEXT;");
+      // An outbound delivery the operator refuses for good is set aside (MT-08): it holds back
+      // none of the deliveries behind it, and stays until the operator sends it again. Since when
+      // it has failed tells a refusal of it from an operator that is down.
+      db.exec(`
+        ALTER TABLE outbound ADD COLUMN failing_since TEXT;
+        ALTER TABLE outbound ADD COLUMN set_aside_at TEXT;
+        ALTER TABLE outbound ADD COLUMN set_aside_reason TEXT
+          CHECK (set_aside_reason IN ('refused', 'refused-while-others-delivered'));
+      `);
+      // Each ordered delivery's line (MT-08): an event's home, or the meter's one line; an
+      // invitation has none. The dispatcher reads each line's oldest delivery through this index,
+      // so no number of one line's deliveries keeps another line's from being read.
+      db.exec(`
+        ALTER TABLE outbound ADD COLUMN line TEXT;
+        UPDATE outbound SET line = COALESCE(json_extract(payload_json, '$.home'), '')
+          WHERE port = 'events';
+        UPDATE outbound SET line = 'metering' WHERE port = 'metering';
+        CREATE INDEX outbound_line ON outbound (port, line) WHERE set_aside_at IS NULL;
+      `);
+    },
+  },
 ];

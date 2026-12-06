@@ -1,0 +1,22 @@
+{
+  "name": "@mostra/security",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The runtime's access checks against a real remote server, each test named for the property it holds (MT-08).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test:hygiene": "vitest run",
+    "typecheck": "tsc -b"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "catalog:",
+    "@mostra/protocol": "workspace:*",
+    "@mostra/runtime": "workspace:*",
+    "@mostra/tools": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/ws": "catalog:",
+    "vitest": "catalog:",
+    "ws": "catalog:"
+  }
+}

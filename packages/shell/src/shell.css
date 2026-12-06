@@ -557,6 +557,34 @@ body {
 .mostra-warn {
   color: var(--destructive);
 }
+/* While a trusted dialog is open, the page's frames take no layout: a document nothing renders has
+   no element that can take the keyboard, where a frame only made invisible still steals it
+   (MT-08, AJ-49; Chromium, measured). The frame's documents stay loaded. */
+:root[data-mostra-holding] iframe {
+  display: none !important;
+}
+/* Words a page or its owner asked the shell to show (MT-08): quoted and captioned, never in the
+   shell's own voice or weight. */
+.mostra-from-page {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--border);
+  background: var(--muted);
+  color: var(--foreground);
+}
+.mostra-from-page > figcaption {
+  font-size: 0.85em;
+  color: var(--muted-foreground);
+  margin-block-end: 4px;
+}
+.mostra-from-page > blockquote {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+  max-block-size: 12em;
+  overflow-y: auto;
+}
 .mostra-reason {
   overflow-wrap: anywhere;
   unicode-bidi: plaintext;

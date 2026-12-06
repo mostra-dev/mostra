@@ -156,6 +156,25 @@ export interface MutationInput {
   readonly versionNumber?: number;
   /** The submit channel a choice came through (D40, D108), recorded as its cause. */
   readonly channel?: "shell" | "artifact";
+  /**
+   * What the artifact's drafts may hold together, in bytes (MT-08; a hosted home's bound): a draft
+   * write that would take them past it is refused, one that shrinks a draft never is.
+   */
+  readonly draftBytesMax?: number;
+  /**
+   * `digest`: a draft's change event names each field and its value's SHA-256, never the value
+   * (MT-08; a hosted home's): a page rewriting a field grows its draft, not its event log.
+   */
+  readonly draftEventValues?: "digest";
+}
+
+/** A draft write past the drafts' bound (MT-08). */
+function draftsFull(max: number): RpcError {
+  return new RpcError(
+    createDiagnostic("MOSTRA_REMOTE_STORAGE_FULL", {
+      message: `This page's drafts hold ${max} bytes together, the most this server keeps for one page (draftBytesPerArtifact); this change would keep more.`,
+    }),
+  );
 }
 
 /** What {@link applyMutation} did, for the caller's follow-ups (mirrors, streams). */
@@ -360,13 +379,23 @@ export function applyMutation(db: LedgerDb, input: MutationInput): MutationOutco
     changes.push(
       sensitive
         ? { id: op.id, sensitive: true }
-        : { id: op.id, value: JSON.parse(json) as unknown },
+        : input.scope === "viewer" && input.draftEventValues === "digest"
+          ? { id: op.id, digest: createHash("sha256").update(json).digest("hex") }
+          : { id: op.id, value: JSON.parse(json) as unknown },
     );
   }
   if (size > DOCUMENT_MAX_BYTES) {
     throw tooLarge(
       `This change would make the ${input.scope === "viewer" ? "draft" : "artifact state"} larger than 16 MiB.`,
     );
+  }
+  if (input.scope === "viewer" && input.draftBytesMax !== undefined && size > document.size) {
+    const held =
+      db.get<{ n: number }>(
+        "SELECT COALESCE(SUM(size), 0) AS n FROM document WHERE artifact_id = ? AND scope = 'viewer'",
+        input.artifactId,
+      )?.n ?? 0;
+    if (held - document.size + size > input.draftBytesMax) throw draftsFull(input.draftBytesMax);
   }
 
   const changed = writes.length > 0;

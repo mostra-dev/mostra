@@ -40,6 +40,11 @@ Mostra's security model is narrow on purpose (DECISIONS D05, D06). In scope:
   CSRF protection, token scopes, revocation and loopback binding;
 - secrets reaching source, versions, exports, logs, diagnostics, events or screenshots;
 - trusted controls rendering in, or being clickable from, an origin agent code controls;
+- a chat app, a linked server or a bundle running code on a machine whose owner didn't allow it:
+  authoring on a machine linked without `--authoring`, a page's own code on a machine that builds
+  only pages that run nothing of their own, or a bundle taking over an artifact the home has;
+- one client making a remote server hold or do more than the bounds it documents (its `bounds`
+  settings), or locking other people out of a page;
 - supply-chain problems in what Mostra publishes.
 
 For Mostra Cloud, the hosted service at mostradev.com and mostrausercontent.com, which runs the
@@ -52,7 +57,8 @@ layer, also in scope:
   revoked or expired;
 - a hosted artifact escaping its origin on the user-content domain: reading another artifact's
   state, cookies or storage, or drawing, covering or driving the trusted controls the service
-  renders around it (sign-in, Submit, Report, the interstitial);
+  renders around it (sign-in, Submit, Report, the interstitial), taking the keyboard from them,
+  covering them in fullscreen, or using a browser permission another tenant's page was granted;
 - the relay: a hosted artifact or its viewer running actions or live producers on the owner's
   instance beyond what the owner allowed;
 - the remote MCP server and its OAuth flow: stolen or widened tokens, scope escalation, consent
@@ -67,7 +73,7 @@ Out of scope:
   what its author wrote. A hosted artifact that phishes, spreads malware or otherwise abuses its
   viewers is an abuse report, not a vulnerability: use the Report control on the page or
   abuse@mostrausercontent.com;
-- volumetric denial of service;
+- volumetric denial of service (traffic from many clients; one client past a bound is in scope);
 - social engineering of the maintainer or of other users.
 
 On Mostra Cloud, the safe harbor above also asks you to test only with accounts and artifacts
