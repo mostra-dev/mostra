@@ -5,7 +5,7 @@
  * pushes a version, sending only the client files the server lacks and never server code.
  */
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   type HostedPushResult,
@@ -370,7 +370,7 @@ describe("the network binding (§18.2)", () => {
   });
 
   it("tells one home nothing of another's files, and takes from it only what its own push asks for (RM-03)", async () => {
-    const { port } = await serve();
+    const { port, data } = await serve();
     const ada = await deviceSignIn(port, "Ada");
     const grace = await deviceSignIn(port, "Grace");
     expect(grace.accountId).not.toBe(ada.accountId);
@@ -421,9 +421,16 @@ describe("the network binding (§18.2)", () => {
       expect(held.status, method).toBe(none.status);
       expect(held.status, method).not.toBe(200);
     }
+    // The server already holds those bytes: the stored file stays as it is (Windows refuses a
+    // file replaced while it is read), and nothing of the upload is left beside it.
+    const stored = statSync(join(data, "files", clientShas[0] as string)).ino;
     for (const path of ["client/index.html", "client/assets/app.js"]) {
       expect((await upload(grace, files.get(path) as string)).status).toBe(201);
     }
+    expect(statSync(join(data, "files", clientShas[0] as string)).ino).toBe(stored);
+    expect(readdirSync(join(data, "files")).filter((name) => name.startsWith(".upload-"))).toEqual(
+      [],
+    );
     const graceDone = await graces.call(hostedPushMethod, { artifactId, version: push });
     expect(graceDone).toMatchObject({ status: "complete", versionId: push.versionId });
   }, 120_000);

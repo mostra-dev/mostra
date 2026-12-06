@@ -11072,6 +11072,14 @@ const SEEDS: readonly Seed[] = [
     to: "        SELECT 1 WHERE 0;\n          SELECT",
     check: ["--project", "unit", "test/unit/tally-upgrade.test.ts"],
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-22: an upload replaces the stored file it repeats",
+    file: "src/server/api.ts",
+    from: "        if (!existsSync(target)) renameSync(scratch, target);",
+    to: "        renameSync(scratch, target);",
+    check: integration("binding.test.ts", "takes from it only what its own push asks for"),
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");

@@ -5,7 +5,7 @@
  * (`PUT /files/<sha256>`). Never on a user-content domain (D165 item 7).
  */
 import { createHash, randomBytes } from "node:crypto";
-import { createWriteStream, renameSync } from "node:fs";
+import { createWriteStream, existsSync, renameSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
@@ -469,9 +469,17 @@ export function createApi(options: ApiOptions): Api {
       );
       return;
     }
-    // Bytes that hash to the name are the file, whoever stored it first: placed over it, in the
-    // transaction that records it (MT-08).
-    home.uploaded(sha, size, () => renameSync(scratch, target));
+    // Bytes that hash to the name are the file, whoever stored it first: placed in the transaction
+    // that records it (MT-08), so the collector never removes it between the two. One already
+    // there holds these very bytes and stays as it is: never replaced, which Windows refuses while
+    // another request reads it. The upload's own copy goes either way.
+    try {
+      home.uploaded(sha, size, () => {
+        if (!existsSync(target)) renameSync(scratch, target);
+      });
+    } finally {
+      await rm(scratch, { force: true });
+    }
     options.stored?.(who.homeId, size);
     send(response, 201, { sha256: sha, size });
   };
