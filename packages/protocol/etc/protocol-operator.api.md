@@ -269,6 +269,12 @@ export interface OperatorPorts {
 }
 
 // @public
+export class OperatorRefusal extends Error {
+    constructor(message: string);
+    readonly permanent: true;
+}
+
+// @public
 export type PushedAnswer = {
     readonly quarantine?: {
         readonly reason: string;
@@ -320,6 +326,7 @@ export interface ServerHandle {
     drainHome(home: string): Promise<void>;
     pause(routeId: string, reason: string): Promise<void>;
     quarantine(target: RouteTarget, reason: string): Promise<void>;
+    redeliver?(ids?: readonly string[]): Promise<number>;
     release(target: RouteTarget): Promise<void>;
     releaseHome(home: string): Promise<void>;
     remove(routeId: string): Promise<void>;
@@ -329,7 +336,19 @@ export interface ServerHandle {
     readonly revision: string;
     revokeLink(tokenId: string): Promise<void>;
     revokeLinks(routeId: string): Promise<number>;
+    setAside?(): Promise<readonly SetAsideDelivery[]>;
     suspendHome(home: string, reason: string): Promise<void>;
+}
+
+// @public
+export interface SetAsideDelivery {
+    readonly attempts: number;
+    readonly home?: string;
+    readonly id: string;
+    readonly kind?: string;
+    readonly port: "events" | "metering";
+    readonly reason: "refused" | "refused-while-others-delivered";
+    readonly setAsideAt: string;
 }
 
 // @public

@@ -567,7 +567,10 @@ export interface OperatorEvent {
 export interface OperatorPorts {
   /** Allows or refuses an operation for an account. Default: allow. */
   readonly limits?: { check(q: LimitQuery): Promise<LimitAnswer> };
-  /** Counters in batches, at least once. Default: discard. */
+  /**
+   * Counters in batches, at least once. Default: discard. A batch the operator refuses for good is
+   * set aside rather than retried (see {@link OperatorRefusal}).
+   */
   readonly metering?: { record(batch: MeterBatch): Promise<void> };
   /**
    * Identity providers beside the configured ones, asked at each sign-in so the set can change
@@ -621,7 +624,13 @@ export interface OperatorPorts {
       readonly routeId: string;
     }): Promise<string | null>;
   };
-  /** Outbound events, at least once with stable IDs. Default: discard. */
+  /**
+   * Outbound events, at least once with stable IDs, in each home's order. Default: discard. A
+   * failure is retried with backoff, and holds back that home's later events; an event the
+   * operator refuses for good (MT-08) is set aside, so it holds back nothing: one it rejects with
+   * an {@link OperatorRefusal}, or one it keeps refusing while it takes others. `setAside` and
+   * `redeliver` on the {@link ServerHandle} list it and send it again.
+   */
   readonly events?: { deliver(e: OperatorEvent): Promise<void> };
   /**
    * Invitations to expected respondents (D121, D168): for each respondent a hosted roster names
@@ -709,6 +718,49 @@ export interface ServerHandle {
   restored(home: string): Promise<void>;
   /** Deletion: explicit, never part of another action. The route's label is never issued again. */
   remove(routeId: string): Promise<void>;
+  /**
+   * The deliveries set aside because the operator refused them (MT-08), oldest first, at most
+   * 1,000. Optional for a server older than MT-08.
+   */
+  setAside?(): Promise<readonly SetAsideDelivery[]>;
+  /**
+   * Sends set-aside deliveries again, in their places in their lines: those whose `id` is named,
+   * or all of them. Answers how many. Optional for a server older than MT-08.
+   */
+  redeliver?(ids?: readonly string[]): Promise<number>;
+}
+
+/**
+ * What an operator's `events.deliver` or `metering.record` rejects with to refuse a delivery for
+ * good (MT-08): the server sets it aside at once instead of retrying it, so it holds back none of
+ * the deliveries behind it. Any other rejection is retried. Duck-typed: any thrown value whose
+ * `permanent` is `true` counts.
+ */
+export class OperatorRefusal extends Error {
+  /** Always `true`: what the server reads. */
+  readonly permanent = true as const;
+  constructor(message: string) {
+    super(message);
+    this.name = "OperatorRefusal";
+  }
+}
+
+/** A delivery the server set aside (MT-08): an event or a meter batch the operator refused. */
+export interface SetAsideDelivery {
+  /** The event's `eventId`, or the batch's `batchId`. */
+  readonly id: string;
+  /** Which port refused it. */
+  readonly port: "events" | "metering";
+  /** The event's home, for an event. */
+  readonly home?: string;
+  /** The event's kind, for an event. */
+  readonly kind?: string;
+  /** How often it was tried. */
+  readonly attempts: number;
+  /** When it was set aside, ISO 8601. */
+  readonly setAsideAt: string;
+  /** Why: refused for good, or refused again and again while other deliveries went through. */
+  readonly reason: "refused" | "refused-while-others-delivered";
 }
 
 /** An operator module's default export. */

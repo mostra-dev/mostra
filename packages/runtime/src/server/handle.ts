@@ -6,7 +6,11 @@
  * artifact ID or an identical version. Each call is durable when it resolves.
  */
 import { createDiagnostic, RpcError } from "@mostra/protocol";
-import { OPERATOR_REVISION, type ServerHandle } from "@mostra/protocol/operator";
+import {
+  OPERATOR_REVISION,
+  type ServerHandle,
+  type SetAsideDelivery,
+} from "@mostra/protocol/operator";
 import type { Ledger } from "../ledger/index.ts";
 import type { Log } from "../log.ts";
 import type { DataDirectory } from "./data.ts";
@@ -154,6 +158,60 @@ export function createHandle(options: HandleOptions): ServerHandle {
       knownHome(homeId);
       await options.data().restored(homeId);
       log.info("operator.restored", { home: homeId });
+    },
+
+    async setAside() {
+      return options.directory().read((db) =>
+        db
+          .all<{
+            id: string;
+            port: "events" | "metering";
+            payload_json: string;
+            attempts: number;
+            set_aside_at: string;
+            set_aside_reason: SetAsideDelivery["reason"];
+          }>(
+            `SELECT id, port, payload_json, attempts, set_aside_at, set_aside_reason FROM outbound
+              WHERE set_aside_at IS NOT NULL ORDER BY rowid LIMIT 1000`,
+          )
+          .map((row): SetAsideDelivery => {
+            const payload = JSON.parse(row.payload_json) as { home?: unknown; kind?: unknown };
+            return {
+              // The row's ID is the port, a colon, and the event's or batch's own ID.
+              id: row.id.slice(row.port.length + 1),
+              port: row.port,
+              ...(row.port === "events" && typeof payload.home === "string"
+                ? { home: payload.home }
+                : {}),
+              ...(row.port === "events" && typeof payload.kind === "string"
+                ? { kind: payload.kind }
+                : {}),
+              attempts: row.attempts,
+              setAsideAt: row.set_aside_at,
+              reason: row.set_aside_reason,
+            };
+          }),
+      );
+    },
+
+    async redeliver(ids) {
+      const sent = options.directory().write((db) => {
+        const again = (rowId: string): number =>
+          db.run(
+            `UPDATE outbound SET set_aside_at = NULL, set_aside_reason = NULL, failing_since = NULL,
+               attempts = 0, next_attempt_at = ? WHERE id = ? AND set_aside_at IS NOT NULL`,
+            new Date().toISOString(),
+            rowId,
+          ).changes;
+        if (ids === undefined) {
+          return db
+            .all<{ id: string }>("SELECT id FROM outbound WHERE set_aside_at IS NOT NULL")
+            .reduce((sum, row) => sum + again(row.id), 0);
+        }
+        return ids.reduce((sum, id) => sum + again("events:" + id) + again("metering:" + id), 0);
+      });
+      log.info("operator.redeliver", { count: sent });
+      return sent;
     },
 
     async remove(routeId) {

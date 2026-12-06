@@ -168,7 +168,10 @@ export default function operator(server) {
           typeof state.eventsRefuseOver === "number" &&
           JSON.stringify(event).length > state.eventsRefuseOver
         ) {
-          throw new Error("the fixture operator refuses an event this large");
+          // Said to be for good when the test asks (MT-08: an `OperatorRefusal`, duck-typed).
+          throw Object.assign(new Error("the fixture operator refuses an event this large"), {
+            permanent: state.eventsRefusePermanently === true,
+          });
         }
         record("events", event);
       },

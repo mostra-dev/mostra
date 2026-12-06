@@ -11024,6 +11024,30 @@ const SEEDS: readonly Seed[] = [
     to: "const BROWSER_ARGS: string[] = [];",
     check: integration("authoring.test.ts", "WebRTC"),
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-44: an event the operator refuses for good is retried as if it might pass",
+    file: "src/server/operator.ts",
+    from: "      const refused = (error as { permanent?: unknown } | null)?.permanent === true;",
+    to: "      const refused = false;",
+    check: integration("storage-bounds.test.ts", "refuses for good"),
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-44: an event refused while the operator takes others holds its home back for ever",
+    file: "src/server/operator.ts",
+    from: "      const othersTaken = (lastTaken.get(row.port) ?? 0) > Date.parse(failingSince);",
+    to: "      const othersTaken = false;",
+    check: integration("storage-bounds.test.ts", "holds back only its own"),
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-44: a set-aside event is tried again and again",
+    file: "src/server/operator.ts",
+    from: "FROM outbound WHERE port = 'events' AND set_aside_at IS NULL ORDER BY rowid LIMIT 500",
+    to: "FROM outbound WHERE port = 'events' ORDER BY rowid LIMIT 500",
+    check: integration("storage-bounds.test.ts", "refuses for good"),
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");

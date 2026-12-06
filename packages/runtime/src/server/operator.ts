@@ -152,6 +152,12 @@ async function within<T>(limitMs: number, call: () => T | Promise<T>): Promise<T
   }
 }
 
+/**
+ * How often a delivery is tried before one the operator keeps refusing, while it takes the
+ * port's others, is set aside (MT-08): about half a minute of backoff.
+ */
+const OUTBOUND_SET_ASIDE_ATTEMPTS = 5;
+
 /** The longest an outbound delivery waits between attempts. */
 const OUTBOUND_MAX_BACKOFF_MS = 5 * 60_000;
 
@@ -242,11 +248,14 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
   // ── outbound ────────────────────────────────────────────────────────────────────────────
 
   let dispatching: Promise<void> | undefined;
+  /** When each port last took a delivery: a refusal while it takes others is the delivery's own. */
+  const lastTaken = new Map<string, number>();
   const deliverOne = async (row: {
     id: string;
     port: string;
     payload_json: string;
     attempts: number;
+    failing_since: string | null;
   }): Promise<void> => {
     const payload = JSON.parse(row.payload_json) as unknown;
     try {
@@ -279,20 +288,50 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
         );
       }
       directory.write((db) => db.run("DELETE FROM outbound WHERE id = ?", row.id));
+      lastTaken.set(row.port, now());
     } catch (error) {
+      const at = now();
+      const failingSince = row.failing_since ?? new Date(at).toISOString();
+      // An event or a meter batch the operator refuses for good is set aside (MT-08), so it
+      // holds back nothing behind it in its line: one it says it refuses for good, or one it
+      // keeps refusing while it takes the port's other deliveries. While it takes none (it is
+      // down), nothing is set aside, and everything waits for it as before.
+      const lined = row.port === "events" || row.port === "metering";
+      const refused = (error as { permanent?: unknown } | null)?.permanent === true;
+      const othersTaken = (lastTaken.get(row.port) ?? 0) > Date.parse(failingSince);
+      const reason = !lined
+        ? undefined
+        : refused
+          ? "refused"
+          : row.attempts + 1 >= OUTBOUND_SET_ASIDE_ATTEMPTS && othersTaken
+            ? "refused-while-others-delivered"
+            : undefined;
       const delay = Math.min(OUTBOUND_MAX_BACKOFF_MS, 1_000 * 2 ** Math.min(row.attempts, 20));
       directory.write((db) =>
         db.run(
-          "UPDATE outbound SET attempts = attempts + 1, next_attempt_at = ? WHERE id = ?",
-          new Date(now() + delay).toISOString(),
+          `UPDATE outbound SET attempts = attempts + 1, next_attempt_at = ?, failing_since = ?,
+             set_aside_at = ?, set_aside_reason = ? WHERE id = ?`,
+          new Date(at + delay).toISOString(),
+          failingSince,
+          reason === undefined ? null : new Date(at).toISOString(),
+          reason ?? null,
           row.id,
         ),
       );
-      log.warn("operator.outbound_failed", {
-        port: row.port,
-        attempts: row.attempts + 1,
-        message: (error as Error).message,
-      });
+      if (reason !== undefined) {
+        log.warn("operator.outbound_set_aside", {
+          port: row.port,
+          id: row.id,
+          attempts: row.attempts + 1,
+          reason,
+        });
+      } else {
+        log.warn("operator.outbound_failed", {
+          port: row.port,
+          attempts: row.attempts + 1,
+          message: (error as Error).message,
+        });
+      }
     }
   };
   const dispatch = (): Promise<void> => {
@@ -314,18 +353,19 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
             payload_json: string;
             attempts: number;
             next_attempt_at: string;
+            failing_since: string | null;
           };
           const rows = directory.read((db) => [
             // Events in each home's order (MT-08): enough of the oldest that one home whose
             // event the operator keeps refusing holds back only its own, never every home's.
             ...db.all<Row>(
-              "SELECT id, port, payload_json, attempts, next_attempt_at FROM outbound WHERE port = 'events' ORDER BY rowid LIMIT 500",
+              "SELECT id, port, payload_json, attempts, next_attempt_at, failing_since FROM outbound WHERE port = 'events' AND set_aside_at IS NULL ORDER BY rowid LIMIT 500",
             ),
             ...db.all<Row>(
-              "SELECT id, port, payload_json, attempts, next_attempt_at FROM outbound WHERE port = 'metering' ORDER BY rowid LIMIT 50",
+              "SELECT id, port, payload_json, attempts, next_attempt_at, failing_since FROM outbound WHERE port = 'metering' AND set_aside_at IS NULL ORDER BY rowid LIMIT 50",
             ),
             ...db.all<Row>(
-              "SELECT id, port, payload_json, attempts, next_attempt_at FROM outbound WHERE port = 'invitations' AND next_attempt_at <= ? ORDER BY rowid LIMIT 50",
+              "SELECT id, port, payload_json, attempts, next_attempt_at, failing_since FROM outbound WHERE port = 'invitations' AND next_attempt_at <= ? ORDER BY rowid LIMIT 50",
               due,
             ),
           ]);
@@ -350,9 +390,13 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
             const before = row.attempts;
             await deliverOne(row);
             const still = directory.read((db) =>
-              db.get<{ attempts: number }>("SELECT attempts FROM outbound WHERE id = ?", row.id),
+              db.get<{ attempts: number; set_aside_at: string | null }>(
+                "SELECT attempts, set_aside_at FROM outbound WHERE id = ?",
+                row.id,
+              ),
             );
-            if (still && still.attempts > before) {
+            // One set aside holds its line back no more: what follows it goes now.
+            if (still && still.attempts > before && still.set_aside_at === null) {
               if (line !== undefined) blocked.add(line);
             } else delivered += 1;
           }

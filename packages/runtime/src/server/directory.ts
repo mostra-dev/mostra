@@ -311,6 +311,15 @@ export const SERVER_MIGRATIONS: readonly Migration[] = [
       // The handle the provider verified as the person's own (GitHub's login), recorded with the
       // verifier each time they sign in: the sender line names it, never the display name (MT-08).
       db.exec("ALTER TABLE identity ADD COLUMN handle TEXT;");
+      // An outbound delivery the operator refuses for good is set aside (MT-08): it holds back
+      // none of the deliveries behind it, and stays until the operator sends it again. Since when
+      // it has failed tells a refusal of it from an operator that is down.
+      db.exec(`
+        ALTER TABLE outbound ADD COLUMN failing_since TEXT;
+        ALTER TABLE outbound ADD COLUMN set_aside_at TEXT;
+        ALTER TABLE outbound ADD COLUMN set_aside_reason TEXT
+          CHECK (set_aside_reason IN ('refused', 'refused-while-others-delivered'));
+      `);
     },
   },
 ];

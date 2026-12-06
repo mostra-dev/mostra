@@ -529,7 +529,91 @@ describe("one home's refused event (MT-08)", () => {
       (call) => call.payload["kind"] === "submission.accepted",
     );
     expect(refused.length).toBeGreaterThanOrEqual(2);
+    // Refused again and again while the operator takes others, Ada's event is set aside: her
+    // home's next answer reaches the operator after it, and the operator can see and resend it.
+    const later = await submitSmall(hosted.url);
+    await eventually(async () => delivered(later), 90_000);
+    const aside = (
+      (await hosted.operator.handle("setAside")).json as {
+        result: { id: string; port: string; kind?: string; reason: string }[];
+      }
+    ).result;
+    expect(aside).toHaveLength(1);
+    expect(aside[0]).toMatchObject({
+      port: "events",
+      kind: "submission.accepted",
+      reason: "refused-while-others-delivered",
+    });
+    await hosted.operator.set({ eventsRefuseOver: null });
+    expect(
+      ((await hosted.operator.handle("redeliver", [aside[0]?.id])).json as { result: number })
+        .result,
+    ).toBe(1);
+    const bigId = big.json<{ id: string }>().id;
+    await eventually(async () => delivered(bigId), 60_000);
+    expect(
+      ((await hosted.operator.handle("setAside")).json as { result: unknown[] }).result,
+    ).toHaveLength(0);
+  }, 400_000);
+
+  it("sets aside at once an event the operator refuses for good, holding nothing back (AJ-44)", async () => {
+    await hosted.operator.set({ eventsRefuseOver: 100_000, eventsRefusePermanently: true });
+    const browser = new Browser();
+    const opened = await openLink(browser, hosted.url);
+    expect((await write(browser, opened, "y".repeat(300_000))).status).toBe(200);
+    const api = `${new URL(hosted.url).pathname}/_mostra/v/${REVISION}`;
+    const big = await browser.fetchJson(opened.link.shell, `${api}/submit`, {
+      body: { viewId: opened.viewId, expectedRevision: seenRevision.get(opened.viewId) },
+      csrf: opened.shellCsrf,
+    });
+    expect(big.status, big.body).toBe(200);
+    const later = await submitSmall(hosted.url);
+    await eventually(async () => delivered(later), 60_000);
+    const bigId = big.json<{ id: string }>().id;
+    const aside = (
+      (await hosted.operator.handle("setAside")).json as {
+        result: { id: string; attempts: number; reason: string }[];
+      }
+    ).result;
+    const refused = aside.find((entry) => entry.reason === "refused");
+    expect(refused?.attempts).toBe(1);
+    expect(await delivered(bigId)).toBe(false);
+    // Set aside, it is tried no more until the operator asks for it again.
+    const tries = async () =>
+      (await hosted.operator.calls("events.attempt")).filter(
+        (call) => call.payload["eventId"] === refused?.id,
+      ).length;
+    expect(await tries()).toBe(1);
+    const before = await tries();
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    expect(await tries()).toBe(before);
+    await hosted.operator.set({ eventsRefuseOver: null, eventsRefusePermanently: false });
   }, 300_000);
+
+  /** A small answer on the hosted page from a new visitor: its submission's ID. */
+  const submitSmall = async (url: string): Promise<string> => {
+    const visitor = new Browser();
+    const visit = await openLink(visitor, url);
+    expect((await write(visitor, visit, "small")).status).toBe(200);
+    const answered = await visitor.fetchJson(
+      visit.link.shell,
+      `${new URL(url).pathname}/_mostra/v/${REVISION}/submit`,
+      {
+        body: { viewId: visit.viewId, expectedRevision: seenRevision.get(visit.viewId) },
+        csrf: visit.shellCsrf,
+      },
+    );
+    expect(answered.status, answered.body).toBe(200);
+    return answered.json<{ id: string }>().id;
+  };
+
+  /** Whether the operator took the `submission.accepted` of submission `id`. */
+  const delivered = async (id: string): Promise<boolean> =>
+    (await hosted.operator.calls("events")).some(
+      (call) =>
+        call.payload["kind"] === "submission.accepted" &&
+        (call.payload["payload"] as { submission?: { id?: string } }).submission?.id === id,
+    );
 });
 
 describe("version files nothing references (MT-08)", () => {
