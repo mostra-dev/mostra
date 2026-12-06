@@ -18,8 +18,6 @@ minimumReleaseAge: 10080
 minimumReleaseAgeStrict: true
 minimumReleaseAgeExclude:
   - '@mostra/*'
-  # Renovate security update: @hono/node-server@2.1.6
-  - "@hono/node-server@2.1.6"
 trustPolicy: no-downgrade
 trustPolicyIgnoreAfter: 262800
 blockExoticSubdeps: true
@@ -45,7 +43,8 @@ permissions:
 # the kit and the warm set: sanitizer bypasses), fast-uri below 3.1.9 (Ajv's, through react-hook-form's
 # resolvers in the warm set: URI parsing), launch-editor below 2.14.2 (Changesets': Windows command
 # lines) and Zod below 4.6.6 (ESLint's React hooks plugin's: memory exhaustion). Each takes its fixed
-# release of the same line, as a fresh install of those dependents would.
+# release of the same line, as a fresh install of those dependents would. So does Hono below 4.13.16,
+# which the v1 MCP SDK the conformance suites run on resolved before the runtime's own moved to it.
 #
 # Excalidraw lists Sass, a stylesheet compiler its published files never import, as a dependency;
 # a fresh resolution binds it to Vite and Next.js everywhere as their optional peer, which would put it in
@@ -58,6 +57,7 @@ overrides:
   fast-uri@<3.1.9: ^3.1.9
   launch-editor@<2.14.2: ^2.14.2
   zod@<4.6.6: ^4.6.6
+  hono@<4.13.16: ^4.13.16
   '@excalidraw/excalidraw>sass': '-'
 
 # dependency-cruiser loads TypeScript's compiler API but doesn't declare it, so pnpm would hand it
@@ -85,7 +85,7 @@ catalog:
   tar: 8.0.2
   undici: 8.12.3
   # The gateway (WP-05, D18): Hono on Node's HTTP server
-  hono: 4.13.13
+  hono: 4.13.16
   '@hono/node-server': 2.1.6
   # The remote server's network binding (WP-29, D165 item 2): JSON-RPC over WebSocket, with pings
   ws: 8.22.0
