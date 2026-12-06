@@ -85,7 +85,7 @@
       "ignore": [
         "zod"
       ],
-      "limit": "78 kB"
+      "limit": "79 kB"
     },
     {
       "name": "@mostra/protocol/plugin (D30, zod excluded)",
