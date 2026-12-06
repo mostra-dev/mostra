@@ -41,6 +41,8 @@ export const OPERATOR_TIME_LIMITS: {
   readonly authenticate: number;
   readonly pushed: number;
   readonly outbound: number;
+  /** `authoring.prepare` (MT-09): asked while a chat app's request waits for a machine. */
+  readonly authoring: number;
 } = {
   limits: 2_000,
   policy: 2_000,
@@ -50,6 +52,7 @@ export const OPERATOR_TIME_LIMITS: {
   authenticate: 5_000,
   pushed: 30_000,
   outbound: 30_000,
+  authoring: 2_000,
 };
 
 // ── limits ──────────────────────────────────────────────────────────────────────────────
@@ -587,6 +590,65 @@ export interface OperatorEvent {
 
 // ── the module ──────────────────────────────────────────────────────────────────────────
 
+// ── authoring ───────────────────────────────────────────────────────────────────────────
+
+/**
+ * Asked when a chat app's authoring request (remote MCP's create, write, verify, publish, relayed
+ * to an instance through `port/relay.author`) finds no connected machine to take it (MT-09, an
+ * operator's request): a server whose operator starts machines for accounts can say one is coming,
+ * or that it is busy, instead of the request failing at once.
+ */
+export interface AuthoringPrepareQuery {
+  /** The account the request is for: the MCP caller's. */
+  readonly account: string;
+  /** Its hosted home. */
+  readonly home: string;
+  /**
+   * Why no machine took it: `new-page` (no chosen `full` machine and no `browser` machine is
+   * connected) or `page-machine-away` (the machine that holds the page the request names isn't).
+   */
+  readonly reason: "new-page" | "page-machine-away";
+  /** For `page-machine-away`: the instance link that holds the page (`lnk_…`). */
+  readonly linkId?: string;
+  /** The relayed authoring method (`artifact/create`, `artifact/verify`, …). */
+  readonly method: string;
+  /** The MCP client's `clientInfo` name, as `metering` sees it, when the request named one. */
+  readonly client?: string;
+}
+
+/** The schema of the query `authoring.prepare` takes, for an operator that checks what it is asked. */
+export const AuthoringPrepareQuery: z.ZodType<AuthoringPrepareQuery> = z.object({
+  account: z.string().min(1).max(128),
+  home: z.string().min(1).max(128),
+  reason: z.enum(["new-page", "page-machine-away"]),
+  linkId: z.string().min(1).max(128).exactOptional(),
+  method: z.string().min(1).max(64),
+  client: z.string().min(1).max(64).exactOptional(),
+});
+
+/**
+ * `authoring.prepare`'s answer: a machine that takes the request is starting (wait for it to
+ * connect, up to `readyWithinMs`, which the server's `relay.authoringWaitMs` caps), or none can
+ * take it now (refuse, retryable after `retryAfterMs`, with the operator's `message` shown as
+ * text). `null` is no answer: the request fails as it would with no port.
+ */
+export type AuthoringPrepareAnswer =
+  | { readonly readyWithinMs: number }
+  | { readonly busy: { readonly retryAfterMs: number; readonly message?: string } };
+
+/** The schema the server checks `authoring.prepare`'s answer against. */
+export const AuthoringPrepareAnswer: z.ZodType<AuthoringPrepareAnswer | null> = z
+  .union([
+    z.object({ readyWithinMs: z.int().min(1).max(30_000) }),
+    z.object({
+      busy: z.object({
+        retryAfterMs: z.int().min(1).max(600_000),
+        message: z.string().min(1).max(1_000).exactOptional(),
+      }),
+    }),
+  ])
+  .nullable();
+
 /** The ports an operator module implements; each is optional, with the default named. */
 export interface OperatorPorts {
   /** Allows or refuses an operation for an account. Default: allow. */
@@ -663,6 +725,15 @@ export interface OperatorPorts {
    * ships: the open server only hands them over. Default: none sent.
    */
   readonly invitations?: { send(invitation: Invitation): Promise<void> };
+  /**
+   * Asked before a chat app's authoring request that found no machine is refused (MT-09, an
+   * operator's request): whether a machine is starting for it, or the operator is busy. Within
+   * {@link OPERATOR_TIME_LIMITS}`.authoring`; no answer, a refused one or `null` keeps today's
+   * refusal.
+   */
+  readonly authoring?: {
+    prepare(q: AuthoringPrepareQuery): Promise<AuthoringPrepareAnswer | null>;
+  };
 }
 
 /**

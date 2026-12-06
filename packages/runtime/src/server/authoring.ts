@@ -15,6 +15,14 @@
  *
  * The machine refuses what its owner didn't allow, whatever this module believes (`link/`): the
  * server only routes.
+ *
+ * - **A machine that is starting** (MT-09, an operator's request). When no machine can take a
+ *   request, and the server's operator implements `authoring.prepare`, the operator is asked first:
+ *   a machine starting for the account is waited for (its binding opening is the signal, never a
+ *   poll), at most the operator's `readyWithinMs` and the server's `relay.authoringWaitMs`; a busy
+ *   operator, or a machine that doesn't come, refuses with `MOSTRA_REMOTE_AUTHORING_BUSY` and its
+ *   wait. One question per home and reason is in flight at a time, each request keeping its own
+ *   deadline; a request its client gives up on stops waiting at once.
  */
 import {
   createDiagnostic,
@@ -23,6 +31,8 @@ import {
   type RelayAuthorMethod,
   RpcError,
 } from "@mostra/protocol";
+import type { AuthoringPrepareAnswer, AuthoringPrepareQuery } from "@mostra/protocol/operator";
+import type { Log } from "../log.ts";
 import type { AuthoringLink, HostedHome } from "./hosted.ts";
 
 /** Where one authoring request goes, or why it goes nowhere. */
@@ -108,6 +118,177 @@ function namedPage(params: unknown): { readonly dir?: string; readonly artifactI
   return {};
 }
 
+/** How long a refusal for a machine that didn't come in time asks the agent to wait (MT-09). */
+export const AUTHORING_BUSY_RETRY_MS = 15_000;
+
+/** What a request needs to wait for a machine the operator is starting (MT-09). */
+export interface AuthoringWait {
+  /** The MCP caller's account. */
+  readonly account: string;
+  /** The operator's `authoring.prepare`, or `undefined` without the port; no answer is `undefined`. */
+  readonly prepare:
+    | ((query: AuthoringPrepareQuery) => Promise<AuthoringPrepareAnswer | undefined>)
+    | undefined;
+  /** The server's `relay.authoringWaitMs`: the longest wait, whatever the operator asks; 0 waits never. */
+  readonly waitMs: number;
+  /** The request's own: aborted when its client goes away, or the server stops. */
+  readonly signal?: AbortSignal;
+  /** The MCP client's `clientInfo` name, once the request named one. */
+  readonly client?: () => string | undefined;
+  readonly log: Log;
+}
+
+/**
+ * The operator's answers per home, by reason and page machine (MT-09): a question in flight, and a
+ * machine said to be starting while its wait lasts, are shared, so requests that find no machine
+ * together ask once and wait on one start.
+ */
+const asking = new WeakMap<HostedHome, Map<string, Promise<AuthoringPrepareAnswer | undefined>>>();
+
+function busy(retryAfterMs: number, message?: string): RpcError {
+  return new RpcError(
+    createDiagnostic("MOSTRA_REMOTE_AUTHORING_BUSY", {
+      message:
+        message ??
+        "The server's machines for chat apps' pages are starting or busy, so this request wasn't run.",
+      retryAfterMs,
+    }),
+  );
+}
+
+/** Whether a refusal is one the operator may answer: no machine, or the chosen one builds nothing. */
+const askable = (refused: RpcError): boolean =>
+  refused.diagnostic.code === "MOSTRA_REMOTE_NO_INSTANCE" ||
+  refused.diagnostic.code === "MOSTRA_REMOTE_AUTHORING_OFF";
+
+/**
+ * The route of a request once a machine the operator is starting has had its chance (MT-09): the
+ * route itself when a machine takes it, or when nobody can be asked; else the operator's answer,
+ * and for `readyWithinMs` a wait for the home's links to change until one takes it.
+ */
+async function routeOrWait(
+  home: HostedHome,
+  pinned: string | undefined,
+  method: RelayAuthorMethod,
+  wait: AuthoringWait | undefined,
+): Promise<AuthoringRoute> {
+  const route = routeAuthoring(home.authoringLinks(), pinned);
+  if (!("refused" in route) || wait?.prepare === undefined || !askable(route.refused)) return route;
+  const reason = pinned === undefined ? "new-page" : "page-machine-away";
+  const client = wait.client?.();
+  const query: AuthoringPrepareQuery = {
+    account: wait.account,
+    home: home.id,
+    reason,
+    method,
+    ...(pinned !== undefined ? { linkId: pinned } : {}),
+    ...(client !== undefined && client !== "" ? { client: client.slice(0, 64) } : {}),
+  };
+  let inFlight = asking.get(home);
+  if (!inFlight) {
+    inFlight = new Map();
+    asking.set(home, inFlight);
+  }
+  const key = `${reason}\u0000${pinned ?? ""}`;
+  let question = inFlight.get(key);
+  if (!question) {
+    const prepare = wait.prepare;
+    const asked: Promise<AuthoringPrepareAnswer | undefined> = prepare(query).then(
+      (answer) => {
+        // A machine said to be starting is shared while its wait lasts; anything else is asked
+        // afresh by the next request.
+        if (answer !== undefined && "readyWithinMs" in answer) {
+          const kept = setTimeout(
+            () => {
+              if (inFlight.get(key) === asked) inFlight.delete(key);
+            },
+            Math.min(answer.readyWithinMs, wait.waitMs),
+          );
+          kept.unref?.();
+        } else if (inFlight.get(key) === asked) inFlight.delete(key);
+        return answer;
+      },
+      () => {
+        if (inFlight.get(key) === asked) inFlight.delete(key);
+        return undefined;
+      },
+    );
+    question = asked;
+    inFlight.set(key, question);
+  }
+  const answer = await question;
+  // No port, no answer, or `null`: refused as before, word for word.
+  if (answer === undefined) return route;
+  if ("busy" in answer) {
+    wait.log.info("authoring.busy", {
+      home: home.id,
+      reason,
+      retryAfterMs: answer.busy.retryAfterMs,
+    });
+    return { refused: busy(answer.busy.retryAfterMs, answer.busy.message) };
+  }
+  const bound = Math.min(answer.readyWithinMs, wait.waitMs);
+  if (bound <= 0) return { refused: busy(AUTHORING_BUSY_RETRY_MS) };
+  const waited = await waitForMachine(home, pinned, bound, wait, route.refused);
+  // The wait is over for this start, whichever way: the next request that finds no machine asks
+  // the operator again rather than wait on a start that has come or gone.
+  if (inFlight.get(key) === question) inFlight.delete(key);
+  return waited;
+}
+
+/** Waits for the home's links to change until a machine takes the request, at most `bound` ms. */
+function waitForMachine(
+  home: HostedHome,
+  pinned: string | undefined,
+  bound: number,
+  wait: AuthoringWait,
+  refused: RpcError,
+): Promise<AuthoringRoute> {
+  const started = Date.now();
+  return new Promise<AuthoringRoute>((resolve) => {
+    let done = false;
+    const finish = (route: AuthoringRoute, why: "ready" | "timeout" | "aborted"): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      stop();
+      wait.signal?.removeEventListener("abort", aborted);
+      wait.log.info("authoring.wait_ended", {
+        home: home.id,
+        why,
+        waitedMs: Date.now() - started,
+        listeners: home.linkListeners(),
+      });
+      resolve(route);
+    };
+    const check = (): void => {
+      const route = routeAuthoring(home.authoringLinks(), pinned);
+      if (!("refused" in route)) finish(route, "ready");
+    };
+    const aborted = (): void => finish({ refused }, "aborted");
+    const stop = home.onLinksChanged(check);
+    const timer = setTimeout(
+      () =>
+        finish(
+          {
+            refused: busy(
+              AUTHORING_BUSY_RETRY_MS,
+              "A machine for this account's pages was starting and didn't connect in time, so this request wasn't run.",
+            ),
+          },
+          "timeout",
+        ),
+      bound,
+    );
+    timer.unref?.();
+    if (wait.signal?.aborted) return aborted();
+    wait.signal?.addEventListener("abort", aborted, { once: true });
+    wait.log.info("authoring.waiting", { home: home.id, boundMs: bound });
+    // A machine that connected between the route and the listener.
+    check();
+  });
+}
+
 /** One MCP request's authoring: calls go where {@link routeAuthoring} says, and are remembered. */
 export interface AuthoringCaller {
   call(method: RelayAuthorMethod, params: unknown, timeoutMs: number): Promise<unknown>;
@@ -117,8 +298,11 @@ export interface AuthoringCaller {
   callLast(method: RelayAuthorMethod, params: unknown, timeoutMs: number): Promise<unknown>;
 }
 
-/** The authoring of one MCP request on `home`. */
-export function authoringCaller(home: HostedHome): AuthoringCaller {
+/**
+ * The authoring of one MCP request on `home`; with `wait`, a request that finds no machine asks
+ * the operator whether one is starting first (MT-09).
+ */
+export function authoringCaller(home: HostedHome, wait?: AuthoringWait): AuthoringCaller {
   let last: string | undefined;
   const send = async (
     route: AuthoringRoute,
@@ -147,7 +331,7 @@ export function authoringCaller(home: HostedHome): AuthoringCaller {
           : page.artifactId !== undefined
             ? home.routeOwner(page.artifactId)
             : undefined;
-      const route = routeAuthoring(home.authoringLinks(), pinned);
+      const route = await routeOrWait(home, pinned, method, wait);
       const answer = await send(route, method, params, timeoutMs);
       // The machine that served a page directory holds it from now on: a directory it allocated,
       // one a create made there, or one it answered for.
@@ -165,7 +349,7 @@ export function authoringCaller(home: HostedHome): AuthoringCaller {
       return answer;
     },
     async callLast(method, params, timeoutMs) {
-      return send(routeAuthoring(home.authoringLinks(), last), method, params, timeoutMs);
+      return send(await routeOrWait(home, last, method, wait), method, params, timeoutMs);
     },
   };
 }

@@ -1495,6 +1495,15 @@
       "fix": "If the change is one you made on purpose, nothing needs to change. To see where it is, read the ARIA snapshots, or look at the diff image the message names if you can view images."
     },
     {
+      "code": "MOSTRA_REMOTE_AUTHORING_BUSY",
+      "severity": "error",
+      "phase": "host",
+      "title": "Building pages is busy right now",
+      "hint": "Try the same request again in a little while; nothing was lost. The server's machines for chat apps' pages are starting or busy.",
+      "explanation": "The server's operator runs the machines that build chat apps' pages for accounts with no computer of their own. One was starting, or all of them were busy, so the request wasn't run. Retrying is safe: authoring requests are idempotent by their page and inputs.",
+      "fix": "Send the same request again after the wait the diagnostic's `retryAfterMs` names (15 seconds when a machine was starting)."
+    },
+    {
       "code": "MOSTRA_REMOTE_AUTHORING_OFF",
       "severity": "error",
       "phase": "host",

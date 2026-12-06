@@ -486,6 +486,8 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
     home: async (id) => (await data.home(id, true)).assembled,
     ensureHome: (accountId) => (auth as Authorization).ensureHome(accountId),
     bounds,
+    // MT-09: how long a request waits for a machine the operator is starting.
+    authoringWaitMs: config.relay?.authoringWaitMs ?? 30_000,
     // D160: the operator's answer for the chat host, else the configuration's, else an app.
     render: createRender({
       client: async (clientId) => {

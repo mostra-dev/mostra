@@ -6798,6 +6798,11 @@ pub struct Diagnostic {
     pub location: ::std::option::Option<DiagnosticLocation>,
     pub message: ::std::string::String,
     pub phase: DiagnosticPhase,
+    #[serde(
+        rename = "retryAfterMs",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub retry_after_ms: ::std::option::Option<i64>,
     pub severity: DiagnosticSeverity,
 }
 ///Stable diagnostic code: MOSTRA_<AREA>_<NAME>.

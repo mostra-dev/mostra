@@ -253,6 +253,37 @@ describe("the server's bounds (MT-08)", () => {
   });
 });
 
+describe("how long a request waits for a machine the operator starts (MT-09, an operator's request)", () => {
+  const relay = (value: unknown) => {
+    try {
+      const config = readServerConfig(undefined, {
+        MOSTRA_SERVER_API_ORIGIN: base.apiOrigin,
+        MOSTRA_SERVER_DOMAINS: JSON.stringify(base.domains),
+        MOSTRA_SERVER_RELAY: JSON.stringify(value),
+      });
+      return { waitMs: config.relay?.authoringWaitMs };
+    } catch (error) {
+      if (!(error instanceof RpcError)) throw error;
+      return { refused: `${error.diagnostic.code}: ${error.diagnostic.message}` };
+    }
+  };
+
+  it("takes 0 to 60,000 ms, and leaves the default to the server", () => {
+    expect(relay({}).waitMs).toBeUndefined();
+    for (const value of [0, 1_000, 30_000, 60_000]) {
+      expect(relay({ authoringWaitMs: value }).waitMs).toBe(value);
+    }
+  });
+
+  it("refuses a wait it can't use, naming the key", () => {
+    for (const value of [70_000, 60_001, -1, 1.5, "30000"]) {
+      expect(relay({ authoringWaitMs: value }).refused, String(value)).toMatch(
+        /MOSTRA_REMOTE_CONFIG_INVALID: .*authoringWaitMs/,
+      );
+    }
+  });
+});
+
 describe("a provider's own words for its button (an operator's request 19)", () => {
   it("takes 1 to 64 characters the page can show, and refuses anything else, naming the key", () => {
     expect(read([{ ...oidc, button: "Log in with email" }])).toBeUndefined();

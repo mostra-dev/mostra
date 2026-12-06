@@ -238,6 +238,12 @@ export interface RemoteServerConfig {
     | {
         readonly waitingRunsPerArtifact?: number | undefined;
         readonly drainPerSecond?: number | undefined;
+        /**
+         * How long a chat app's authoring request waits for a machine the operator says is starting
+         * (`authoring.prepare`, MT-09), whatever it asks: 0 to 60,000 ms, 30,000 by default; 0
+         * waits never, answering busy at once.
+         */
+        readonly authoringWaitMs?: number | undefined;
       }
     | undefined;
   readonly homes?: { readonly idleCloseMinutes?: number | undefined } | undefined;
@@ -331,6 +337,7 @@ const Config: z.ZodType<RemoteServerConfig> & { readonly shape: Record<string, u
       .strictObject({
         waitingRunsPerArtifact: z.int().min(1).optional(),
         drainPerSecond: z.number().positive().optional(),
+        authoringWaitMs: z.int().min(0).max(60_000).optional(),
       })
       .optional(),
     homes: z.strictObject({ idleCloseMinutes: z.number().positive().optional() }).optional(),

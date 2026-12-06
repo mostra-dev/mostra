@@ -47,6 +47,32 @@ export interface AuthenticatedCredential {
 export const AuthenticatedCredential: z.ZodType<AuthenticatedCredential | null>;
 
 // @public
+export type AuthoringPrepareAnswer = {
+    readonly readyWithinMs: number;
+} | {
+    readonly busy: {
+        readonly retryAfterMs: number;
+        readonly message?: string;
+    };
+};
+
+// @public
+export const AuthoringPrepareAnswer: z.ZodType<AuthoringPrepareAnswer | null>;
+
+// @public
+export interface AuthoringPrepareQuery {
+    readonly account: string;
+    readonly client?: string;
+    readonly home: string;
+    readonly linkId?: string;
+    readonly method: string;
+    readonly reason: "new-page" | "page-machine-away";
+}
+
+// @public
+export const AuthoringPrepareQuery: z.ZodType<AuthoringPrepareQuery>;
+
+// @public
 export interface Cacheable {
     readonly cacheForMs?: number;
 }
@@ -215,6 +241,7 @@ export const OPERATOR_TIME_LIMITS: {
     readonly authenticate: number;
     readonly pushed: number;
     readonly outbound: number;
+    readonly authoring: number;
 };
 
 // @public
@@ -250,6 +277,9 @@ export interface OperatorPorts {
             readonly resource: CredentialResource;
         }): Promise<AuthenticatedCredential | null>;
         status?(account: string): Promise<"active" | "suspended">;
+    };
+    readonly authoring?: {
+        prepare(q: AuthoringPrepareQuery): Promise<AuthoringPrepareAnswer | null>;
     };
     readonly events?: {
         deliver(e: OperatorEvent): Promise<void>;
