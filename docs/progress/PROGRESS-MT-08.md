@@ -89,6 +89,12 @@ MT-08 owns no requirement (D152): one row per advisory finding, each closed thro
 | AJ-55 (low), AJ-64 (low) | unverified | AJ-55 is the operator's; AJ-64 filed: #330 | | |
 | The access-control suite | verified | 24 properties, each named for what it holds, against real servers; the link's secret in no URL or `Referer` (e2e) | `pnpm --filter @mostra/security test:hygiene`; `isolation.spec.ts -g secret` | 24 pass; 5 seeds red, then green; a cross-account property is held by each home's own ledger (a guard) |
 
+## Candidate checks
+
+- **CI with `ci:full`** on `5259a553` (run 47566832406; `origin/main` with Mostra 0.23.1 merged in at `e3526f59`): every job green on every leg the first time, 97 of 97 (Linux, macOS, Windows x64 and arm64, every engine's e2e, examples, conformance, rust, the six-platform release rehearsal); the retry twins skipped, none needed.
+- **Locally**, on the merged head: `pnpm check --job format-lint --job types --job build --job boundaries --job api --job docs` green; `tests/security` 24 of 24; `prove-seeds.ts --anchors` plants all 1,236 seeds, and every MT-08 seed is red when planted and green when restored; `evidence_matrix.py --check` and `wp_specs.py --check` pass.
+- **The CI runs before it** found the defects listed under the session's review (the bridge's budget, verify's settle, the unread-answer watch, the AJ-60 client, two size budgets, two integration groups' deadlines) and three cases in code MT-08 doesn't change that passed on their next run: React's live-burst turns (AC-08, Windows arm64, recorded on #280), the inbox's double click (AC-03, Linux WebKit) and a frame-reload case (Windows arm64).
+
 ## Reviews (D80, D172 item 0)
 
 - **The session's own review** of its diff found, and fixed with tests and seeds red on the old code:
