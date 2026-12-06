@@ -91,8 +91,8 @@ MT-08 owns no requirement (D152): one row per advisory finding, each closed thro
 
 ## Candidate checks
 
-- **CI with `ci:full`** on `5259a553` (run 47566832406; `origin/main` with Mostra 0.23.1 merged in at `e3526f59`): every job green on every leg the first time, 97 of 97 (Linux, macOS, Windows x64 and arm64, every engine's e2e, examples, conformance, rust, the six-platform release rehearsal); the retry twins skipped, none needed.
-- **Locally**, on the merged head: `pnpm check --job format-lint --job types --job build --job boundaries --job api --job docs` green; `tests/security` 24 of 24; `prove-seeds.ts --anchors` plants all 1,236 seeds, and every MT-08 seed is red when planted and green when restored; `evidence_matrix.py --check` and `wp_specs.py --check` pass.
+- **CI with `ci:full`** on `5259a553` (run 47566832406; `origin/main` with Mostra 0.23.1 merged in at `e3526f59`): every job green on every leg the first time, 97 of 97 (Linux, macOS, Windows x64 and arm64, every engine's e2e, examples, conformance, rust, the six-platform release rehearsal; `tests/security`'s 24 cases in the `hygiene` legs); the retry twins skipped, none needed.
+- **Locally**, on the merged head: `pnpm check --job format-lint --job types --job build --job boundaries --job api --job docs` green; `prove-seeds.ts --anchors` plants all 1,236 seeds, and every MT-08 seed is red when planted and green when restored; `evidence_matrix.py --check` and `wp_specs.py --check` pass.
 - **The CI runs before it** found the defects listed under the session's review (the bridge's budget, verify's settle, the unread-answer watch, the AJ-60 client, two size budgets, two integration groups' deadlines) and three cases in code MT-08 doesn't change that passed on their next run: React's live-burst turns (AC-08, Windows arm64, recorded on #280), the inbox's double click (AC-03, Linux WebKit) and a frame-reload case (Windows arm64).
 
 ## Reviews (D80, D172 item 0)
