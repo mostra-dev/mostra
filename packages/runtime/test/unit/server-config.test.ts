@@ -206,9 +206,25 @@ describe("a provider's own words for its button (an operator's request 19)", () 
   it("takes 1 to 64 characters the page can show, and refuses anything else, naming the key", () => {
     expect(read([{ ...oidc, button: "Log in with email" }])).toBeUndefined();
     expect(read([{ ...oidc, button: "x".repeat(64) }])).toBeUndefined();
-    for (const button of ["x".repeat(65), "", "  ", "Log in\u202ewith", "line\nbreak"]) {
+    // Counted as characters, not UTF-16 units (the review of #357, finding 8).
+    expect(read([{ ...oidc, button: "\u{1F600}".repeat(33) }])).toBeUndefined();
+    expect(read([{ ...oidc, button: "Log in \u00e9\u0301" }])).toBeUndefined();
+    for (const button of [
+      "x".repeat(65),
+      "",
+      "  ",
+      "Log in\u202ewith",
+      "line\nbreak",
+      // Nothing visible: a Hangul filler, blank Braille cells, a grapheme joiner, marks alone
+      // (finding 3).
+      "\u3164",
+      "\u115f",
+      "\u2800\u2800",
+      "\u034f",
+      "\u0301\u0302",
+    ]) {
       expect(read([{ ...oidc, button }])).toMatch(
-        /^MOSTRA_REMOTE_CONFIG_INVALID: .*identityProviders\.0\.button/,
+        /^MOSTRA_REMOTE_CONFIG_INVALID: .*identityProviders\.0\.button.*at least one of them visible/,
       );
     }
   });

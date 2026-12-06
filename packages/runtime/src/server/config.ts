@@ -100,22 +100,31 @@ export function configuredVerifier(provider: IdentityProviderConfig): string | u
 
 /**
  * A provider's button words as the sign-in page may show them (an operator's request 19, MT-09): the
- * same rule as a verifier's label, 1 to 64 characters with no control, format or separator
- * characters; anything else is no words, and the button reads "Continue with" and the label.
+ * same rule as a verifier's label (`verifierLabel`); anything else is no words, and the button
+ * reads "Continue with" and the label.
  */
 export function buttonWords(text: unknown): string | undefined {
   return verifierLabel(text);
 }
 
+/** The rule `verifierLabel` holds, as a configuration's refusal states it. */
+export const SHOWN_WORDS_RULE =
+  "must be 1 to 64 characters, at least one of them visible, with no control, format or line separator characters";
+
+/** What shows nothing: spaces, default-ignorable code points (the Hangul fillers among them), marks, a blank Braille cell. */
+const INVISIBLE = /[\s\p{Default_Ignorable_Code_Point}\p{M}\u2800]/gu;
+
 /**
- * A verifier's label as the sender line may show it (MT-03, and its Opus review): text of 1 to 64
- * characters with no control, format (bidirectional overrides, zero-width joiners), line or
- * paragraph separator characters, which could make one label read as another's ("verified with
- * GitHub" from reversed text); anything else is no label.
+ * A verifier's label as the sender line may show it (MT-03, and its Opus review), and a provider's
+ * label and button words as the sign-in page may (MT-09): text of 1 to 64 characters (code points),
+ * at least one of them visible (the review of #357, finding 3), with no control, format
+ * (bidirectional overrides, zero-width joiners), line or paragraph separator characters, which
+ * could make one label read as another's ("verified with GitHub" from reversed text); anything
+ * else is no label.
  */
 export function verifierLabel(label: unknown): string | undefined {
   if (typeof label !== "string") return undefined;
-  if (label.trim() === "" || label.length > 64) return undefined;
+  if ([...label].length > 64 || label.replace(INVISIBLE, "") === "") return undefined;
   if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(label)) return undefined;
   return label;
 }
@@ -231,7 +240,7 @@ const Config: z.ZodType<RemoteServerConfig> & { readonly shape: Record<string, u
           button: z
             .string()
             .refine((text) => buttonWords(text) !== undefined, {
-              message: "must be 1 to 64 characters with no control or format characters",
+              message: SHOWN_WORDS_RULE,
             })
             .optional(),
           issuer: z.string().optional(),

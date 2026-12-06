@@ -260,8 +260,9 @@ export interface IdentityProvider {
   /**
    * Its button's own words on the sign-in page ("Log in with email"; 1 to 64 characters, shown as
    * text), in place of "Continue with" and its `label`, which stays its name everywhere else
-   * (an operator's request 19, MT-09). One the server can't show (empty, too long, control or format
-   * characters) is left out, and the button reads "Continue with" and the label.
+   * (an operator's request 19, MT-09). One the server can't show (more than 64 characters, none of
+   * them visible, or a control, format or line separator character) is left out, and the button
+   * reads "Continue with" and the label.
    */
   readonly button?: string;
   /**

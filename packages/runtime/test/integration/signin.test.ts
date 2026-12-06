@@ -13,7 +13,16 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Browser, openLink } from "../browser-client.ts";
 import { GatewayHome, ok } from "../gateway-home.ts";
-import { ApiBrowser, approve, located, ownerSignInThroughPage, signIn } from "../oauth-support.ts";
+import {
+  ApiBrowser,
+  approve,
+  authorizeUrl,
+  located,
+  ownerSignInThroughPage,
+  pkce,
+  register,
+  signIn,
+} from "../oauth-support.ts";
 import {
   freePort,
   ownerEnv,
@@ -241,15 +250,23 @@ describe("identity providers and a page's sign-in (HY-08)", () => {
   };
 
   it("shows a configured provider's own words on its button, and no line about passwords (an operator's request 19)", async () => {
-    const page = (await new ApiBrowser(port, `api.localhost:${port}`).ask("GET", "/signin")).body;
+    // The sign-in page an MCP client's authorization meets, and the device page's.
+    const api = `http://api.localhost:${port}`;
+    const redirect = "https://client.example/callback";
+    const clientId = await register(port, redirect, "Button test client");
+    const authorized = await new ApiBrowser(port, `api.localhost:${port}`).ask(
+      "GET",
+      authorizeUrl(api, clientId, redirect, pkce().challenge),
+    );
+    const page = authorized.body;
     const device = (await new ApiBrowser(port, `api.localhost:${port}`).ask("GET", "/device")).body;
+    // Both pages, each on its own (the review of #357, finding 10).
     for (const body of [page, device]) {
-      if (!body.includes("/signin/corp/start")) continue;
+      expect(body).toContain("/signin/corp/start");
       expect(body).toContain("<span>Log in with your Corp account</span>");
       expect(body).not.toContain("Continue with Corp");
       expect(body).toContain("<span>Continue with GitHub</span>");
     }
-    expect(page + device).toContain("/signin/corp/start");
     expect(page).not.toMatch(/password/i);
     expect(device).not.toMatch(/password/i);
   });

@@ -357,6 +357,8 @@ describe("a smoke test that ends when the page is still (an operator's request 1
       expect(slow).toHaveLength(1);
       expect(slow[0]?.severity).toBe("hint");
       expect(slow[0]?.message).toContain("server work stayed pending");
+      // Mostra's own protocol is never named as the page's request (the review of #357, finding 2).
+      expect(slow[0]?.message).not.toContain("/_mostra/");
     },
     VERIFY_MS,
   );

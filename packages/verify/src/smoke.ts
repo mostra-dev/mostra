@@ -351,8 +351,8 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeOutcome> {
       return none; // Covered, moving or gone: not a control the smoke test could use.
     }
     interactions += 1;
-    const hold = await settleFor(frame, network, options.deadline, 2000, 5000);
-    if (hold) holds.push(hold);
+    const settled = await settleFor(frame, network, options.deadline, 2000, 5000);
+    if (settled.state === "held") holds.push(settled.hold);
     const navigated = frame.url() !== beforeUrl;
     const afterMutations = await mutations(frame);
     const newDocument = afterMutations === -1;

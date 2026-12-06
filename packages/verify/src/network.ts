@@ -183,17 +183,33 @@ export function watchNetwork(
 
   return {
     inflight: () => open.size + reading,
-    inflightPaths: () =>
-      [...open].map((request) => {
+    inflightPaths: () => {
+      let artifactOrigin: string | undefined;
+      try {
+        artifactOrigin = new URL(frame()?.url() ?? "").origin;
+      } catch {
+        artifactOrigin = undefined;
+      }
+      const shown = new Set<string>();
+      for (const request of open) {
+        // The page's own requests only: the shell's, and Mostra's own protocol (server work is
+        // named by the probe's `pending`), aren't what the author can end (the review of #357,
+        // findings 2 and 7).
+        if (!fromArtifact(request)) continue;
+        let url: URL;
         try {
-          const url = new URL(request.url());
-          // The page's own origin is a loopback address of the sandbox: its path says enough.
-          const local = url.hostname === "127.0.0.1" || url.hostname === "localhost";
-          return local || url.origin === "null" ? url.pathname : `${url.host}${url.pathname}`;
+          url = new URL(request.url());
         } catch {
-          return "a request";
+          continue;
         }
-      }),
+        const own = url.origin === artifactOrigin;
+        if (own && url.pathname.startsWith("/_mostra/")) continue;
+        // A path of the page's own origin says what it asked for; another origin's path can carry
+        // a secret (a webhook's, a signed file's), so it is named by its host alone. Never a query.
+        shown.add(own ? url.pathname : url.host);
+      }
+      return [...shown];
+    },
     mark: () => log.length,
     skippedSince: (from) => [
       ...new Set(log.slice(from).flatMap((entry) => (entry.kind === "skip" ? [entry.fn] : []))),
