@@ -18,7 +18,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { lstat, readFile } from "node:fs/promises";
+import { lstat, open, readFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { createDiagnostic, type Diagnostic, RpcError } from "@mostra/protocol";
 
@@ -268,14 +268,23 @@ export async function fileBringsCode(
   const texts = new Map<string, string>();
   const read = async (path: string): Promise<string | undefined | { tooLarge: true }> => {
     if (texts.has(path)) return texts.get(path);
-    const at = join(dir, path);
-    const info = await lstat(at).catch(() => undefined);
-    if (info === undefined || !info.isFile()) return undefined;
-    if (info.size > FILE_READ_MAX) return { tooLarge: true };
-    // Read as bytes, whatever they hold: a NUL or a byte that isn't UTF-8 hides nothing.
-    const text = (await readFile(at)).toString("latin1");
-    texts.set(path, text);
-    return text;
+    // One open file, judged and read through its handle: what is read is what was judged. The
+    // snapshot is the publisher's own copy, its links already copied as the files they name.
+    const handle = await open(join(dir, path), "r").catch(() => undefined);
+    if (handle === undefined) return undefined;
+    try {
+      const info = await handle.stat();
+      if (!info.isFile()) return undefined;
+      if (info.size > FILE_READ_MAX) return { tooLarge: true };
+      // Read as bytes, whatever they hold: a NUL or a byte that isn't UTF-8 hides nothing.
+      const bytes = await handle.readFile();
+      if (bytes.length > FILE_READ_MAX) return { tooLarge: true };
+      const text = bytes.toString("latin1");
+      texts.set(path, text);
+      return text;
+    } finally {
+      await handle.close();
+    }
   };
   const tooLarge = (path: string): string => `a file too large to read (${path})`;
   for (const path of files) {
