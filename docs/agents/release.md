@@ -2,7 +2,8 @@
 
 Use after Mirza accepts a work package, whose acceptance authorizes publishing it (D36). One
 release publishes every package of the fixed release group at one version, the six runtime
-bundles, their `SHA256SUMS` and attestations, and (once a crate is publishable) the crates
+bundles, their `SHA256SUMS`, their provenance (an attestation, also attached as
+`mostra-<version>.intoto.jsonl`), a tag signed with gitsign, and (once a crate is publishable) the crates
 (EN-05, D67, `.github/workflows/release.yml`).
 
 1. **The package is merged.** Its changesets are on `main`, merged through the merge queue, whose
@@ -45,10 +46,15 @@ bundles, their `SHA256SUMS` and attestations, and (once a crate is publishable) 
 4. **Merge it through the merge queue when CI is green.** On `main` the `Release` workflow's `plan` job
    (`packages/bundle/scripts/github-release.ts state`) sees a version with no changeset pending
    and no published release, and the `publish` job runs in the `release` environment (only `main`
-   may deploy there, one run at a time). In this order: it attests the bundles; publishes the
-   GitHub release `v<version>` with the six archives, their asset records and `SHA256SUMS`
-   (immutable from then on); checks from outside that the release holds exactly those bytes and
-   that each pinned URL downloads; then publishes the npm packages with provenance; and last the
+   may deploy there, one run at a time). In this order (D191): it attests the bundles; writes the
+   attestation into the assets as `mostra-<version>.intoto.jsonl` and verifies every archive
+   against it offline; makes the draft release `v<version>` with the six archives, their asset
+   records, `SHA256SUMS` and that provenance (14 assets); signs the tag `v<version>` at the
+   release's commit with gitsign through the run's OIDC identity, checks it with `git verify-tag`
+   and `gitsign verify-tag` and pushes it (`packages/bundle/scripts/release-tag.ts`); publishes the
+   release on that tag (immutable from then on); checks from outside that the release holds exactly
+   those bytes and that each pinned URL downloads; then publishes the npm packages with provenance;
+   and last the
    crates, from the release's tag with the same pins as `@mostra/sdk`
    (`crates/mostra-host/bundles.json`, which the crate's build embeds and refuses for another
    version), through crates.io trusted publishing (`tools/release/crates.ts plan` names what to
@@ -128,9 +134,20 @@ bundles, their `SHA256SUMS` and attestations, and (once a crate is publishable) 
      next push to `main` run. `plan` reports `finish`: the run builds every package from the
      release's tag, pins the release's own archives (never a new build), smoke-tests them, and
      publishes only what npm lacks. A package npm already has is skipped only when npm holds
-     exactly that tarball; anything else fails the run before a byte is published.
+     exactly that tarball; anything else fails the run before a byte is published. A re-run of
+     the failed jobs keeps its plan's `fresh`, so its first step asks GitHub whether the release
+     is published and, when it is, attests, drafts, signs and publishes nothing again: it takes
+     the published release's own provenance asset, as `finish` does.
    - **npm has the version but the release isn't published** can't happen in this order; `plan`
      fails closed. Look before publishing anything by hand.
+   - **The tag is pushed but the release isn't published** (the publish step failed after the
+     signing step): re-run the failed jobs of that same run. Its `sign` step finds the tag at its
+     own commit and verifies it instead of signing again. A later push to `main` can't finish it:
+     its run builds another commit, and its first step after the plan (`release-tag.ts check`)
+     stops at the tag ("a release tag never moves") before it attests or drafts anything, so the
+     draft keeps the bytes the tag's run made; re-run the run whose commit the tag names.
+   - **Signing failed** (Fulcio or Rekor unreachable, an OIDC error): nothing is published and no
+     tag exists; re-run the failed jobs. The step's message names what refused it.
 
    - **npm refused a publish with 404** right after "Signed provenance statement": no trusted
      publisher matched (the job prints npm's `oidc` lines). Mirza runs `npm-setup.sh` again, then
@@ -146,8 +163,13 @@ bundles, their `SHA256SUMS` and attestations, and (once a crate is publishable) 
    - `npm view @mostra/cli@<version> dist.attestations` names a provenance attestation, and
      `npm audit signatures` in a project that installed it verifies;
    - `gh release view v<version>` lists six `mostra-<version>-<platform>.tar.gz`, their `.json`
-     asset records and `SHA256SUMS`;
-     `gh attestation verify <archive> --repo mostra-dev/mostra` passes for one of them;
+     asset records, `SHA256SUMS` and `mostra-<version>.intoto.jsonl`;
+     `gh attestation verify <archive> --repo mostra-dev/mostra --cert-identity
+     https://github.com/mostra-dev/mostra/.github/workflows/release.yml@refs/heads/main` passes for
+     one of them, and so does the same command with `--bundle mostra-<version>.intoto.jsonl`;
+   - the `tag` job is green, and on a clean clone `git fetch origin tag v<version>` then
+     `gitsign verify-tag v<version> --certificate-identity https://github.com/mostra-dev/mostra/.github/workflows/release.yml@refs/heads/main --certificate-oidc-issuer https://token.actions.githubusercontent.com`
+     says `Validated Certificate claims: true` (SECURITY.md);
    - on a clean machine, `npm create mostra@latest my-artifact`, then
      `npx @mostra/cli verify my-artifact` and `npx @mostra/cli publish my-artifact`;
    - a fresh Rust program depending on `mostra-host = "<version>"` spawns an instance on a fresh
@@ -159,7 +181,7 @@ bundles, their `SHA256SUMS` and attestations, and (once a crate is publishable) 
      names `<version>`, and a diagnostic's link from the previous release
      (`https://mostra-dev.github.io/mostra/errors/MOSTRA_CLI_USAGE`) leads to its page there.
 
-**Done when** the `publish`, `plugin-build`, `plugin` and `docs` jobs are green, the release is published with its 13 assets, every
+**Done when** the `publish`, `tag`, `plugin-build`, `plugin` and `docs` jobs are green, the release is published with its 14 assets on its signed tag, every
 package of the group shows `<version>` on npm with provenance, `mostra-host` shows `<version>` on
 crates.io, the plugin repository has the tag `v<version>`, the docs site serves `<version>`, and
 the clean-machine checks passed.

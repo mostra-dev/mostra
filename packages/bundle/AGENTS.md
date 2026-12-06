@@ -20,7 +20,9 @@ What a runtime bundle carries (RT-01, D142), and the scripts that build, check a
 - `scripts/pins.ts` writes `@mostra/sdk`'s `dist/bundles.json` and `SHA256SUMS` from the six
   asset records; `publish-npm.ts` packs and publishes the fixed release group; `notes.ts` writes
   the release notes; `github-release.ts` decides what a release run does and makes and checks the
-  GitHub release.
+  GitHub release; `provenance.ts` writes the archives' attestation into its assets as
+  `mostra-<version>.intoto.jsonl`; `release-tag.ts` signs the release's tag with gitsign (pinned in
+  `gitsign.json`), verifies it and pushes it (D191).
 
 ## Invariants it owns
 
@@ -34,6 +36,13 @@ What a runtime bundle carries (RT-01, D142), and the scripts that build, check a
   published only finishes what npm lacks, from its tag's source and its own archives, never a new
   build; a package npm already has is skipped only when npm holds exactly that tarball
   (`github-release.ts`, `publish-npm.ts`, D142 item 9).
+- **A release is published only on its signed tag.** The tag `v<version>` is an annotated tag at the
+  release's commit, signed keylessly by `release.yml` on `main` and verified before the draft is
+  published; one at another commit, or unsigned, stops the release, since a tag never moves. Whether
+  a release is published comes from GitHub's API, never from the tag (`release-tag.ts`,
+  `github-release.ts`, D191).
+- **Every release carries its provenance**, `mostra-<version>.intoto.jsonl`, attesting exactly
+  `SHA256SUMS`'s archives (`provenance.ts`, D191).
 - **What the publish job runs imports only `node:` modules** (repo-lint's check): it holds the
   release's OIDC token.
 
@@ -46,7 +55,9 @@ What a runtime bundle carries (RT-01, D142), and the scripts that build, check a
 `pnpm exec node packages/bundle/scripts/build.ts --out <dir>` (through pnpm, which Windows needs), then
 `sh packages/bundle/scripts/smoke.sh <archive> <sha256>`; `node tools/license-audit/cli.ts --bundle
 <extracted bundle>`; `pnpm --filter @mostra/bundle typecheck`. The release itself is
-`docs/agents/release.md`.
+`docs/agents/release.md`. The signing and provenance scripts' tests are in `tools/test`
+(`release-tag.test.ts`, with a stand-in signer, and `provenance.test.ts`, with 0.23.0's own
+attestation).
 
 ## Gotchas
 
