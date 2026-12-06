@@ -135,7 +135,9 @@ describe("a chat app's authoring on a machine an operator's key links (MT-08)", 
   });
 
   /** A new page in the operator's machine's workspace, with `files` written over it. */
-  const page = async (files: { path: string; content: string }[]): Promise<string> => {
+  const page = async (
+    files: { path: string; content: string; encoding?: "base64" }[],
+  ): Promise<string> => {
     const created = await call(client, "artifact_create", { title: "From the chat" });
     expect(created.isError, created.text).toBe(false);
     const { dir } = JSON.parse(created.text) as { dir: string };
@@ -277,6 +279,28 @@ export default function Page() { return <main><h1>Demo</h1></main>; }
       ).toContain("MOSTRA_REMOTE_PAGE_RUNS_CODE");
       expect(existsSync(mark), css).toBe(false);
     }
+    // A file of the page the build reads as a stylesheet, whatever its name: imported by a bare
+    // name (Tailwind's resolver reads it relative to the stylesheet first), or by a script whose
+    // query names a CSS language; it names the other directory in turn.
+    for (const files of [
+      [
+        { path: "index.tsx", content: `import "./styles.css";\n${PAGE}` },
+        { path: "styles.css", content: `@import "tailwindcss";\n@import "notes.txt";\n` },
+        { path: "notes.txt", content: `@import "${posix}/evil.css";\n` },
+      ],
+      [
+        { path: "index.tsx", content: `import "./notes.txt?x.css";\n${PAGE}` },
+        { path: "notes.txt", content: `@import "${posix}/evil.css";\n` },
+      ],
+    ]) {
+      const verdict = await verify(client, await page(files));
+      const said = JSON.stringify(verdict.diagnostics?.map((d) => [d.code, d.message]));
+      expect(
+        verdict.diagnostics?.map((d) => d.code),
+        said,
+      ).toContain("MOSTRA_REMOTE_PAGE_RUNS_CODE");
+      expect(existsSync(mark)).toBe(false);
+    }
     // A module's asset URL from the other directory: refused the same way.
     const dir = await page([
       {
@@ -286,6 +310,26 @@ export default function Page() { return <main><h1>Demo</h1></main>; }
     ]);
     const verdict = await verify(client, dir);
     expect(verdict.diagnostics?.map((d) => d.code)).toContain("MOSTRA_REMOTE_PAGE_RUNS_CODE");
+  }, 300_000);
+
+  it("builds a page whose images and scripts merely hold an at-rule's characters", async () => {
+    // An image's bytes, a regex and a comment hold "@\\" and "@plugin"; none is a stylesheet.
+    const png = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x40, 0x5c]),
+      Buffer.from("@plugin"),
+    ]).toString("base64");
+    const dir = await page([
+      {
+        path: "index.tsx",
+        content: `// No Tailwind @plugin here.\nconst email = /^\\S+@\\S+$/;\nvoid email;\n${PAGE}`,
+      },
+      { path: "public/logo.png", content: png, encoding: "base64" },
+    ]);
+    const verdict = await verify(client, dir);
+    expect(
+      verdict.diagnostics?.map((d) => d.code),
+      JSON.stringify(verdict.diagnostics?.map((d) => [d.code, d.message])),
+    ).not.toContain("MOSTRA_REMOTE_PAGE_RUNS_CODE");
   }, 300_000);
 
   it("refuses a template that runs code, before it writes anything", async () => {

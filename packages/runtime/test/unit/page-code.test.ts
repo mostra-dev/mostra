@@ -79,8 +79,8 @@ describe("a browser-only page's own files (MT-08)", () => {
       expect(await judged({ "a.css": `@import "${target}";` }), target).toMatch(/outside its own/);
       expect(await judged({ "a.css": `@reference url(${target});` }), target).toMatch(/outside/);
     }
-    // An escaped at-keyword could spell any at-rule: refused as one that may load code.
-    expect(await judged({ "a.css": '@\\69 mport "/abs/x.css";' })).toMatch(/@plugin or @config/);
+    // An escaped at-keyword is read as the at-rule it spells.
+    expect(await judged({ "a.css": '@\\69 mport "/abs/x.css";' })).toMatch(/outside its own/);
     // No space, an escaped path, a comment in the way: the same import.
     for (const css of [
       '@import"/abs/x.css";',
@@ -91,6 +91,57 @@ describe("a browser-only page's own files (MT-08)", () => {
     ]) {
       expect(await judged({ "a.css": css }), css).toMatch(/outside its own/);
     }
+  });
+
+  it("takes images, fonts and scripts that only hold the characters an at-rule is written with", async () => {
+    // A PNG whose bytes hold "@\\" and "@plugin", a regex and comments that name them: none is read
+    // as a stylesheet, so none loads anything into the build.
+    const png = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x40, 0x5c, 0x00]),
+      Buffer.from("@plugin @config"),
+    ]).toString("latin1");
+    expect(
+      await judged({
+        "index.tsx": `import "./styles.css";\n// Tailwind's @plugin isn't used here.\nconst email = /^\\S+@\\S+$/;\nexport default () => <img src="/logo.png" alt="" />;\n`,
+        "public/logo.png": png,
+        "styles.css": `/* no @plugin or @config here */\n.a { color: red; }\n`,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("judges a file a stylesheet imports by a bare name or the page's root as a stylesheet", async () => {
+    for (const spec of ["evil.txt", "@/evil.txt", "./evil.txt?inline"]) {
+      for (const [body, refused] of [
+        ['@source "/";', /outside its own/],
+        ["background: url(../../../other-home/secret.css);", /outside its own/],
+        ['@plugin "./p.js";', /@plugin or @config/],
+        [".fine { color: red; }", undefined],
+      ] as const) {
+        const seen = await judged({
+          "a.css": `@import "${spec}";`,
+          "evil.txt": body,
+          "p.js": "export default {};",
+        });
+        if (refused === undefined) expect(seen, `${spec} ${body}`).toBeUndefined();
+        else expect(seen, `${spec} ${body}`).toMatch(refused);
+      }
+    }
+  });
+
+  it("judges a file a script imports as CSS by its query as a stylesheet", async () => {
+    for (const spec of ["./evil.txt?x.css", "@/evil.txt?inline&lang.css", "./evil.txt?.scss"]) {
+      expect(
+        await judged({ "index.tsx": `import "${spec}";\n`, "evil.txt": '@plugin "./p.js";' }),
+        spec,
+      ).toMatch(/@plugin or @config/);
+    }
+    // Imported as anything else (raw text, an asset's URL), it is never built as CSS.
+    expect(
+      await judged({
+        "index.tsx": 'import text from "./notes.txt?raw";\nimport url from "./notes.txt?url";\n',
+        "notes.txt": '@plugin "./p.js";',
+      }),
+    ).toBeUndefined();
   });
 
   it("judges a file a stylesheet imports as a stylesheet, whatever its extension", async () => {

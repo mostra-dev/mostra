@@ -11,7 +11,7 @@
  *   Mostra ships and checks, install with their scripts held; any other npm package (whose install
  *   scripts or stylesheets could run code in the build) is refused;
  * - no Tailwind `@plugin` or `@config`, which load a JavaScript module into the build: every file
- *   of the page is read for them before the build, since a stylesheet can import any file.
+ *   the build reads as a stylesheet is read for them, as CSS reads it, before the build.
  *
  * Each refusal is `MOSTRA_REMOTE_PAGE_RUNS_CODE`, naming what the page brings, so the agent knows
  * to leave it out or to build the page on the person's own linked computer.
@@ -44,16 +44,15 @@ export function refusePageCode(what: string): RpcError {
 }
 
 /**
- * Whether a text holds what could be an at-rule that loads a JavaScript module into a Tailwind
- * build. Read as it is, with nothing skipped: a comment or a string in one language is text in
- * another, so a page that only mentions `@plugin` or `@config` is refused too, as is any at-rule
- * name written with an escape (`@\70lugin`).
+ * Whether a stylesheet holds an at-rule that loads a JavaScript module into a Tailwind build
+ * (`@plugin`, `@config`), read as CSS reads it: comments gone and escapes decoded, so
+ * `@\70lugin` is `@plugin` and a comment that names one is no rule.
  */
-export function loadsCode(text: string): boolean {
-  return /@(plugin|config)(?![\w-])/i.test(text) || text.includes("@\\");
+export function cssLoadsCode(text: string): boolean {
+  return /@(plugin|config)(?![\w-])/i.test(cssPlain(text));
 }
 
-/** A file larger than this can't be read for at-rules here, so it counts as loading code. */
+/** A file larger than this, which the build reads as source, isn't read here: it is refused. */
 const FILE_READ_MAX = 16 * 1024 * 1024;
 
 /** The script extensions a `"use server"` module or a live source may have. */
@@ -111,13 +110,20 @@ export function templatePageCode(files: ReadonlyMap<string, string>): string | u
     if (SCRIPT.test(path) && /^live\.[a-z]+$/.test(path)) return "a live source (live.ts)";
     if (SCRIPT.test(path) && /["']use server["']/.test(text))
       return `server functions or actions (${path})`;
-    if (loadsCode(text)) return `a Tailwind @plugin or @config (${path})`;
+    if (STYLESHEET.test(path) && cssLoadsCode(text))
+      return `a Tailwind @plugin or @config (${path})`;
   }
   return undefined;
 }
 
 /** Files Vite builds as stylesheets, whatever imports them. */
 const STYLESHEET = /\.(css|less|sass|scss|styl|stylus|pcss|postcss|sss)$/i;
+
+/**
+ * A module specifier Vite builds as a stylesheet: Vite tests its CSS languages on the whole ID,
+ * query included, so `./notes.txt?x.css` is built as CSS from `notes.txt`.
+ */
+const CSS_REQUEST = /\.(css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/i;
 
 /** Scripts and documents whose `new URL(…, import.meta.url)` Vite builds as an asset. */
 const MODULE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|md|mdx)$/i;
@@ -139,17 +145,24 @@ function cssPlain(text: string): string {
     );
 }
 
-/** What a stylesheet names: its imports (`@import`, `@reference`, `@source`) and its URLs. */
-function cssReferences(text: string): { imports: string[]; urls: string[] } {
+/**
+ * What a stylesheet names: what the build reads as stylesheets (`@import`, `@reference`, a CSS
+ * module's `composes … from`), what Tailwind's scanner reads as text (`@source`, `source(…)`), and
+ * its URLs.
+ */
+function cssReferences(text: string): { imports: string[]; sources: string[]; urls: string[] } {
   const plain = cssPlain(text);
   const imports: string[] = [];
+  const sources: string[] = [];
   const urls: string[] = [];
   for (const found of plain.matchAll(
-    /@(?:import|reference|source)(?![\w-])\s*(?:not\s+)?(?:url\(\s*)?(["']?)([^"'\s;)]*)\1/gi,
+    /@(import|reference|source)(?![\w-])\s*(?:not\s+)?(?:url\(\s*)?(["']?)([^"'\s;)]*)\2/gi,
   )) {
-    const target = found[2] ?? "";
+    const target = found[3] ?? "";
     // Tailwind's `@source inline("…")` names classes, not a file.
-    if (!/^inline\(/i.test(target)) imports.push(target);
+    if ((found[1] ?? "").toLowerCase() === "source") {
+      if (!/^inline\(/i.test(target)) sources.push(target);
+    } else imports.push(target);
   }
   for (const found of plain.matchAll(/\burl\(\s*(["']?)([^"')]*?)\1\s*\)/gi))
     urls.push(found[2] ?? "");
@@ -160,12 +173,36 @@ function cssReferences(text: string): { imports: string[]; urls: string[] } {
   // and a CSS module's `composes: … from "…"` a stylesheet the build reads.
   for (const found of plain.matchAll(/\bsource\(\s*(["']?)([^"')]*?)\1\s*\)/gi)) {
     const target = (found[2] ?? "").trim();
-    if (target.toLowerCase() !== "none") imports.push(target === "" ? "." : target);
+    if (target.toLowerCase() !== "none") sources.push(target === "" ? "." : target);
   }
   for (const found of plain.matchAll(/\bcomposes\s*:[^;{}]*?\bfrom\s+(["'])([^"']*)\1/gi)) {
     imports.push(found[2] ?? "");
   }
-  return { imports, urls };
+  return { imports, sources, urls };
+}
+
+/**
+ * The page's own file a stylesheet's import or a module's specifier names, if any: relative to the
+ * naming file, from the page's root for `@/` (the build's alias), and a bare name relative to the
+ * stylesheet first, as the build's CSS resolvers read it; a query is no part of the file.
+ */
+function ownFile(
+  root: string,
+  from: string,
+  target: string,
+  bare: "relative" | "package",
+): string | undefined {
+  const path = target.split("?")[0] ?? target;
+  if (path === "") return undefined;
+  const resolved = path.startsWith("@/")
+    ? resolve(root, path.slice(2))
+    : path.startsWith(".") || bare === "relative"
+      ? resolve(dirname(join(root, from)), path)
+      : undefined;
+  if (resolved === undefined) return undefined;
+  const between = relative(root, resolved);
+  if (between === "" || between.startsWith("..") || isAbsolute(between)) return undefined;
+  return between.split("\\").join("/");
 }
 
 /** Whether `target`, named by the file at `from` (both under `root`), resolves to `root` or inside it. */
@@ -225,37 +262,33 @@ export async function fileBringsCode(
   dir: string,
   files: readonly string[],
 ): Promise<string | undefined> {
+  const listed = new Set(files);
+  // The files the build reads as source: scripts, documents, stylesheets and the JSON that maps
+  // modules. Images, fonts and other assets are copied, never read as source.
   const texts = new Map<string, string>();
-  for (const path of files) {
+  const read = async (path: string): Promise<string | undefined | { tooLarge: true }> => {
+    if (texts.has(path)) return texts.get(path);
     const at = join(dir, path);
-    const info = await lstat(at);
-    if (!info.isFile()) continue;
-    if (info.size > FILE_READ_MAX) return `a file too large to read (${path})`;
-    // Read as bytes, whatever they hold: a NUL or a byte that isn't UTF-8 hides no at-rule.
+    const info = await lstat(at).catch(() => undefined);
+    if (info === undefined || !info.isFile()) return undefined;
+    if (info.size > FILE_READ_MAX) return { tooLarge: true };
+    // Read as bytes, whatever they hold: a NUL or a byte that isn't UTF-8 hides nothing.
     const text = (await readFile(at)).toString("latin1");
-    if (loadsCode(text)) return `a Tailwind @plugin or @config (${path})`;
     texts.set(path, text);
+    return text;
+  };
+  const tooLarge = (path: string): string => `a file too large to read (${path})`;
+  for (const path of files) {
+    if (!(MODULE.test(path) || STYLESHEET.test(path) || /\.json$/i.test(path))) continue;
+    const text = await read(path);
+    if (typeof text === "object") return tooLarge(path);
   }
   const named = (path: string, target: string): string =>
     `a file outside its own (${path}: ${target.slice(0, 200)})`;
+
+  // What the build reads as stylesheets: every stylesheet, every file a script imports as CSS
+  // (by its extension or its query), and every file a stylesheet imports, whatever its extension.
   const stylesheets = [...texts.keys()].filter((path) => STYLESHEET.test(path));
-  const judged = new Set<string>();
-  while (stylesheets.length > 0) {
-    const path = stylesheets.pop() as string;
-    if (judged.has(path)) continue;
-    judged.add(path);
-    const { imports, urls } = cssReferences(texts.get(path) ?? "");
-    for (const target of imports) {
-      if (importRefused(dir, path, target)) return named(path, target);
-      if (target.startsWith(".")) {
-        const imported = relative(dir, resolve(dirname(join(dir, path)), target))
-          .split("\\")
-          .join("/");
-        if (texts.has(imported)) stylesheets.push(imported);
-      }
-    }
-    for (const target of urls) if (urlRefused(dir, path, target)) return named(path, target);
-  }
   // The build and the type check read every module a script names, and a type check every file a
   // triple-slash reference names: none may name one outside the page (a package's name is the
   // build's to resolve among its packages, never one that climbs out).
@@ -269,7 +302,30 @@ export async function fileBringsCode(
       // An escape could spell any path (`\\x2f` is a `/`): no module's name needs one.
       if (target.includes("\\")) return named(path, literal);
       if (target !== "" && moduleRefused(dir, path, target)) return named(path, literal);
+      if (CSS_REQUEST.test(target)) {
+        const own = ownFile(dir, path, target, "package");
+        if (own !== undefined && listed.has(own)) stylesheets.push(own);
+      }
     }
+  }
+  const judged = new Set<string>();
+  while (stylesheets.length > 0) {
+    const path = stylesheets.pop() as string;
+    if (judged.has(path)) continue;
+    judged.add(path);
+    const text = await read(path);
+    if (typeof text === "object") return tooLarge(path);
+    if (text === undefined) continue;
+    if (cssLoadsCode(text)) return `a Tailwind @plugin or @config (${path})`;
+    const { imports, sources, urls } = cssReferences(text);
+    for (const target of imports) {
+      if (importRefused(dir, path, target)) return named(path, target);
+      // Tailwind's and Vite's CSS resolvers read a bare name relative to the stylesheet first.
+      const own = ownFile(dir, path, target, "relative");
+      if (own !== undefined && listed.has(own)) stylesheets.push(own);
+    }
+    for (const target of sources) if (importRefused(dir, path, target)) return named(path, target);
+    for (const target of urls) if (urlRefused(dir, path, target)) return named(path, target);
   }
   // `import.meta.glob` lists the files its patterns match while the build runs: a pattern from
   // the build's root (`/…`) or the file stays inside the page's staging, one that climbs out never.
