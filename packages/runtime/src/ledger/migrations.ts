@@ -1067,6 +1067,8 @@ export const MIGRATIONS: readonly Migration[] = [
       // The counts a tally shows viewers (MT-08): taken in the submit transaction each time a
       // field's answers reach a multiple of its batch, so a count never moves with one answer.
       // Nothing is shown before the first batch; the page's owner reads the counts themselves.
+      // A tally kept before shows what its viewers saw until now, every answer counted, so no
+      // count goes back and its revision only grows.
       db.exec(`
         CREATE TABLE tally_shown (
           artifact_id TEXT NOT NULL,
@@ -1075,6 +1077,10 @@ export const MIGRATIONS: readonly Migration[] = [
           total INTEGER NOT NULL CHECK (total >= 0),
           PRIMARY KEY (artifact_id, field_id)
         );
+        INSERT INTO tally_shown (artifact_id, field_id, counts_json, total)
+          SELECT artifact_id, field_id, json_group_array(json_array(choice, count)), SUM(count)
+            FROM (SELECT artifact_id, field_id, choice, count FROM tally ORDER BY choice)
+           GROUP BY artifact_id, field_id;
       `);
     },
   },

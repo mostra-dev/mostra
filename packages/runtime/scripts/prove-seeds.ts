@@ -11064,6 +11064,14 @@ const SEEDS: readonly Seed[] = [
     to: "          0;",
     check: integration("binding.test.ts", "arrive together"),
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-45: a tally kept before the upgrade shows viewers nothing",
+    file: "src/ledger/migrations.ts",
+    from: "        INSERT INTO tally_shown (artifact_id, field_id, counts_json, total)\n          SELECT",
+    to: "        SELECT 1 WHERE 0;\n          SELECT",
+    check: ["--project", "unit", "test/unit/tally-upgrade.test.ts"],
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");
