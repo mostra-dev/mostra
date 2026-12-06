@@ -90,6 +90,23 @@ MT-09 owns no requirement (D152): one row per item of its scope, each checked th
 
 ## Reviews (D80, D172 item 0)
 
+### The third pull request (#357)
+
+One review (D172 item 0) on `05379757`, posted on #357: ten findings (five P2, five P3), each fixed with a test red on the old code and a seed planted where the rule is enforced (`prove-seeds.ts --only MT-09 --name "review of #357"`: nine seeds, each red, then green; the two seeds it moved, "request 18: a wait that reached its limit isn't counted" and wp09-opus-1's, re-anchored and proven again).
+
+| # | Finding | What was done | Check, and its seed |
+|---|---|---|---|
+| 1 | `settleTimeouts` counts a wait the smoke test's own deadline cut short | `settleFor` answers `still`, `gone`, `cut` (the caller's deadline came before the wait's limit) or `held`; only `held` is counted | `packages/verify/test/settle.test.ts` "is cut"; seed |
+| 2 | The hint names Mostra's protocol and the shell's requests as the page's | `inflightPaths` keeps only the page's own frame's requests, never `/_mostra/`; server work is named by the probe's `pending` | `settle.test.ts` "never a query"; `page-errors.test.ts` (no `/_mostra/` in the never-ending page's hint); two seeds |
+| 3 | Button words of invisible characters pass, and the button shows nothing | One rule for every word the sign-in page and sender line show (`verifierLabel`): at least one visible character (spaces, default-ignorable code points, marks and the blank Braille cell don't count) | `server-config.test.ts` (Hangul fillers, Braille blanks, a grapheme joiner, marks alone); seed |
+| 4 | An operator's provider `label` is never checked, and the fallback relies on it | A label the page can't show reads as the provider's ID | `operator.test.ts` (a filler label, a reversed one); seed |
+| 5 | INTERFACES' listings lack `settleTimeouts` and the configured `button` | Both added | Documentation |
+| 6 | A refused operator button is dropped with no log | `signin.button_refused` and `signin.label_refused`, by the provider's ID, never the words | `operator.test.ts` (the log names the IDs, never the words); seed |
+| 7 | Another origin's path, which may carry a secret, reaches the hint | Another origin is named by its host alone; never a query | `settle.test.ts` (a webhook's secret path); seed |
+| 8 | The rule counts UTF-16 units and misstates what it refuses | Counted as characters (code points); the error, the TSDoc, the self-hosting page and the changeset state the rule as applied | `server-config.test.ts` (33 emoji taken; the message names "at least one of them visible"); seed |
+| 9 | `settle()` reports a frame that went away as settled | `gone` is its own answer, and `settle()` is `true` only for `still` | `settle.test.ts` "is gone"; seed |
+| 10 | Nothing pins how the hint names a request, and the device page's check can pass without checking | The unit suite above; the sign-in test checks the device page and an MCP client's authorization page each on its own (the old `/signin` read was a page the server doesn't serve, which hid that only the device page was checked) | `signin.test.ts` "own words on its button" |
+
 ### The second pull request (#341)
 
 Claude Code's review of `9f51d983`, posted on #341 by Mirza (2026-12-05): ten findings, seven marked normal and three nits. Each is fixed with a test red on the old code (shown by putting the old code back) and a seed (`prove-seeds.ts --only MT-09 --name "review of #341"`), all in `c90fc4d7`. Copilot posted no review (its quota).
