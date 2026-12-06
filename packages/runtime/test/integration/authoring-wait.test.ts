@@ -196,7 +196,10 @@ describe("a chat app's request waits for a machine the operator is starting (MT-
   }, 30_000);
 
   it("stops waiting when the client gives up, leaving no listener", async () => {
-    await operator.set({ authoring: { readyWithinMs: 30_000 } });
+    // The start stays shared while its wait lasts, whoever leaves (the review of #361): a short
+    // one, waited out at the end, so the steps after ask afresh.
+    await operator.set({ authoring: { readyWithinMs: 4_000 } });
+    const startedAt = Date.now();
     // A chat app that goes away: its request's connection closes while it waits.
     const count = (pattern: RegExp): number => serverLog().match(pattern)?.length ?? 0;
     const waits = count(/authoring\.waiting/g);
@@ -231,6 +234,9 @@ describe("a chat app's request waits for a machine the operator is starting (MT-
       ),
       serverLog().slice(-2_000),
     ).toBe(true);
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.max(0, startedAt + 5_000 - Date.now())),
+    );
   }, 30_000);
 
   it("asks the operator once for five requests, and builds each on the machine it starts", async () => {
