@@ -13,7 +13,16 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Browser, openLink } from "../browser-client.ts";
 import { GatewayHome, ok } from "../gateway-home.ts";
-import { ApiBrowser, approve, located, ownerSignInThroughPage, signIn } from "../oauth-support.ts";
+import {
+  ApiBrowser,
+  approve,
+  authorizeUrl,
+  located,
+  ownerSignInThroughPage,
+  pkce,
+  register,
+  signIn,
+} from "../oauth-support.ts";
 import {
   freePort,
   ownerEnv,
@@ -189,6 +198,7 @@ describe("identity providers and a page's sign-in (HY-08)", () => {
             id: "corp",
             kind: "oidc",
             label: "Corp",
+            button: "Log in with your Corp account",
             issuer: oidc.origin,
             clientId: "mostra",
             clientSecretFile: join(secrets, "oidc"),
@@ -238,6 +248,28 @@ describe("identity providers and a page's sign-in (HY-08)", () => {
     }
     return reply;
   };
+
+  it("shows a configured provider's own words on its button, and no line about passwords (an operator's request 19)", async () => {
+    // The sign-in page an MCP client's authorization meets, and the device page's.
+    const api = `http://api.localhost:${port}`;
+    const redirect = "https://client.example/callback";
+    const clientId = await register(port, redirect, "Button test client");
+    const authorized = await new ApiBrowser(port, `api.localhost:${port}`).ask(
+      "GET",
+      authorizeUrl(api, clientId, redirect, pkce().challenge),
+    );
+    const page = authorized.body;
+    const device = (await new ApiBrowser(port, `api.localhost:${port}`).ask("GET", "/device")).body;
+    // Both pages, each on its own (the review of #357, finding 10).
+    for (const body of [page, device]) {
+      expect(body).toContain("/signin/corp/start");
+      expect(body).toContain("<span>Log in with your Corp account</span>");
+      expect(body).not.toContain("Continue with Corp");
+      expect(body).toContain("<span>Continue with GitHub</span>");
+    }
+    expect(page).not.toMatch(/password/i);
+    expect(device).not.toMatch(/password/i);
+  });
 
   it("signs in through OpenID Connect with PKCE and checked ID token claims, and refuses forged ones", async () => {
     forge = "none";

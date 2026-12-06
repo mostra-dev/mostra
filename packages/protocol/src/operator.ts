@@ -258,6 +258,14 @@ export interface IdentityProvider {
   /** What the sign-in page calls it ("GitHub"). */
   readonly label: string;
   /**
+   * Its button's own words on the sign-in page ("Log in with email"; 1 to 64 characters, shown as
+   * text), in place of "Continue with" and its `label`, which stays its name everywhere else
+   * (an operator's request 19, MT-09). One the server can't show (more than 64 characters, none of
+   * them visible, or a control, format or line separator character) is left out, and the button
+   * reads "Continue with" and the label.
+   */
+  readonly button?: string;
+  /**
    * Whether the provider verifies the names it gives, and the label a hosted page's sender line
    * shows for it ("verified with Acme"; 1 to 64 characters, shown as text). Absent: a person who
    * signs in through it is shown "name not verified". The server records the label on the sign-in

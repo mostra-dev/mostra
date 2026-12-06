@@ -22,9 +22,42 @@ export async function settle(
   maxMs = 3000,
   serverMaxMs = 10_000,
 ): Promise<boolean> {
+  return (await settleFor(frame, network, deadline, maxMs, serverMaxMs)).state === "still";
+}
+
+/** What kept a page from settling when a wait reached its limit (MT-09, an operator's request). */
+export interface SettleHold {
+  /** The page's document changed within the last 200 ms. */
+  readonly changing: boolean;
+  /**
+   * Its own requests still in flight, Mostra's protocol aside: a path on the page's own origin, a
+   * host alone on another (a path there can carry a secret); never a query.
+   */
+  readonly requests: readonly string[];
+  /** Server work the client runtime still waited on (the probe's `pending`). */
+  readonly pending: number;
+}
+
+/**
+ * How a wait for the page ended: `still` (the page became still), `gone` (its frame navigated or
+ * closed), `cut` (the caller's deadline came before the wait's own limit, so nothing is known of
+ * the page) or `held` (the wait reached its limit, with what still held the page).
+ */
+export type Settled =
+  | { readonly state: "still" | "gone" | "cut" }
+  | { readonly state: "held"; readonly hold: SettleHold };
+
+/** {@link settle}, saying how the wait ended and, when it reached its limit, what held the page. */
+export async function settleFor(
+  frame: Frame,
+  network: NetworkWatch,
+  deadline: number,
+  maxMs = 3000,
+  serverMaxMs = 10_000,
+): Promise<Settled> {
   const start = Date.now();
-  const end = (pending: boolean): number =>
-    Math.min(start + (pending ? Math.max(maxMs, serverMaxMs) : maxMs), deadline);
+  const limit = (pending: boolean): number =>
+    start + (pending ? Math.max(maxMs, serverMaxMs) : maxMs);
   try {
     await frame.evaluate(() => {
       const scope = globalThis as unknown as { __mostraQuiet?: () => number };
@@ -47,14 +80,45 @@ export async function settle(
         const pending = (scope[probe] as { pending?: () => number } | undefined)?.pending?.() ?? 0;
         return { quiet, pending };
       }, VERIFY_PROBE);
-      if (state.quiet >= 200 && network.inflight() === 0 && state.pending === 0) return true;
-      if (Date.now() >= end(state.pending > 0)) return false;
+      if (state.quiet >= 200 && network.inflight() === 0 && state.pending === 0) {
+        return { state: "still" };
+      }
+      const now = Date.now();
+      const own = limit(state.pending > 0);
+      if (now >= own) {
+        return {
+          state: "held",
+          hold: {
+            changing: state.quiet < 200,
+            requests: network.inflightPaths(),
+            pending: state.pending,
+          },
+        };
+      }
+      // The caller's deadline (the smoke test's budget) ended the wait before its own limit: the
+      // page may only have needed longer, so nothing is said of it (the review of #357, finding 1).
+      if (now >= deadline) return { state: "cut" };
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   } catch {
     // The frame navigated or closed: nothing more to wait for.
   }
-  return false;
+  return { state: "gone" };
+}
+
+/** Says what held a page, for {@link SettleHold}'s diagnostic. */
+export function describeHold(hold: SettleHold): string {
+  const parts: string[] = [];
+  if (hold.changing) parts.push("the page kept changing");
+  if (hold.requests.length > 0) {
+    const shown = hold.requests.slice(0, 3).join(", ");
+    const more = hold.requests.length > 3 ? ` and ${hold.requests.length - 3} more` : "";
+    parts.push(
+      `${hold.requests.length === 1 ? "a request stayed open" : "requests stayed open"} (${shown}${more})`,
+    );
+  }
+  if (hold.pending > 0) parts.push("server work stayed pending");
+  return parts.length > 0 ? parts.join("; ") : "the page didn't become still";
 }
 
 /** Folds identical findings into one with a count. */
