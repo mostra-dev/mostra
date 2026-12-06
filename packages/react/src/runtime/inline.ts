@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * What a page shows of Mostra inside an MCP Apps host (D175 items 6, 7): there is no shell, so the
+ * What a page shows of Mostra inside an MCP Apps host: there is no shell, so the
  * runtime renders a small bar itself, below the page. It shows the save state and what blocks a
  * submit, offers Submit (and a review set's Choose) through the artifact channel where the view
  * allows it, and always "Open the full page". It is the artifact channel, recorded as such, and
  * never a trusted control (invariant 7): where the view takes only the shell's channel, it says to
  * submit from the full page. Every feature a chat host's frame can't give states its message in
- * the bar (MC-03).
+ * the bar.
  *
  * The bar lives in a shadow root, so the page's styles and its own never meet; its colors
  * are the host's MCP Apps variables where the host gives them.
@@ -18,7 +18,7 @@ import { setInlineSink, type Unavailable } from "./inline-sink.ts";
 import type { McpAppHandles, McpHostConnection } from "./mcp-host.ts";
 import type { Store } from "./store.ts";
 
-/** The bar's words: viewer-facing, plain (D149). */
+/** The bar's words: viewer-facing, plain. */
 export const INLINE_WORDS: {
   readonly saved: string;
   readonly saving: string;
@@ -62,6 +62,8 @@ export const INLINE_WORDS: {
     streaming: "Results here arrive all at once.",
     calls: "A step that took longer than 45 seconds stopped here. Open the full page to run it.",
     personal: "This link is made for one person, so it opens only for them.",
+    device:
+      "This browser isn't keeping your answers on this device: stay online until they say Saved.",
   },
   origin: (origin) =>
     `This chat app blocks ${origin}, which the page loads. Open the full page to see all of it.`,
@@ -213,7 +215,7 @@ export function startInline(options: {
     if (takesSubmissions && !artifactChannel()) say(INLINE_WORDS.shellOnly);
     if (live && store.closed && view.policy.policy === "once") say(INLINE_WORDS.closed);
     // Choose: the current candidate of the first review set that asked for it, where the view
-    // offers it (its link's `review` scope, D97; review finding Fable 15).
+    // offers it (its link's `review` scope).
     const [reviewSetId, set] = [...choices.entries()][0] ?? [];
     const current = set?.current;
     const offered = view?.controls === undefined || view.controls.includes("choose");
@@ -239,7 +241,7 @@ export function startInline(options: {
     void store
       .submit()
       .catch((error: unknown) => {
-        // Said as the shell's trusted Submit says it: a limit, a pause, a revoked link (Fable 14).
+        // Said as the shell's trusted Submit says it: a limit, a pause, a revoked link.
         refused = error instanceof MostraError ? error.message : INLINE_WORDS.unsent;
       })
       .finally(() => {

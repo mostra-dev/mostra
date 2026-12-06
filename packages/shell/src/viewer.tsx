@@ -113,6 +113,7 @@ import {
   DEV_WORDS,
   FRAME_WORDS,
   HOSTED_WORDS,
+  JOURNAL_WORDS,
   LOADING_WORDS,
   ORPHAN_WORDS,
   SERVER_WORDS,
@@ -259,12 +260,9 @@ interface FrameHandlers {
   onControl(request: ControlRequest): boolean;
   onPage(path: string): void;
   /**
-   * The page rendered (`mostra/ready`): its review agent listens from now on, so the overlay
+   * The page said it is ready (`mostra/ready`), with the errors it raised by then and whether its
+   * document has a layout (`painted`; #152). Its review agent listens from now on, so the overlay
    * tracks its anchors only then (WP-20).
-   */
-  /**
-   * The page said it is ready, with the errors it raised by then and whether its document has a
-   * layout (`painted`; #152).
    */
   onReady(errors: number, painted: boolean): void;
   /** Where the page says the tracked comment anchors are (WP-20). */
@@ -897,6 +895,7 @@ export function ViewerPage(props: {
         fields: params.fields,
         save: params.save,
         unsaved: params.unsaved,
+        memoryOnly: params.journal === "memory",
       })),
     onControl: (request) => {
       const now = Date.now();
@@ -1321,6 +1320,13 @@ export function ViewerPage(props: {
       {chrome && sessionUnstored() && (
         <div className="mostra-banner mostra-warn" data-mostra-storage="unsaved" role="status">
           <div>{HOSTED_WORDS.storageFull}</div>
+        </div>
+      )}
+      {state.memoryOnly && (
+        <div className="mostra-banner mostra-warn" data-mostra-journal="memory" role="status">
+          <div>
+            <strong>{JOURNAL_WORDS.memory}</strong> <span>{JOURNAL_WORDS.memoryDetail}</span>
+          </div>
         </div>
       )}
       {state.ticket.devPreview && (

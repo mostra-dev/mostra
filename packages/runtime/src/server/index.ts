@@ -273,6 +273,7 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
     disassemble: (home) => home.stop(),
     incarnation: (home) => home.incarnation(),
     busy: (home) => home.busy(),
+    serving: (home) => home.serving(),
   };
   const data: DataDirectory<HostedHome> = await openDataDirectory({
     dir: options.data,
@@ -351,7 +352,11 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
       Number(options.env["MOSTRA_TEST_METER_WINDOW_MS"]) > 0
         ? Number(options.env["MOSTRA_TEST_METER_WINDOW_MS"])
         : (config.metering?.windowSeconds ?? DEFAULT_WINDOW_SECONDS) * 1000,
-    activeHomes: () => data.open().map((home) => ({ home, account: ownerOf(home).account })),
+    // Time a home worked, never time its owner was only connected (#251).
+    activeMs: (from, to) =>
+      data
+        .takeActive(from, to)
+        .map(({ home, ms }) => ({ home, account: ownerOf(home).account, ms })),
     // `bytes.held` (MT-03): each home's running total, sent when it changed, and all in a snapshot.
     held: heldLevels(data.directory),
     ...(Number(options.env["MOSTRA_TEST_HELD_SNAPSHOT_MS"]) > 0
@@ -456,7 +461,8 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
     log,
     operator,
     meter,
-    home: async (id) => (await data.home(id)).assembled,
+    // An MCP call is the account's own work (#251).
+    home: async (id) => (await data.home(id, true)).assembled,
     ensureHome: (accountId) => (auth as Authorization).ensureHome(accountId),
     // D160: the operator's answer for the chat host, else the configuration's, else an app.
     render: createRender({
@@ -510,7 +516,9 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
       }
     }
     if (host === apiHost && request.method === "GET" && path === "/health") {
-      json(response, 200, { status: "ok", homes: data.open().length });
+      // Up, and nothing more (#270): how many homes are open is the operator's to read, through
+      // its handle (`openHomes`), never anyone's who can reach this route.
+      json(response, 200, { status: "ok" });
       return;
     }
     if (perIpRequests) {
@@ -626,7 +634,8 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
       return undefined;
     }
     try {
-      const opened = await data.home(homeId);
+      // A page's request is the home's work (#251).
+      const opened = await data.home(homeId, true);
       // Requests and the bytes they sent count against the home's owner (metering, §18.6): one
       // HTTP/1.1 connection answers one request at a time, so its written bytes are this one's.
       if (meter?.on) {

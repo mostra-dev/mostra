@@ -291,6 +291,9 @@ describe("mostra mcp", () => {
     };
     const ana = await open("ana", "Ana");
     const ben = await open("ben", "Ben");
+    // A page each person answers once: two people reach it, and nothing warns (MT-09).
+    const again = await call(client, "artifact_publish", { dir: created.dir });
+    expect(again.text).not.toContain("MOSTRA_SUBMIT_ONCE_SHARED");
     expect(ana).not.toBe(ben);
     // Asking again for Ana gives her link again, and adds nobody.
     expect(await open("ana", "Ana")).toBe(ana);
@@ -319,6 +322,38 @@ describe("mostra mcp", () => {
     expect(done.status).toBe("satisfied");
     expect(done.event.type).toBe("roster.completed");
     expect(done.event.payload.submissions).toHaveLength(2);
+  });
+
+  it("tells the model when a one-answer page reaches a second person (MT-09)", async () => {
+    const at = home();
+    const client = await stdioClient(at);
+    const created = JSON.parse(
+      (await call(client, "artifact_create", { title: "Team poll" })).text,
+    ) as { artifactId: string; dir: string };
+    await call(client, "artifact_write", {
+      dir: created.dir,
+      files: [{ path: "index.tsx", content: PAGE(created.artifactId) }],
+    });
+    await call(client, "artifact_publish", { dir: created.dir });
+    const open = async (ref: string) => {
+      const opened = await call(client, "artifact_open", {
+        artifact: created.artifactId,
+        viewer: { ref },
+      });
+      return (opened.result.content as { text?: string }[]).map((block) => block.text ?? "");
+    };
+    // One person's link: one answer in total is still right for them.
+    expect((await open("ana")).some((text) => text.includes("MOSTRA_SUBMIT_ONCE_SHARED"))).toBe(
+      false,
+    );
+    // A second person: the model reads that the first answer closes the page, and what to do.
+    const second = await open("ben");
+    const said = second.find((text) => text.startsWith("MOSTRA_SUBMIT_ONCE_SHARED"));
+    expect(said).toContain("the first answer closes it for everyone");
+    expect(said).toContain('scope: "per-viewer"');
+    // A publish once it is so says it too.
+    const published = await call(client, "artifact_publish", { dir: created.dir });
+    expect(published.text).toContain("MOSTRA_SUBMIT_ONCE_SHARED");
   });
 
   it("serves shared state and live values to an agent", async () => {

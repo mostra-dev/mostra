@@ -119,6 +119,10 @@ mostra export ./x --as snapshot --out ./x-snapshot    # the page as it stands, a
 
 *Done when* the result's warnings name only what you meant the export to lose.
 
+### No tunnel at all
+
+In a sandbox that reaches no tunnel, send the page as a file and run it on the reader's machine: `mostra export <dir> --out page.tar.zst`, copy the file across, then `mostra run page.tar.zst` there. The artifact keeps its ID, so the comments and submission made there come back to `mostra results <id>` on the machine that ran it. `mostra export <dir> --as html` writes one file for a quick look, without Submit.
+
 ## Moving a version to another machine
 
 A published version can move whole to another Mostra home, where it is the same version with the same IDs, and its actions run there:
@@ -139,3 +143,5 @@ The link arrives as a message from you, so write it like one:
 - Give a real deadline only if there is one.
 - Ask for no passwords, keys or codes on a page; collect secrets through `mostra secret set` instead.
 - Post a link somewhere public only if the page is meant for anyone.
+- A link on `127.0.0.1` opens only on this computer: before you tell someone to send it, share the page (`mostra share <dir> --cloud --respondent ada`, or a tunnel).
+- A page people answer over hours needs Mostra running for as long: run `mostra doctor`, and when it says the background process will stop, offer `mostra daemon install`.

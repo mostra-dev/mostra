@@ -54,6 +54,33 @@ function base(answers: Parameters<typeof fakeInstance>[0] = {}) {
   return { root, instance, options };
 }
 
+describe("what an agent learns without the Skill (MT-09)", () => {
+  it("tells it, in the instructions and the tools, who answers a page, how to wait for them, to verify first and to use the kit", async () => {
+    const { options } = base();
+    const client = await connect(options);
+    const instructions = client.getInstructions() ?? "";
+    const { tools } = await client.listTools();
+    const described = (name: string): string =>
+      tools.find((tool) => tool.name === name)?.description ?? "";
+    // A page several people answer: one answer each, or rounds.
+    for (const said of [instructions, described("artifact_create"), described("artifact_open")]) {
+      expect(said).toContain('scope: "per-viewer"');
+    }
+    expect(instructions).toContain('{ policy: "epochs" }');
+    // How to wait for several people.
+    for (const said of [instructions, described("artifact_wait")]) {
+      expect(said).toContain("submitted:all");
+    }
+    // Verify before publishing.
+    expect(instructions).toMatch(/artifact_verify[^.]*pass[\s\S]*artifact_publish/);
+    expect(described("artifact_publish")).toContain("artifact_verify");
+    // Start from the kit's parts and the theme, and from a template.
+    expect(instructions).toContain("@mostra/kit");
+    expect(instructions).toContain("theme");
+    expect(described("artifact_create")).toContain("template");
+  });
+});
+
 describe("the MCP server", () => {
   it("is stateless: every tool names what it acts on, so another server continues by handles alone (RM-01)", async () => {
     const { options, instance } = base({

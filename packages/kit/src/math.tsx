@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * Mathematics with KaTeX (D26): an agent writes TeX and this typesets it, inline in a sentence or
+ * Mathematics with KaTeX: an agent writes TeX and this typesets it, inline in a sentence or
  * as a display on its own line, in the page's text colour and at its size, with KaTeX's own fonts
  * served from the page's origin (no third-party request). TeX KaTeX can't read shows in place and
  * on the console, so `verify` reports it. Screen readers get KaTeX's MathML. Takes `className`;
- * `mostra add mostra-math` copies it (D68).
+ * `mostra add mostra-math` copies it.
  */
 
 import { cn } from "cn";

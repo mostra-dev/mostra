@@ -19,7 +19,7 @@
  * share.url; // https://<random>.trycloudflare.com/a/art_…#t=…
  * ```
  */
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import {
   type ArtifactDetail,
   type ArtifactRef,
@@ -222,6 +222,17 @@ export function createShares(options: SharesOptions): Shares {
     log,
     env: { ...options.toolEnvironment, ...pick(options.environment) },
   };
+  /**
+   * The context `cloudflared` is looked for in when one share starts: the caller's `PATH` before
+   * this process's own, which is the one it started with (#319). A quick tunnel is never set up
+   * again after a restart, so it always has its caller.
+   */
+  const toolsFor = (searchPath: string | undefined): typeof toolContext => {
+    if (searchPath === undefined || searchPath === "") return toolContext;
+    const own = toolContext.env["PATH"] ?? toolContext.env["Path"];
+    const joined = own === undefined || own === "" ? searchPath : `${searchPath}${delimiter}${own}`;
+    return { ...toolContext, env: { ...toolContext.env, PATH: joined, Path: joined } };
+  };
   const iso = (ms: number): string => new Date(ms).toISOString();
 
   const row = (shareId: string): ShareRow | undefined =>
@@ -396,12 +407,14 @@ export function createShares(options: SharesOptions): Shares {
     artifactId: string,
     via: ShareVia,
     planned: Plan | undefined,
+    searchPath?: string,
   ): Promise<{ shell: FaceHandle; artifact: FaceHandle; plan: Plan; hostname: string }> => {
+    const tools = toolsFor(searchPath);
     const held: string[] = [];
     try {
       if (via === "cloudflare") {
         const group = `cloudflare:${shareId}`;
-        const context = { ...toolContext, cacheDir: options.cacheDir };
+        const context = { ...tools, cacheDir: options.cacheDir };
         const spec = (listener: "shell" | "artifact"): FaceSpec => ({
           by: "cloudflare",
           group,
@@ -701,6 +714,7 @@ export function createShares(options: SharesOptions): Shares {
       detail.id,
       params.via,
       undefined,
+      params.searchPath,
     );
     const shellOrigin = shell.origin() as string;
     const startedAt = options.now();
@@ -1037,6 +1051,7 @@ function pick(env: Environment): Environment {
   for (const name of [
     "MOSTRA_TAILSCALE",
     "MOSTRA_CLOUDFLARED",
+    "MOSTRA_TEST_TOOLS_PATH_ONLY",
     "PATH",
     "Path",
     "ProgramFiles",

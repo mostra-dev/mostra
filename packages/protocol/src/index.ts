@@ -246,6 +246,7 @@ export {
   DiagnosticSeverity,
 } from "./diagnostics/diagnostic.ts";
 export { type AppliedFixes, applyFixes } from "./diagnostics/fixes.ts";
+export { describeLimit, formatAmount, LimitFigures } from "./diagnostics/limit.ts";
 export {
   type AreaCatalog,
   DEFAULT_DOCS_BASE,

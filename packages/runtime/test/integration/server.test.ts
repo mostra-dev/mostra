@@ -36,7 +36,8 @@ describe("mostra-runtime server's data directory (D165 item 0b)", () => {
     expect(server.status).toMatchObject({ status: "started", address: `http://127.0.0.1:${port}` });
     const health = await send(port, `api.localhost:${port}`, "/health");
     expect(health.status).toBe(200);
-    expect(JSON.parse(health.body)).toMatchObject({ status: "ok" });
+    // Up, and nothing about what the server holds (#270).
+    expect(JSON.parse(health.body)).toEqual({ status: "ok" });
     // Windows has no SIGTERM between processes: there the kill ends it, and Ctrl+C or Ctrl+Break
     // at its console is the clean stop (D150 item 6).
     const code = await stopServer(server);

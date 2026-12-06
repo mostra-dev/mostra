@@ -111,10 +111,23 @@ export type LimitAnswer = ({
     readonly code: string;
     readonly message: string;
     readonly retryAfterMs?: number;
+    readonly limit?: LimitFigures;
 } & Cacheable);
 
 // @public
 export const LimitAnswer: z.ZodType<LimitAnswer>;
+
+// @public
+export interface LimitFigures {
+    readonly limit: number;
+    readonly name: string;
+    readonly requested: number;
+    readonly unit: "bytes" | "count";
+    readonly used: number;
+}
+
+// @public
+export const LimitFigures: z.ZodType<LimitFigures>;
 
 // @public
 export type LimitOperation = "share" | "version.push" | "link" | "view" | "submit" | "run" | "run.wait" | "call" | "mcp.call" | "storage";
@@ -317,6 +330,7 @@ export const RoutingAnswer: z.ZodType<RoutingAnswer>;
 export interface ServerHandle {
     readonly apiOrigin: string;
     drainHome(home: string): Promise<void>;
+    openHomes(): Promise<number>;
     pause(routeId: string, reason: string): Promise<void>;
     quarantine(target: RouteTarget, reason: string): Promise<void>;
     release(target: RouteTarget): Promise<void>;

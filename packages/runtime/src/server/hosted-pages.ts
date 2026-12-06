@@ -32,7 +32,7 @@ import type { Interaction } from "../interaction/index.ts";
 import type { Ledger } from "../ledger/index.ts";
 import type { Log } from "../log.ts";
 import type { ClientAddresses, RateLimit, RateLimiter } from "./clients.ts";
-import type { Operator } from "./operator.ts";
+import { limitDetails, type Operator } from "./operator.ts";
 
 /** How long the server's reports from one address may come: 20 an hour (the operator's inbox). */
 const REPORT_RATE: RateLimit = { count: 20, perMs: 60 * 60_000 };
@@ -221,7 +221,8 @@ export function hostedPages(
   ): (Refusal & { readonly retryAfter?: number }) | undefined => {
     if (verdict.allowed !== false) return undefined;
     return {
-      ...refuseWith("MOSTRA_REMOTE_LIMIT_REACHED", verdict.message, 403),
+      status: 403,
+      diagnostic: createDiagnostic("MOSTRA_REMOTE_LIMIT_REACHED", limitDetails(verdict)),
       ...(verdict.retryAfterMs !== undefined
         ? { retryAfter: Math.max(1, Math.ceil(verdict.retryAfterMs / 1000)) }
         : {}),

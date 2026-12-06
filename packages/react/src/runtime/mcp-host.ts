@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * A page's connection to an MCP Apps host (D175 items 1, 6): the chat host that shows it inline.
+ * A page's connection to an MCP Apps host: the chat host that shows it inline.
  * It speaks MCP Apps' view-to-host messages over `postMessage` with the window that frames the
  * page, whatever its origin (an MCP Apps host's sandbox can't be known in advance), and accepts
  * messages from that window only. Started by the loader (`ui://mostra/app`), it takes over the
@@ -117,7 +117,7 @@ async function start(): Promise<McpHostConnection | undefined> {
     messages: MCP_APPS_MESSAGES,
     onRequest: async (message) => {
       if (message.method === mcpResourceTeardown.method) {
-        // The page saves what the person typed before the host removes it (IN-02).
+        // The page saves what the person typed before the host removes it.
         await teardown?.().catch(() => undefined);
         return {};
       }
@@ -142,7 +142,7 @@ async function start(): Promise<McpHostConnection | undefined> {
     host = handoff.initialize;
     toolResult = handoff.toolResult;
     // Seeded before the replay, so a context change the loader kept for the page merges into it
-    // rather than being overwritten (R02 finding 19).
+    // rather than being overwritten.
     context = { ...(host.hostContext as McpHostContext) };
     for (const kept of handoff.claim()) {
       window.dispatchEvent(

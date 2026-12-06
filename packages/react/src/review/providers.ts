@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
 /**
- * The anchor providers every page has (WP-20; ARCHITECTURE §8, D172 item 2): a kit chart's series
+ * The anchor providers every page has: a kit chart's series
  * and datum, a slide and its step, a timeline's time. Each follows `@mostra/contract-anchor-provider`
- * (WP-25 packages the chart's as a first-party plugin). An author's own data attributes win:
+ * (the chart's also comes as a first-party plugin). An author's own data attributes win:
  * `data-review-datum` and `data-review-series` name a datum of any chart, `data-slide-index` and
  * `data-slide-step` a slide, `data-timeline-time` a time.
  */
@@ -105,7 +105,7 @@ export const chartDatum: PageAnchorProvider = {
   },
 };
 
-/** A slide and its step (decks, WP-21): `data-slide-index`, `data-slide-step`. */
+/** A slide and its step (decks): `data-slide-index`, `data-slide-step`. */
 export const slideStep: PageAnchorProvider = {
   id: "slide",
   kind: "slide",
@@ -126,7 +126,7 @@ export const slideStep: PageAnchorProvider = {
   },
 };
 
-/** A time on a timeline (motion and video, WP-21): `data-timeline-time`, in seconds. */
+/** A time on a timeline (motion and video): `data-timeline-time`, in seconds. */
 export const timelineTime: PageAnchorProvider = {
   id: "timeline",
   kind: "timeline",

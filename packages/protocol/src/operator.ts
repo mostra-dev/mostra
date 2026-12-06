@@ -24,6 +24,9 @@
  * would reach every tenant hosting it.
  */
 import * as z from "zod";
+import { LimitFigures } from "./diagnostics/limit.ts";
+
+export { LimitFigures };
 
 /** The operator boundary's own revision, which a module may check (additive within it). */
 export const OPERATOR_REVISION = "2026-11-08";
@@ -112,6 +115,11 @@ export type LimitAnswer =
       /** Shown as text to whoever was refused. */
       readonly message: string;
       readonly retryAfterMs?: number;
+      /**
+       * The limit's numbers (MT-09, #271): the server adds them to the message, in units a person
+       * reads, and to the refusal's diagnostic, where an agent reads them.
+       */
+      readonly limit?: LimitFigures;
     } & Cacheable);
 
 const cacheFor = z.int().min(0).max(86_400_000).exactOptional();
@@ -124,6 +132,7 @@ export const LimitAnswer: z.ZodType<LimitAnswer> = z.union([
     code: z.string().min(1).max(128),
     message: z.string().max(1_000),
     retryAfterMs: z.int().min(0).max(86_400_000).exactOptional(),
+    limit: LimitFigures.exactOptional(),
     cacheForMs: cacheFor,
   }),
 ]);
@@ -692,6 +701,11 @@ export interface ServerHandle {
   restored(home: string): Promise<void>;
   /** Deletion: explicit, never part of another action. The route's label is never issued again. */
   remove(routeId: string): Promise<void>;
+  /**
+   * How many hosted homes this process holds open now (MT-09, #270): for the operator's own
+   * monitoring, since the public `/health` says only that the server is up.
+   */
+  openHomes(): Promise<number>;
 }
 
 /** An operator module's default export. */

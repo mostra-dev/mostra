@@ -8,7 +8,7 @@
  */
 import { Resolver } from "node:dns/promises";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { createDiagnostic, RpcError } from "@mostra/protocol";
 import type { Log } from "../log.ts";
 import { installHint, type ToolCommand, toolCommand } from "../platform/index.ts";
@@ -27,13 +27,19 @@ export interface CloudflareContext {
   readonly cacheDir: string;
 }
 
+/** The directories a lookup searched, for its refusal. */
+function searched(env: Readonly<Record<string, string | undefined>>): string {
+  const dirs = (env["PATH"] ?? env["Path"] ?? "").split(delimiter).filter((dir) => dir !== "");
+  return dirs.length === 0 ? "no directories" : dirs.join(", ");
+}
+
 /** How `cloudflared` runs, or `MOSTRA_SHARE_TOOL_MISSING`. */
 export function cloudflared(context: CloudflareContext): ToolCommand {
   const tool = toolCommand("cloudflared", context.env);
   if (!tool) {
     throw new RpcError(
       createDiagnostic("MOSTRA_SHARE_TOOL_MISSING", {
-        message: `cloudflared isn't installed on this machine. ${installHint("cloudflared")}`,
+        message: `cloudflared wasn't found: Mostra looked on the PATH of the command that asked, then its own (${searched(context.env)}), and where it is usually installed. ${installHint("cloudflared")} If it's installed elsewhere, set MOSTRA_CLOUDFLARED to its path and run mostra daemon restart.`,
       }),
     );
   }

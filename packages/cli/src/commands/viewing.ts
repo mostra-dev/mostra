@@ -169,6 +169,8 @@ export const openCommand: CommandDef = defineCommand({
         : {}),
       ...(requestId !== undefined ? { requestId } : {}),
     });
+    // What the instance says about who can reach the page (a one-answer page shared, MT-09).
+    for (const warning of link.warnings ?? []) context.warn(warning);
     // A link made for someone else, on this computer's own address, reaches nobody (#287).
     if (viewerRef !== undefined) {
       const local = await localLinksWarning(context, [link.url]);

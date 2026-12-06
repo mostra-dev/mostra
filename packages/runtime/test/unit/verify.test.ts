@@ -136,6 +136,20 @@ describe("regressions against the last passing version (AX-04)", () => {
     ]);
   });
 
+  it("keeps an artifact-scoped field the source still uses, and reports one it dropped (MT-09, #260)", () => {
+    const shared = registry({
+      fields: coverage([{ id: "list.done", hook: "useField", scope: "artifact", location: at(1) }]),
+    });
+    expect(contractRegressions(shared, shared, () => 0).diagnostics).toEqual([]);
+    const dropped = registry({
+      fields: coverage([
+        { id: "list.finished", hook: "useField", scope: "artifact", location: at(1) },
+      ]),
+    });
+    const found = contractRegressions(shared, dropped, () => 0);
+    expect(found.summary).toEqual(["field list.done"]);
+  });
+
   it("reports nothing when the source keeps the contracts, or covers every ID", () => {
     const before = registry({
       fields: coverage([{ id: "email", hook: "useField", location: at(1) }]),

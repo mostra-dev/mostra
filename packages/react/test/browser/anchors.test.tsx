@@ -7,9 +7,11 @@
 import type { ReviewAnchor } from "@mostra/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  contextShown,
   describe as describeAnchor,
   describeSelection,
   resolveAnchor,
+  revealContext,
 } from "../../src/review/anchors.ts";
 import { BUILT_IN_PROVIDERS } from "../../src/review/providers.ts";
 
@@ -87,15 +89,218 @@ describe("an anchor's layers (RV-02)", () => {
     expect(byQuote.layer).toBe("text");
     expect(byQuote.element).toBe(target);
 
-    // 5. Its words changed too: the box the comment was made on.
+    // 5. Its words changed too: no place. The box it was made on now holds other content, and a
+    // pin there would point at it (MT-09, #250, D190: this step drew the box before).
     target.textContent = "Something else entirely.";
-    const byRect = resolveAnchor(document, anchor, []);
+    expect(resolveAnchor(document, anchor, []).layer).toBe("none");
+
+    // 6. An anchor that names no text, field or container (a point on a drawing): the box.
+    const { selectors: _selectors, ...pointed } = anchor;
+    const byRect = resolveAnchor(document, { ...pointed, reviewId: "gone" }, []);
     expect(byRect.layer).toBe("rect");
     expect(byRect.rect?.width).toBeCloseTo(anchor.rect?.width ?? 0, 0);
 
-    // 6. Nothing left: no place, and the thread stays listed by the shell.
+    // 7. Nothing left: no place, and the thread stays listed by the shell.
     const { rect: _rect, ...bare } = { ...anchor, selectors: [] };
     expect(resolveAnchor(document, { ...bare, reviewId: "gone" }, []).layer).toBe("none");
+  });
+});
+
+/**
+ * Tabs as Base UI renders them: each tab a button naming its panel, the panel labelled by its tab,
+ * generated IDs on both, and only the chosen panel in the page (`keepMounted` off). `choose` swaps
+ * the panel, as the library does on a press.
+ */
+function tabs(): { choose(index: number): void; panel(): Element } {
+  const labels = ["Found", "Round 1", "Round 2"];
+  document.body.innerHTML = `
+    <main>
+      <div role="tablist">
+        ${labels
+          .map(
+            (label, index) =>
+              `<button role="tab" id="base-ui-_r_${String(index)}_" aria-controls="base-ui-_r_p${String(index)}_" aria-selected="${String(index === 0)}">${label}</button>`,
+          )
+          .join("")}
+      </div>
+      <div id="panels"></div>
+    </main>`;
+  const panels = document.getElementById("panels") as HTMLElement;
+  let renders = 0;
+  const choose = (index: number): void => {
+    renders += 1;
+    for (const [at, tab] of [...document.querySelectorAll('[role="tab"]')].entries()) {
+      tab.setAttribute("aria-selected", String(at === index));
+    }
+    // Each render's panel gets a new generated ID, as `useId` gives a new tree.
+    const questions = [1, 2, 3]
+      .map(
+        (n) =>
+          `<fieldset><legend>Question ${String(n)} of ${labels[index] ?? ""}</legend>
+             <label><input type="radio" name="t${String(index)}.q${String(n)}" value="yes"> Yes</label>
+             <label><input type="radio" name="t${String(index)}.q${String(n)}" value="no"> No</label>
+           </fieldset>`,
+      )
+      .join("");
+    panels.innerHTML = `<div role="tabpanel" id="base-ui-_r_${String(40 + renders)}_" aria-labelledby="base-ui-_r_${String(index)}_"><div><div>${questions}</div></div></div>`;
+  };
+  for (const [index, tab] of [...document.querySelectorAll('[role="tab"]')].entries()) {
+    tab.addEventListener("click", () => choose(index));
+  }
+  choose(0);
+  return { choose, panel: () => panels.querySelector('[role="tabpanel"]') as Element };
+}
+
+describe("comments inside tabs and other hidden parts (MT-09, #250)", () => {
+  it("never take a generated ID into the CSS path", () => {
+    for (const id of [":r1:", "«r2»", "_r_3_", "base-ui-_r_6_", "radix-_r_7_", "radix-:r8:"]) {
+      document.body.innerHTML = `<main><div id="${id}"><div><p>Point here</p></div></div></main>`;
+      const value = describeAnchor(document.querySelector("p") as Element, undefined, [])
+        .selectors?.[0];
+      expect(value?.type).toBe("CssSelector");
+      expect(value?.type === "CssSelector" ? value.value : "").not.toContain(id);
+    }
+    document.body.innerHTML = `<main><div id="plan"><p>Point here</p></div></main>`;
+    const own = describeAnchor(document.querySelector("p") as Element, undefined, [])
+      .selectors?.[0];
+    expect(own?.type === "CssSelector" ? own.value : "").toBe("#plan > p");
+  });
+
+  it("keep their tab and field, draw no place on another tab, and come back with their tab", () => {
+    const page = tabs();
+    page.choose(1);
+    const question = page.panel().querySelectorAll("fieldset")[2] as Element;
+    const anchor = describeAnchor(question, undefined, []);
+    expect(anchor.context).toEqual({ kind: "tab", label: "Round 1", index: 1 });
+    expect(anchor.stable).toEqual({ kind: "field", id: "t1.q3", tag: "fieldset", up: 2 });
+    const css = anchor.selectors?.find((selector) => selector.type === "CssSelector");
+    expect(css?.type === "CssSelector" ? css.value : "").not.toContain("base-ui");
+    expect(resolveAnchor(document, anchor, []).element).toBe(question);
+
+    // Another tab: its third question stands where this one stood, and gets no pin.
+    page.choose(2);
+    expect(resolveAnchor(document, anchor, []).layer).toBe("none");
+    expect(contextShown(document, anchor.context as NonNullable<ReviewAnchor["context"]>)).toBe(
+      false,
+    );
+
+    // Shown again, as a person would show it: the same question, in a new render of its panel.
+    expect(revealContext(document, anchor.context as NonNullable<ReviewAnchor["context"]>)).toBe(
+      true,
+    );
+    const again = resolveAnchor(document, anchor, []);
+    expect(again.element?.querySelector("legend")?.textContent).toBe("Question 3 of Round 1");
+    expect(again.element).not.toBe(question);
+    // The field alone finds the same question: the page's own name for it, whatever its path.
+    const byField = resolveAnchor(
+      document,
+      { stable: anchor.stable as NonNullable<ReviewAnchor["stable"]> },
+      [],
+    );
+    expect(byField.element).toBe(again.element);
+    // Already shown: nothing to do.
+    expect(revealContext(document, anchor.context as NonNullable<ReviewAnchor["context"]>)).toBe(
+      false,
+    );
+  });
+
+  it("an older anchor through a generated ID finds its place or none, never another tab's", () => {
+    const page = tabs();
+    page.choose(1);
+    // What a comment made before this release kept: a path through the panel's generated ID.
+    const old: ReviewAnchor = {
+      selectors: [
+        {
+          type: "CssSelector",
+          value: `#${CSS.escape(page.panel().id)} > div > div > fieldset:nth-of-type(3)`,
+        },
+        { type: "TextQuoteSelector", exact: "Question 3 of Round 1 Yes No" },
+      ],
+      rect: { x: 8, y: 200, width: 300, height: 60 },
+    };
+    expect(resolveAnchor(document, old, []).layer).toBe("selector");
+    page.choose(2);
+    expect(resolveAnchor(document, old, []).layer).toBe("none");
+  });
+
+  it("keep a details' summary or a part the page names, and open the details again", () => {
+    document.body.innerHTML = `
+      <main>
+        <details><summary>Older rounds</summary><p data-mostra-anchor="old-note">Kept for the record.</p></details>
+        <section data-mostra-context="Appendix" hidden><p>An appendix line.</p></section>
+      </main>`;
+    const note = document.querySelector("p") as Element;
+    (document.querySelector("details") as HTMLDetailsElement).open = true;
+    const anchor = describeAnchor(note, undefined, []);
+    expect(anchor.context).toEqual({ kind: "details", label: "Older rounds" });
+    expect(anchor.stable).toEqual({ kind: "anchor", id: "old-note" });
+    (document.querySelector("details") as HTMLDetailsElement).open = false;
+    expect(resolveAnchor(document, anchor, []).layer).toBe("none");
+    expect(revealContext(document, anchor.context as NonNullable<ReviewAnchor["context"]>)).toBe(
+      true,
+    );
+    expect(resolveAnchor(document, anchor, []).element).toBe(note);
+
+    const line = document.querySelectorAll("p")[1] as Element;
+    const named = describeAnchor(line, undefined, []);
+    expect(named.context).toEqual({ kind: "named", label: "Appendix" });
+    expect(resolveAnchor(document, named, []).layer).toBe("none");
+  });
+});
+
+describe("the page's own names for a place, after the review of #341 (MT-09)", () => {
+  it("find again the option commented on, never the group's first (finding 1)", () => {
+    document.body.innerHTML = `
+      <fieldset><legend>Which day?</legend>
+        <label><input type="radio" name="day" value="tue"> Tuesday</label>
+        <label><input type="radio" name="day" value="wed"> Wednesday</label>
+        <label><input type="radio" name="day" value="thu"> Thursday</label>
+      </fieldset>`;
+    const wednesday = document.querySelectorAll("input")[1] as Element;
+    const anchor = describeAnchor(wednesday, undefined, []);
+    expect(anchor.stable).toEqual({ kind: "field", id: "day", value: "wed", index: 1 });
+    // The page's structure changes, so the CSS path finds nothing: the field's own name still does.
+    const moved: ReviewAnchor = { ...anchor, selectors: [{ type: "CssSelector", value: "#gone" }] };
+    expect(resolveAnchor(document, moved, []).element).toBe(wednesday);
+    // The option is gone: no place, never another option.
+    wednesday.closest("label")?.remove();
+    expect(resolveAnchor(document, moved, []).layer).toBe("none");
+  });
+
+  it("find again the element commented on around a field, never a larger one (finding 2)", () => {
+    document.body.innerHTML = `
+      <div class="page"><div class="card"><div class="question">
+        <p>How was the week?</p><input name="week" />
+      </div></div></div>`;
+    const question = document.querySelector(".question") as Element;
+    const anchor = describeAnchor(question, undefined, []);
+    expect(anchor.stable).toEqual({ kind: "field", id: "week", tag: "div", up: 1 });
+    expect(resolveAnchor(document, anchor, []).element).toBe(question);
+    const card = document.querySelector(".card") as Element;
+    const cardAnchor = describeAnchor(card, undefined, []);
+    expect(cardAnchor.stable).toEqual({ kind: "field", id: "week", tag: "div", up: 2 });
+    expect(resolveAnchor(document, cardAnchor, []).element).toBe(card);
+    // Without its path, the field's own name still names the question, not the page around it.
+    const moved: ReviewAnchor = { ...anchor, selectors: [] };
+    expect(resolveAnchor(document, moved, []).element).toBe(question);
+  });
+
+  it("keep a closed details' own summary where it is shown (finding 8)", () => {
+    document.body.innerHTML = `
+      <main><details><summary>Older rounds</summary><p>Kept.</p></details></main>`;
+    const summary = document.querySelector("summary") as Element;
+    const details = document.querySelector("details") as Element;
+    for (const element of [summary, details]) {
+      const anchor = describeAnchor(element, undefined, []);
+      expect(anchor.context).toBeUndefined();
+      expect(resolveAnchor(document, anchor, []).element).toBe(element);
+    }
+    // Inside an enclosing tab, its context is that tab's.
+    document.body.innerHTML = `
+      <div role="tablist"><button role="tab" id="t1">Round 1</button></div>
+      <div role="tabpanel" aria-labelledby="t1"><details><summary>Notes</summary></details></div>`;
+    const inTab = describeAnchor(document.querySelector("summary") as Element, undefined, []);
+    expect(inTab.context).toEqual({ kind: "tab", label: "Round 1", index: 0 });
   });
 });
 

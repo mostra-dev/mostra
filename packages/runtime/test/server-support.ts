@@ -107,6 +107,21 @@ export async function startServer(options: {
   return { child, status, exited, stderr: () => stderr };
 }
 
+/**
+ * How many hosted homes the server holds open now, read from its log (`server.home_opened` and
+ * `server.home_closed`): the public `/health` doesn't say (#270).
+ */
+export function openHomes(server: RunningServer): number {
+  const events = server
+    .stderr()
+    .split("\n")
+    .map((line) => /"event":"server\.home_(opened|closed)"/.exec(line)?.[1]);
+  return (
+    events.filter((event) => event === "opened").length -
+    events.filter((event) => event === "closed").length
+  );
+}
+
 /** Stops a server with SIGTERM and waits for it. */
 export async function stopServer(server: RunningServer): Promise<number | null> {
   if (server.child.exitCode !== null) return server.child.exitCode;

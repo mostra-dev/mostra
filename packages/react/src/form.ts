@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * `@mostra/react/form`: react-hook-form on Mostra fields (D52, D26). `useForm` is react-hook-form's
+ * `@mostra/react/form`: react-hook-form on Mostra fields. `useForm` is react-hook-form's
  * own, with one more option, `id`: every answer persists as the Mostra field `<id>.<path>` (a
  * field array as one answer, `<id>.items`), so a large form saves as the viewer types, resets
  * included, survives reloads and other tabs, converges with other writers, and arrives in
@@ -43,7 +43,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * A form's answers as Mostra fields (Claude review finding 1): one field per leaf, where a leaf is
+ * A form's answers as Mostra fields: one field per leaf, where a leaf is
  * any value that isn't a plain object, arrays included. A field array is one answer, so a row
  * removed is gone from that answer, never left behind as a field of its own, and `items` and
  * `items.1` never both exist.
@@ -78,18 +78,18 @@ function leafOf(values: unknown, name: string): string {
 /** Options of {@link useForm}: react-hook-form's, and the form's field ID. */
 export interface MostraFormOptions<TFieldValues extends FieldValues>
   extends Omit<UseFormProps<TFieldValues>, "values"> {
-  /** The field ID every field of the form is persisted under: `<id>.<name>` (D52). */
+  /** The field ID every field of the form is persisted under: `<id>.<name>`. */
   readonly id: string;
   /** Labels for results and the shell's blockers, by field name. */
   readonly labels?: Readonly<Partial<Record<FieldPath<TFieldValues>, string>>>;
-  /** `viewer` (default): the viewer's draft. `artifact`: shared state (D63). */
+  /** `viewer` (default): the viewer's draft. `artifact`: shared state. */
   readonly scope?: "viewer" | "artifact";
-  /** Field names kept out of events and logs (D52), still delivered with the submission. */
+  /** Field names kept out of events and logs, still delivered with the submission. */
   readonly sensitive?: readonly FieldPath<TFieldValues>[];
 }
 
 /**
- * react-hook-form's `useForm`, persisted to Mostra fields under `id` (D52). Everything else is
+ * react-hook-form's `useForm`, persisted to Mostra fields under `id`. Everything else is
  * react-hook-form's own: `register`, `handleSubmit`, `formState`, resolvers.
  */
 export function useForm<TFieldValues extends FieldValues = FieldValues>(
@@ -103,7 +103,7 @@ export function useForm<TFieldValues extends FieldValues = FieldValues>(
   // The form starts from its answers as Mostra has them, over its defaults. After that, every
   // answer follows the store: the store's value of a field is the viewer's own unsaved edit while
   // there is one, else the gateway's, so another writer's change reaches the input once the
-  // viewer's edit landed, and never overwrites it before (GPT review finding 5).
+  // viewer's edit landed, and never overwrites it before.
   const [defaults] = useState(() => hookOptions.defaultValues);
   const defaultOf = useCallback((leaf: string): unknown => get(defaults ?? {}, leaf), [defaults]);
   const storedValue = useCallback(
@@ -139,8 +139,8 @@ export function useForm<TFieldValues extends FieldValues = FieldValues>(
 
   // Every change saves the answers that differ from what Mostra holds, leaf by leaf: a typed
   // value, a row appended or removed, and a `reset()` alike, so what the viewer sees is what a
-  // submit sends (Claude review findings 1 and 2). An answer still at its default and never
-  // stored stays unstored: a default is written only before a submit (D110).
+  // submit sends. An answer still at its default and never
+  // stored stays unstored: a default is written only before a submit.
   const save = useCallback(
     (values: unknown): void => {
       const current = leaves(values);
@@ -157,7 +157,7 @@ export function useForm<TFieldValues extends FieldValues = FieldValues>(
         });
       }
       // A stored answer the form doesn't have is left alone: it may be an answer an earlier
-      // version asked for, which is kept and delivered as not carried over (D42).
+      // version asked for, which is kept and delivered as not carried over.
     },
     [store, scope, prefix, stored, storedValue, defaultOf, stableLabels, sensitiveNames],
   );
@@ -192,11 +192,12 @@ export function useForm<TFieldValues extends FieldValues = FieldValues>(
 
   // Registered fields become Mostra registrations of the leaves they live in, so the shell lists
   // their blockers. Only mounted ones: a field whose input left the page, or that `unregister`
-  // removed, is released, so it neither blocks a submit nor has its default written (D110, GPT
-  // review finding 11). A field inside a field array registers its array: its own rules run in
-  // react-hook-form, whose errors block the submit (D106).
+  // removed, is released, so it neither blocks a submit nor has its default written. A field inside a field array registers its array: its own rules run in
+  // react-hook-form, whose errors block the submit.
   const rules = useRef(new Map<string, boolean>());
-  const mounted = useRef(new Map<string, { release: () => void; signature: string }>());
+  const mounted = useRef(
+    new Map<string, { release: () => void; signature: string; readonly mount: object }>(),
+  );
   // Bumped when a field is released: the render that follows lets its registration go.
   const [, setReleased] = useState(0);
   const release = useCallback((name: string): void => {
@@ -284,11 +285,18 @@ export function useForm<TFieldValues extends FieldValues = FieldValues>(
         const signature = JSON.stringify([label, required, sensitiveNames.has(leaf), message]);
         const current = mounted.current.get(fieldId);
         if (!current) {
-          mounted.current.set(fieldId, { release: store.register(registration), signature });
-          if (message !== undefined) store.updateRegistration(registration);
+          // This form's own handle for the field, so its updates reach its own declaration even
+          // when another form or hook mounts the same ID (the review of #341).
+          const mount = {};
+          mounted.current.set(fieldId, {
+            release: store.register(registration, mount),
+            signature,
+            mount,
+          });
+          if (message !== undefined) store.updateRegistration(registration, mount);
         } else if (current.signature !== signature) {
           current.signature = signature;
-          store.updateRegistration(registration);
+          store.updateRegistration(registration, current.mount);
         }
       }
       for (const [fieldId, entry] of mounted.current) {
@@ -301,7 +309,7 @@ export function useForm<TFieldValues extends FieldValues = FieldValues>(
   );
   useEffect(() => sync((name) => get(errors, name)));
   // react-hook-form validates on submit unless told otherwise; before either channel's submit
-  // it validates now, so its errors are the submit's blockers (D106: the client checks), and
+  // it validates now, so its errors are the submit's blockers (the client checks them), and
   // every answer the viewer sees is saved first.
   const { trigger, getFieldState } = form;
   useEffect(

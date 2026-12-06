@@ -930,6 +930,11 @@ function ThreadCard(props: {
           <span className="mostra-pin mostra-pin-static mostra-pin-resolved" aria-hidden="true" />
         )}
         <span className="mostra-thread-where">{where || REVIEW_WORDS.aPoint}</span>
+        {thread.anchor.context !== undefined && (
+          <span className="mostra-thread-page" data-mostra-thread-context="">
+            {REVIEW_WORDS.inContext(thread.anchor.context)}
+          </span>
+        )}
         {thread.anchor.page !== undefined && thread.anchor.page !== props.page && (
           <span className="mostra-thread-page">{REVIEW_WORDS.otherPage(thread.anchor.page)}</span>
         )}
