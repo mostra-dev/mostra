@@ -115,6 +115,4 @@ export type VerifyStage = "source" | "build" | (string & {});
 // @public
 export const VERSION: string;
 
-// (No @packageDocumentation comment for this package)
-
 ```
