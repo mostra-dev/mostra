@@ -82,6 +82,8 @@ async function bounded<T>(call: () => Promise<T> | T, what: string): Promise<T> 
 
 /** What the pages need. */
 export interface AuthorizeOptions {
+  /** The bytes an authorization request's `state` may have (MT-08, `bounds.oauthStateBytes`). */
+  readonly stateBytes?: number;
   readonly apiOrigin: string;
   readonly directory: Ledger;
   readonly auth: Authorization;
@@ -597,7 +599,15 @@ export function createAuthorize(options: AuthorizeOptions): Authorize {
             who,
             homeId !== undefined ? options.ownerName(homeId) : undefined,
           )
-        : pages.allow(at(response), form, client, who, redirectHost, loopback),
+        : pages.allow(
+            at(response),
+            form,
+            client,
+            who,
+            redirectHost,
+            loopback,
+            auth.authoringMachine(signed.accountId),
+          ),
       {},
       [new URL(pending.redirectUri).origin],
     );
@@ -645,8 +655,25 @@ export function createAuthorize(options: AuthorizeOptions): Authorize {
       return;
     }
     const state = query.get("state");
+    // A client's `state` comes back to it unchanged, and is kept while the person signs in: a few
+    // hundred bytes at most, as at sign-out, so no request makes the server hold more (MT-08).
+    const stateMax = options.stateBytes ?? MAX_STATE;
+    if (state !== null && Buffer.byteLength(state, "utf8") > stateMax) {
+      problem(
+        response,
+        400,
+        `The request's state is longer than ${stateMax} bytes (oauthStateBytes).`,
+      );
+      return;
+    }
+    // Before the person has done anything, an app the server can't vouch for (one that named
+    // itself, by registration or a metadata document) gets its error on this server's own page,
+    // never a redirect to its address: a link to this server must not bounce anyone to a site an
+    // anonymous registration chose (RFC 9700 §4.11.2; MT-08).
     const fail = (error: string, description: string) =>
-      toClient(response, redirectUri, { error, error_description: description, state });
+      client.trust === "self-named"
+        ? problem(response, 400, description)
+        : toClient(response, redirectUri, { error, error_description: description, state });
     if (query.get("response_type") !== "code")
       return fail("unsupported_response_type", "Only code.");
     const challenge = query.get("code_challenge") ?? "";
@@ -735,7 +762,7 @@ export function createAuthorize(options: AuthorizeOptions): Authorize {
         refused: "The address to go back to isn't one this app registered for signing out.",
       };
     }
-    if (state !== null && state.length > MAX_STATE) {
+    if (state !== null && Buffer.byteLength(state, "utf8") > MAX_STATE) {
       return { refused: "This sign-out's state is too long." };
     }
     const url = new URL(back);
@@ -769,9 +796,12 @@ export function createAuthorize(options: AuthorizeOptions): Authorize {
     const next = ownPath(params.get("next"));
     const signed = sessionAccount(request);
     if (!signed) {
-      // Nothing to end: back to the app that asked, or the page that says so.
-      if (target.back !== undefined) redirect(response, target.back);
-      else send(response, 200, pages.signedOut(at(response), next));
+      // Nothing to end: back to an app the server vouches for (its own shells, the operator's
+      // apps), or the page that says so. An app that only named itself sends no one anywhere from
+      // here before they did anything (MT-08).
+      if (target.back !== undefined && target.client?.trust !== "self-named") {
+        redirect(response, target.back);
+      } else send(response, 200, pages.signedOut(at(response), next));
       return;
     }
     const fields: Record<string, string> = {};
@@ -1013,7 +1043,11 @@ export function createAuthorize(options: AuthorizeOptions): Authorize {
       if ((method === "GET" && callback) || (name && (method === "GET" || method === "POST"))) {
         const id = (callback ?? name)?.[1] as string;
         const provider = (await providers()).find((candidate) => candidate.id === id);
-        if (!provider) {
+        // The name page belongs to the development provider alone: under any other provider it
+        // would offer a page that "trusts the name you type" on a server that trusts none (MT-08).
+        const development =
+          provider !== undefined && "kind" in provider && provider.kind === "development";
+        if (!provider || (name && !development)) {
           problem(response, 404, "No such sign-in.");
           return true;
         }

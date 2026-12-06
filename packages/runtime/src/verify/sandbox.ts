@@ -97,6 +97,11 @@ export interface Sandbox {
   link(versionId: string): string;
   /** The shell's origin, for the health check. */
   readonly shellOrigin: string;
+  /**
+   * Whether this sandbox serves `origin` now (its shell, or an artifact listener it bound): the
+   * loopback origins a `browser`-only page's requests may reach through the egress guard (MT-08).
+   */
+  serves(origin: string): boolean;
   /** The server functions it refused, in order (D55). */
   readonly skipped: ReadonlySet<string>;
   /** The live sources whose producers failed, with their messages. */
@@ -419,6 +424,9 @@ export async function startSandbox(
 
     return {
       shellOrigin: gateway.shellOrigin(),
+      serves: (origin) =>
+        origin === gateway.shellOrigin() ||
+        [...gateway.artifactOrigins().values()].includes(origin),
       link: (versionId) =>
         viewerId === undefined
           ? gateway.link({

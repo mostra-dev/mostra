@@ -31,6 +31,7 @@ import {
   BASE_HEADERS,
   defaultPages,
   documentHeaders,
+  HOSTED_PERMISSIONS_POLICY,
   locateShell,
   MADE_WITH_HREF,
   refusalDocument,
@@ -47,6 +48,7 @@ import type { Environment, Log } from "../log.ts";
 import { type Api, createApi } from "./api.ts";
 import { type Authorization, createAuthorization } from "./auth.ts";
 import { type Authorize, createAuthorize } from "./authorize.ts";
+import { resolveBounds } from "./bounds.ts";
 import { chatHostPolicies, createRender } from "./chat-hosts.ts";
 import { clientAddresses, RateLimiter } from "./clients.ts";
 import type { RemoteServerConfig } from "./config.ts";
@@ -60,6 +62,7 @@ import { createClients } from "./oauth-clients.ts";
 import { loadOperator, type Operator } from "./operator.ts";
 import { APPEARANCE_PATH, createApiPages } from "./pages.ts";
 import { type BuiltInProvider, builtInProviders } from "./providers.ts";
+import { watchReaders } from "./readers.ts";
 import { createRouting, type Destination, type Routing } from "./routing.ts";
 import { startSweep } from "./sweep.ts";
 
@@ -174,6 +177,8 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
     ipv6Prefix: config.rateLimits?.ipv6Prefix,
   });
   const rates = new RateLimiter();
+  /** What the server holds and does for anyone, at most (MT-08): each a setting with a default. */
+  const bounds = resolveBounds(config.bounds);
   const faults = faultsFrom(options.env);
   const rateOf = (rate: { count: number; per: string } | undefined) =>
     rate === undefined ? undefined : { count: rate.count, perMs: durationMs(rate.per as Duration) };
@@ -191,8 +196,13 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
    */
   const ownerOf = (homeId: string): HomeOwner => {
     const row = data.directory.read((db) =>
-      db.get<{ account: string; name: string | null; verified_by: string | null }>(
-        `SELECT a.id AS account, a.name, i.verified_by
+      db.get<{
+        account: string;
+        name: string | null;
+        verified_by: string | null;
+        handle: string | null;
+      }>(
+        `SELECT a.id AS account, a.name, i.verified_by, i.handle
            FROM home h JOIN account a ON a.id = h.owner_account_id
            LEFT JOIN identity i ON i.rowid = (SELECT rowid FROM identity WHERE account_id = a.id
              ORDER BY linked_at, rowid LIMIT 1)
@@ -205,6 +215,7 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
       account: row.account,
       ...(row.name !== null ? { name: row.name } : {}),
       ...(row.verified_by !== null ? { verifiedBy: row.verified_by } : {}),
+      ...(row.verified_by !== null && row.handle !== null ? { handle: row.handle } : {}),
     };
   };
   const services = (): HostedServices => ({
@@ -224,8 +235,9 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
       finish: (input) => (authorizer as Authorize).finishViewerSignin(input),
       signOutUrl: (shellOrigin) => (authorizer as Authorize).viewerSignOutUrl(shellOrigin),
     },
-    signInOffered: () =>
-      (config.identityProviders?.length ?? 0) > 0 || (operator?.has.identity ?? false),
+    signInOffered: (shellOrigin) =>
+      ownShellOrigin(shellOrigin) &&
+      ((config.identityProviders?.length ?? 0) > 0 || (operator?.has.identity ?? false)),
     // On by default for every page, self-hosted included; an operator's `policy.link` turns it
     // off for the pages it promises unbranded (D171 item 5).
     madeWith: { href: MADE_WITH_HREF },
@@ -248,8 +260,12 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
         domains: { active: config.domains.active, spares: config.domains.spares ?? [] },
         shellDir,
         services: services(),
+        bounds,
         ...(Number(options.env["MOSTRA_TEST_SESSION_TOUCH_MS"]) > 0
           ? { sessionTouchMs: Number(options.env["MOSTRA_TEST_SESSION_TOUCH_MS"]) }
+          : {}),
+        ...(Number(options.env["MOSTRA_TEST_PENDING_PUSH_MS"]) > 0
+          ? { pendingPushMs: Number(options.env["MOSTRA_TEST_PENDING_PUSH_MS"]) }
           : {}),
         relay: {
           waitingRunsPerArtifact: config.relay?.waitingRunsPerArtifact,
@@ -331,6 +347,11 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
   const sweep = startSweep({
     directory: data.directory,
     log,
+    // Version files no home references go after a day (MT-08).
+    filesDir: join(options.data, "files"),
+    ...(Number(options.env["MOSTRA_TEST_FILE_GRACE_MS"]) > 0
+      ? { fileGraceMs: Number(options.env["MOSTRA_TEST_FILE_GRACE_MS"]) }
+      : {}),
     ...(Number(options.env["MOSTRA_TEST_SIGNIN_SWEEP_MS"]) > 0
       ? { everyMs: Number(options.env["MOSTRA_TEST_SIGNIN_SWEEP_MS"]) }
       : {}),
@@ -368,6 +389,7 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
     config,
     log,
     operator,
+    deviceCodesLive: bounds.deviceCodesLive,
     ...(Number(options.env["MOSTRA_TEST_ACCESS_TTL_MS"]) > 0
       ? { accessTtlMs: Number(options.env["MOSTRA_TEST_ACCESS_TTL_MS"]) }
       : {}),
@@ -392,20 +414,18 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
   });
   // The authorization server's clients and browser pages (INTERFACES §18.5).
   const scheme = config.scheme ?? "https";
+  /** Whether an origin is the hosted shell of one of this server's own user-content domains. */
+  const ownShellOrigin = (origin: string): boolean =>
+    origin.startsWith(`${scheme}://`) && domains.includes(origin.slice(scheme.length + 3));
   const oauthClients = createClients({
     directory: data.directory,
     log,
     env: options.env,
     ...(config.operatorClients !== undefined ? { operatorClients: config.operatorClients } : {}),
-    isShellOrigin: (origin) => {
-      if (!origin.startsWith(`${scheme}://`)) return false;
-      const host = origin.slice(scheme.length + 3);
-      if (domains.includes(host)) return true;
-      return (
-        data.directory.read((db) => db.get("SELECT 1 FROM operator_host WHERE host = ?", host)) !==
-        undefined
-      );
-    },
+    // A page's sign-in code goes only to a shell on one of this server's own domains: a host an
+    // operator supplies (a tenant's own domain, whose DNS and TLS are the tenant's) is no
+    // first-party client, and its pages offer no sign-in (MT-08).
+    isShellOrigin: (origin) => ownShellOrigin(origin),
   });
   let providers: BuiltInProvider[];
   try {
@@ -439,6 +459,7 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
   }
   pagesOfHosts = hostedPages;
   const authorize = createAuthorize({
+    stateBytes: bounds.oauthStateBytes,
     server: apiPages,
     pages: createApiPages(apiPages, apiPages.name),
     apiOrigin: config.apiOrigin,
@@ -464,6 +485,7 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
     // An MCP call is the account's own work (#251).
     home: async (id) => (await data.home(id, true)).assembled,
     ensureHome: (accountId) => (auth as Authorization).ensureHome(accountId),
+    bounds,
     // D160: the operator's answer for the chat host, else the configuration's, else an app.
     render: createRender({
       client: async (clientId) => {
@@ -482,6 +504,7 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
     authorize,
     clients: oauthClients,
     registrations: { addresses: clients, rates },
+    bounds,
     operator,
     log,
     filesDir: join(options.data, "files"),
@@ -499,7 +522,14 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
   const apiHost = new URL(config.apiOrigin).host;
   const domains = [config.domains.active, ...(config.domains.spares ?? [])];
 
+  // Every answer is watched for a reader that stopped reading (MT-08).
+  const readers = watchReaders({
+    slowReaderMs: bounds.slowReaderMs,
+    pendingBytesPerClient: bounds.pendingBytesPerClient,
+    log,
+  });
   const onRequest = (request: IncomingMessage, response: ServerResponse): void => {
+    readers.track(request, response, clients.keyOf(clients.of(request)));
     const host = (request.headers.host ?? "").toLowerCase();
     const path = (request.url ?? "/").split("?")[0] ?? "/";
     // Cookies never reach anything on a hosted host (D165 item 8): dropped before routing. Only
@@ -575,6 +605,11 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
         // (ARCHITECTURE §15.6, D161).
         response.setHeader("origin-agent-cluster", "?1");
         response.setHeader("x-robots-tag", "noindex");
+        // No feature a person grants reaches a tenant's page (MT-08): browsers key a framed page's
+        // grants on the top-level origin, which every tenant's page shares, so the shell neither
+        // uses them nor lets any frame have them, whatever its `allow` says; nor fullscreen, which
+        // would let a page cover the trusted chrome.
+        response.setHeader("permissions-policy", HOSTED_PERMISSIONS_POLICY);
         await hosted(request, response, destination, path);
       })
       .catch((error: unknown) => {
@@ -788,6 +823,7 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
         meter?.stop();
         sweep.stop();
         operator?.stop();
+        readers.stop();
         await stopListener();
         await data.close();
         log.info("server.stopped", {});

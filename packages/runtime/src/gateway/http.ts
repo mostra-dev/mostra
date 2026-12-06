@@ -256,3 +256,26 @@ export function isRefusal(value: unknown): value is Refusal {
     typeof (value as { status: unknown }).status === "number"
   );
 }
+
+/**
+ * The Permissions-Policy of every hosted answer (MT-08): no feature a person grants, for the shell
+ * or any frame under it (tenant isolation, not a limit on pages: local frames keep them, D05).
+ */
+export const HOSTED_PERMISSIONS_POLICY: string = [
+  "accelerometer=()",
+  "bluetooth=()",
+  "camera=()",
+  "clipboard-read=()",
+  "display-capture=()",
+  "fullscreen=(self)",
+  "geolocation=()",
+  "gyroscope=()",
+  "hid=()",
+  "magnetometer=()",
+  "microphone=()",
+  "midi=()",
+  "payment=()",
+  "serial=()",
+  "usb=()",
+  "xr-spatial-tracking=()",
+].join(", ");

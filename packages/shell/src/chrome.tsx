@@ -12,6 +12,7 @@ import type { FrameTicket, HostedChrome } from "@mostra/protocol";
 import { type FormEvent, type ReactElement, useEffect, useId, useRef, useState } from "react";
 import { nameViewer, report, signInStart } from "./api.ts";
 import { currentAppearance, toggleAppearance } from "./appearance.ts";
+import { holdFocus } from "./focus.ts";
 import { keepSignIn, pkcePair, sessionUnstored, signedOutHere } from "./hosted.ts";
 import {
   CloseIcon,
@@ -25,6 +26,7 @@ import {
   UnfoldIcon,
   VerifiedIcon,
 } from "./icons.tsx";
+import { pageText } from "./model.ts";
 import { CHROME_WORDS, DELIVERY_WORDS, HOSTED_WORDS, STATUS_WORDS } from "./words.ts";
 
 /** What the status beside Submit shows (D171 item 7). */
@@ -204,7 +206,12 @@ export function AppearanceButton(): ReactElement {
   );
 }
 
-/** The sender and who verified the name, under the page's title. */
+/**
+ * The sender, under the page's title (D161, MT-08): the name they give, which nobody verified, and
+ * beside it only what their sign-in's provider verified. The mark stands beside a handle the
+ * provider verified as theirs ("signed in with GitHub as @ada"); a provider that names no handle is
+ * said without it ("signed in with Google"); with no such provider, the name is "not verified".
+ */
 export function SenderLine(props: { readonly chrome: HostedChrome }): ReactElement | null {
   const { sender } = props.chrome;
   if (!sender) return null;
@@ -214,10 +221,14 @@ export function SenderLine(props: { readonly chrome: HostedChrome }): ReactEleme
         {HOSTED_WORDS.sentBy("")}
         <b>{sender.name}</b>
       </span>{" "}
-      {sender.verifiedBy !== undefined ? (
+      {sender.verifiedBy !== undefined && sender.handle !== undefined ? (
         <span className="mostra-verified" data-mostra-sender-verified="">
           <VerifiedIcon />
-          {HOSTED_WORDS.verifiedWith(sender.verifiedBy)}
+          {HOSTED_WORDS.senderSignedInAs(sender.verifiedBy, sender.handle)}
+        </span>
+      ) : sender.verifiedBy !== undefined ? (
+        <span className="mostra-signed-in" data-mostra-sender-signed-in="">
+          {HOSTED_WORDS.senderSignedInWith(sender.verifiedBy)}
         </span>
       ) : (
         <span className="mostra-unverified" data-mostra-sender-unverified="">
@@ -253,7 +264,14 @@ export function ViewerChip(props: {
   const [named, setNamed] = useState(viewer.name);
   const nameInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (naming) nameInput.current?.focus();
+    if (!naming) return;
+    nameInput.current?.focus();
+    // The page stays in view: should the keyboard leave the popover for the page's frame, the
+    // popover closes, so nothing typed after lands where the person didn't look (MT-08, AJ-49).
+    const form = nameInput.current?.form;
+    return form
+      ? holdFocus(form, { hideFrames: false, onLeave: () => setNaming(false) })
+      : undefined;
   }, [naming]);
   const saveName = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
@@ -420,6 +438,32 @@ export function ViewerChip(props: {
   );
 }
 
+/**
+ * Words a page or its owner asked the shell to show, inside the trusted zone but set apart from the
+ * shell's own (MT-08, AJ-50): under a caption saying whose they are, quoted, as text with every
+ * character the viewer can't see removed, and never styled as the shell's.
+ */
+export function FromPage(props: {
+  readonly caption: string;
+  readonly text: string;
+  readonly data: string;
+}): ReactElement | null {
+  const caption = useId();
+  const text = pageText(props.text);
+  if (text === "") return null;
+  // A long text scrolls inside its block, which takes the focus so a keyboard scrolls it too
+  // (WCAG 2.1.1), named by its caption.
+  return (
+    <figure className="mostra-from-page" data-mostra-from-page={props.data}>
+      <figcaption id={caption}>{props.caption}</figcaption>
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region a keyboard must reach */}
+      <blockquote tabIndex={0} aria-labelledby={caption}>
+        {text}
+      </blockquote>
+    </figure>
+  );
+}
+
 /** "This page is paused": viewable, taking no answers until resumed (D165 item 14). */
 export function PausedNotice(props: { readonly ticket: FrameTicket }): ReactElement | null {
   if (!props.ticket.paused) return null;
@@ -432,12 +476,19 @@ export function PausedNotice(props: { readonly ticket: FrameTicket }): ReactElem
       {/* A long reason scrolls, and a keyboard must reach it (WCAG 2.1.1). */}
       <div className="mostra-scroll" tabIndex={props.ticket.paused.reason ? 0 : undefined}>
         <strong>{HOSTED_WORDS.paused}</strong> <span>{HOSTED_WORDS.pausedDetail}</span>
-        {props.ticket.paused.reason !== undefined && (
-          <span className="mostra-reason" data-mostra-paused-reason="">
-            {" "}
-            {props.ticket.paused.reason}
-          </span>
-        )}
+        {props.ticket.paused.reason !== undefined &&
+          (props.ticket.paused.by === "owner" ? (
+            <FromPage
+              caption={HOSTED_WORDS.fromOwner}
+              text={props.ticket.paused.reason}
+              data="paused-reason"
+            />
+          ) : (
+            <span className="mostra-reason" data-mostra-paused-reason="">
+              {" "}
+              {props.ticket.paused.reason}
+            </span>
+          ))}
       </div>
     </div>
   );
@@ -516,6 +567,8 @@ export function HostedFooter(props: {
     if (!element) return;
     if (open && !element.open) element.showModal();
     if (!open && element.open) element.close();
+    // What a person types into the report stays in the shell's dialog (MT-08, AJ-49).
+    return open ? holdFocus(element, { hideFrames: true }) : undefined;
   }, [open]);
   const send = async (event: FormEvent): Promise<void> => {
     event.preventDefault();

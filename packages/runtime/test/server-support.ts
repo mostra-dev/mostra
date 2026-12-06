@@ -302,15 +302,31 @@ export async function ownerSignIn(
   client: Caller,
   port: number,
   name = "Ada",
+  options: {
+    /**
+     * Links the machine for chat apps' pages (MT-08): it asks for authoring and the default, and
+     * the person ticks the box that makes it the account's default as they approve it.
+     */
+    readonly forChatApps?: boolean;
+  } = {},
 ): Promise<{ instanceId: string; account: { id: string; name?: string } }> {
   const server = `http://api.localhost:${port}`;
-  const started = await client.call("remote/login", { server });
+  const started = await client.call("remote/login", {
+    server,
+    ...(options.forChatApps ? { default: true, authoring: true } : {}),
+  });
   if (!started.result) throw new Error(`remote/login: ${JSON.stringify(started.error)}`);
   const { loginId, userCode } = started.result as { loginId: string; userCode: string };
   const approved = await postForm(
     port,
     "/device",
-    { user_code: userCode, name, provider: "dev", decision: "approve" },
+    {
+      user_code: userCode,
+      name,
+      provider: "dev",
+      decision: "approve",
+      ...(options.forChatApps ? { default: "1" } : {}),
+    },
     { origin: server },
   );
   if (approved.status !== 200) throw new Error(`approve: ${approved.status} ${approved.body}`);

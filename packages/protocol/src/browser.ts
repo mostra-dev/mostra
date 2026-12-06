@@ -256,8 +256,16 @@ export interface FrameTicket extends ViewContext {
  * owner or operator supplies is rendered as text, never as markup.
  */
 export interface HostedChrome {
-  /** Who sent the page: the owner's display name, and the provider that verified it, if any. */
-  readonly sender?: { readonly name: string; readonly verifiedBy?: string };
+  /**
+   * Who sent the page: the owner's display name (as they give it, never verified), the provider
+   * they signed in with, if it names its people, and the handle that provider verified as theirs
+   * (GitHub's login, without its `@`), when it gives one (MT-08).
+   */
+  readonly sender?: {
+    readonly name: string;
+    readonly verifiedBy?: string;
+    readonly handle?: string;
+  };
   /** Who this browser is to the page: signed in as an account, or anonymous (with a chosen name). */
   readonly viewer: {
     readonly kind: "account" | "anonymous" | "named";
@@ -283,7 +291,11 @@ export interface HostedChrome {
 
 const HostedChrome: z.ZodType<HostedChrome> = z.object({
   sender: z
-    .object({ name: z.string().max(256), verifiedBy: z.string().max(64).exactOptional() })
+    .object({
+      name: z.string().max(256),
+      verifiedBy: z.string().max(64).exactOptional(),
+      handle: z.string().max(64).exactOptional(),
+    })
     .exactOptional(),
   viewer: z.object({
     kind: z.enum(["account", "anonymous", "named"]),

@@ -19,6 +19,7 @@ export const artifactDiagnosticCodes = [
   "MOSTRA_ARTIFACT_PATCH_REJECTED",
   "MOSTRA_ARTIFACT_ID_DROPPED",
   "MOSTRA_ARTIFACT_BUNDLE_INVALID",
+  "MOSTRA_ARTIFACT_EXISTS",
   // gen:codes
 ] as const;
 
@@ -179,6 +180,17 @@ export const artifactDiagnostics: AreaCatalog<ArtifactDiagnosticCode> = {
       explanation:
         "Importing a bundle checks it before it keeps anything: its `mostra-bundle.json`, that its version ID is the one its artifact ID and digests give, and that its builds and source snapshot have the digests it records. This bundle failed one of those checks, so a file was changed, lost or added after it was exported, or it isn't a bundle Mostra wrote.",
       fix: "Export the version again from the home that published it, and copy the bundle's directory or archive whole.",
+    },
+  },
+  MOSTRA_ARTIFACT_EXISTS: {
+    severity: "error",
+    phase: "runtime",
+    title: "This home already has an artifact with the bundle's ID",
+    hint: "If the bundle is a version of that artifact you mean to add, run it again with --into-existing; otherwise this bundle isn't that artifact's.",
+    docs: {
+      explanation:
+        "A bundle carries its artifact's ID. Running one whose artifact this home already has would add the bundle's version to that artifact, beside its answers, its shared state and the links people hold, and push it wherever the artifact is shared. Mostra adds it only when you say so.",
+      fix: "Run the bundle again with `mostra run <bundle> --into-existing` (`intoExisting: true`) if it is a version of that artifact you trust. A bundle from someone else that claims one of your artifacts' IDs is not that artifact: leave it.",
     },
   },
   // gen:entries

@@ -11,6 +11,7 @@ import {
   actions,
   alert,
   button,
+  choice,
   field,
   fine,
   html,
@@ -43,6 +44,21 @@ export const API_PAGE_WORDS = {
   deviceWarning:
     "Approving links a machine to your account. That machine's Mostra can then host pages under your account and receives their answers. Continue only if you started this sign-in yourself, on that machine.",
   deviceCode: "The code that machine shows",
+  /** A code that came filled in from a link (MT-08): anyone can send such a link. */
+  deviceFromLink:
+    "This page came with a code already filled in. Anyone can send you a link like this one to take over your pages and their answers. Continue only if the code is the one your own machine shows you now.",
+  deviceContinue: "Continue",
+  deviceConfirmTitle: "Link this machine?",
+  /** Who asked, and when (MT-08): the machine's name as it gave it. */
+  deviceAsked: (machine: string, ago: string, who: string): SafeHtml =>
+    html`<strong>${machine}</strong> asked ${ago} to link to <strong>${who}</strong>.`,
+  askedJustNow: "just now",
+  askedMinutesAgo: (minutes: number): string =>
+    minutes === 1 ? "a minute ago" : `${minutes} minutes ago`,
+  /** The approver's own choice of the account's default machine (MT-08). */
+  deviceUseForChatApps:
+    "Also use this machine for my chat apps: they build pages and run their code on it.",
+  deviceAskedForChatApps: "That machine asked for this. Tick it only if it's yours.",
   approveMachine: "Approve this machine",
   refuse: "Refuse",
   deviceLinked: "The machine is linked to your account.",
@@ -59,6 +75,9 @@ export const API_PAGE_WORDS = {
   selfNamed: "An app calling itself",
   operatorClient: "this server's own app",
   grants: ["Read, create and change your hosted pages", "Read their answers"],
+  /** When the account has a machine that builds chat apps' pages (MT-08). */
+  grantsAuthoring: (machine: string): SafeHtml =>
+    html`Build pages on your machine <strong>${machine}</strong>, which runs their code there`,
   sendsBackTo: (host: string): SafeHtml => html`It will send you back to <strong>${host}</strong>.`,
   loopback: "That is a program on your own computer: continue only if you started this there.",
   allow: "Allow",
@@ -126,6 +145,11 @@ export interface ApiPages {
     signedIn: SignedIn,
     redirectHost: string,
     loopback: boolean,
+    /**
+     * The account's machine that builds chat apps' pages, when it has one (MT-08): the page says
+     * the app can then run code there.
+     */
+    authoringMachine?: string,
   ): string;
   /**
    * `GET /signout` with a session: one button that signs this browser out, and when a client asked
@@ -152,11 +176,29 @@ export interface ApiPages {
     request: PageRequest,
     options: {
       readonly code: string;
+      /** The code came filled in from a link: the page warns more strongly (MT-08). */
+      readonly fromLink?: boolean | undefined;
       readonly message?: string | undefined;
       readonly development?: { readonly id: string; readonly label: string } | undefined;
       readonly signedIn?:
         | { readonly name: string; readonly csrf: string; readonly signOut: SignedIn }
         | undefined;
+    },
+  ): string;
+  /**
+   * The second step (MT-08): the machine that asked, named, when it asked, and the person's own
+   * choice of whether it builds their chat apps' pages, before they approve it.
+   */
+  deviceConfirm(
+    request: PageRequest,
+    options: {
+      readonly code: string;
+      readonly machine: string;
+      readonly ago: string;
+      readonly who: string;
+      readonly askedDefault: boolean;
+      readonly development?: { readonly id: string; readonly name: string } | undefined;
+      readonly signedIn?: { readonly csrf: string; readonly signOut: SignedIn } | undefined;
     },
   ): string;
   deviceDone(request: PageRequest, message: string): string;
@@ -253,12 +295,16 @@ export function createApiPages(server: ServerPages, name: string | null): ApiPag
         ...request,
       });
     },
-    allow(request, form, client, signedIn, redirectHost, loopback) {
+    allow(request, form, client, signedIn, redirectHost, loopback, authoringMachine) {
+      const grants = [
+        ...W.grants,
+        ...(authoringMachine !== undefined ? [W.grantsAuthoring(authoringMachine)] : []),
+      ];
       return pages.render({
         kind: "task",
         title: W.allowTitle(client.name),
         lede: W.asksToUse(clientNamed(client), signedIn.name),
-        body: html`${signedInLineOf(signedIn)}<ul class="m-grants">${W.grants.map((grant) => html`<li>${grant}</li>`)}</ul><p>${W.sendsBackTo(redirectHost)}</p>${loopback ? alert(W.loopback) : ""}<form method="post" action="${form.action}"><input type="hidden" name="csrf" value="${form.csrf}">${consentButtons(W.allow)}</form>`,
+        body: html`${signedInLineOf(signedIn)}<ul class="m-grants">${grants.map((grant) => html`<li>${grant}</li>`)}</ul><p>${W.sendsBackTo(redirectHost)}</p>${loopback ? alert(W.loopback) : ""}<form method="post" action="${form.action}"><input type="hidden" name="csrf" value="${form.csrf}">${consentButtons(W.allow)}</form>`,
         ...request,
       });
     },
@@ -285,41 +331,56 @@ export function createApiPages(server: ServerPages, name: string | null): ApiPag
     deviceForm(request, options) {
       const signedIn = options.signedIn;
       const development = options.development;
+      // The first step names the code (and, for the development sign-in, the person); the second,
+      // `deviceConfirm`, names the machine before anything is approved (MT-08).
+      const codeField = field({
+        label: W.deviceCode,
+        name: "user_code",
+        value: options.code,
+        required: true,
+        code: true,
+      });
       const form = signedIn
-        ? html`<form method="post" action="/device"><input type="hidden" name="csrf" value="${signedIn.csrf}">${field(
-            {
-              label: W.deviceCode,
-              name: "user_code",
-              value: options.code,
-              required: true,
-              code: true,
-            },
-          )}${actions(
-            button(W.approveMachine, { name: "session_decision", value: "approve", primary: true }),
-            button(W.refuse, { name: "session_decision", value: "deny" }),
+        ? html`<form method="post" action="/device"><input type="hidden" name="csrf" value="${signedIn.csrf}">${codeField}${actions(
+            button(W.deviceContinue, { name: "session_decision", value: "check", primary: true }),
           )}</form>`
         : development
-          ? html`<form method="post" action="/device">${field({
-              label: W.deviceCode,
-              name: "user_code",
-              value: options.code,
-              required: true,
-              code: true,
-            })}${alert(W.devNote, "note")}${field({
-              label: W.yourName,
-              name: "name",
-              required: true,
-              maxLength: 64,
-              autocomplete: "name",
-            })}<input type="hidden" name="provider" value="${development.id}">${actions(
-              button(W.approveMachine, { name: "decision", value: "approve", primary: true }),
-              button(W.refuse, { name: "decision", value: "deny" }),
+          ? html`<form method="post" action="/device">${codeField}${alert(W.devNote, "note")}${field(
+              {
+                label: W.yourName,
+                name: "name",
+                required: true,
+                maxLength: 64,
+                autocomplete: "name",
+              },
+            )}<input type="hidden" name="provider" value="${development.id}">${actions(
+              button(W.deviceContinue, { name: "decision", value: "check", primary: true }),
             )}</form>`
           : alert(W.noProviders, "note");
       return pages.render({
         kind: "task",
         title: W.deviceTitle,
-        body: html`${signedInLineOf(signedIn?.signOut)}${options.message ? alert(options.message) : ""}${alert(W.deviceWarning, "note")}${form}`,
+        body: html`${signedInLineOf(signedIn?.signOut)}${options.message ? alert(options.message) : ""}${options.fromLink ? alert(W.deviceFromLink) : ""}${alert(W.deviceWarning, "note")}${form}`,
+        ...request,
+      });
+    },
+    deviceConfirm(request, options) {
+      const decision = options.signedIn ? "session_decision" : "decision";
+      const carried = options.signedIn
+        ? html`<input type="hidden" name="csrf" value="${options.signedIn.csrf}">`
+        : options.development
+          ? html`<input type="hidden" name="provider" value="${options.development.id}"><input type="hidden" name="name" value="${options.development.name}">`
+          : "";
+      return pages.render({
+        kind: "task",
+        title: W.deviceConfirmTitle,
+        lede: W.deviceAsked(options.machine, options.ago, options.who),
+        body: html`${signedInLineOf(options.signedIn?.signOut)}${alert(W.deviceWarning, "note")}<form method="post" action="/device"><input type="hidden" name="user_code" value="${options.code}">${carried}${choice(
+          { type: "checkbox", name: "default", value: "1", label: W.deviceUseForChatApps },
+        )}${options.askedDefault ? fine(W.deviceAskedForChatApps) : ""}${actions(
+          button(W.approveMachine, { name: decision, value: "approve", primary: true }),
+          button(W.refuse, { name: decision, value: "deny" }),
+        )}</form>`,
         ...request,
       });
     },

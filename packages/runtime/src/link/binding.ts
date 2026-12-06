@@ -8,6 +8,7 @@
  * `mostra/initialize` with the owner link, then the ports registered again.
  */
 import {
+  type AuthoringMode,
   HOST_PROTOCOL_REVISIONS,
   type JsonRpcParams,
   type MethodDefinition,
@@ -267,6 +268,8 @@ export function ownerInitialize(input: {
   readonly instanceId: string;
   readonly relayMark: number;
   readonly followed?: { readonly incarnation: string; readonly cursor: string };
+  /** How this machine takes remote MCP's authoring on the link (MT-08): its own choice. */
+  readonly authoring?: AuthoringMode;
 }): MostraInitializeParams {
   return {
     client: { name: input.name, version: input.version },
@@ -276,6 +279,7 @@ export function ownerInitialize(input: {
     link: {
       instanceId: input.instanceId,
       relayMark: input.relayMark,
+      ...(input.authoring !== undefined ? { authoring: input.authoring } : {}),
       ...(input.followed
         ? {
             followed: {

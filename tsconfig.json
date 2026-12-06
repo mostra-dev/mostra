@@ -12,6 +12,9 @@
       "path": "tests/e2e"
     },
     {
+      "path": "tests/security"
+    },
+    {
       "path": "packages/runtime"
     },
     {

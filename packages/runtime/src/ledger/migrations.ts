@@ -1036,4 +1036,52 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 22,
+    name: "the security fixes before the first release",
+    up(db) {
+      // How a link takes remote MCP's authoring (MT-08), always this machine's own choice, never
+      // the server's: `full` (a person's machine whose owner signed in with `--authoring`: a chat
+      // app's pages are built here, their code run), `browser` (a machine an operator's key links:
+      // only pages that run nothing of their own outside a browser) or `off`. A link kept before
+      // takes none until it is linked again.
+      db.exec(
+        "ALTER TABLE remote_link ADD COLUMN authoring TEXT NOT NULL DEFAULT 'off' CHECK (authoring IN ('full', 'browser', 'off'))",
+      );
+      // How the link was made: a person's device sign-in, or a key the server's operator issued
+      // (an operator-run machine, MT-08). A link kept before was a person's unless relinked.
+      db.exec(
+        "ALTER TABLE remote_link ADD COLUMN via TEXT NOT NULL DEFAULT 'device' CHECK (via IN ('device', 'key'))",
+      );
+      // A hosted home's record of which instance link holds a chat app's page directory (MT-08): a
+      // directory names files on one machine, so every later request naming it goes there.
+      // Bounded per home by the server; a local home keeps none.
+      db.exec(`
+        CREATE TABLE authoring_dir (
+          dir TEXT PRIMARY KEY,
+          link_id TEXT NOT NULL,
+          at TEXT NOT NULL
+        );
+        CREATE INDEX authoring_dir_at ON authoring_dir (at);
+      `);
+      // The counts a tally shows viewers (MT-08): taken in the submit transaction each time a
+      // field's answers reach a multiple of its batch, so a count never moves with one answer.
+      // Nothing is shown before the first batch; the page's owner reads the counts themselves.
+      // A tally kept before shows what its viewers saw until now, every answer counted, so no
+      // count goes back and its revision only grows.
+      db.exec(`
+        CREATE TABLE tally_shown (
+          artifact_id TEXT NOT NULL,
+          field_id TEXT NOT NULL,
+          counts_json TEXT NOT NULL,
+          total INTEGER NOT NULL CHECK (total >= 0),
+          PRIMARY KEY (artifact_id, field_id)
+        );
+        INSERT INTO tally_shown (artifact_id, field_id, counts_json, total)
+          SELECT artifact_id, field_id, json_group_array(json_array(choice, count)), SUM(count)
+            FROM (SELECT artifact_id, field_id, choice, count FROM tally ORDER BY choice)
+           GROUP BY artifact_id, field_id;
+      `);
+    },
+  },
 ];

@@ -120,7 +120,16 @@ export interface TallySpec {
   readonly choices: readonly string[];
   /** Below this many answers (default 0), viewers see only the total, never the counts. */
   readonly minTotal?: number;
+  /**
+   * Viewers see new counts only in steps of this many answers (MT-08; default 5, at least 1): a
+   * count that moved with each answer would tell who chose what to anyone who saw who answered.
+   * The page's owner sees every answer counted. 1 for a known audience that may see each one.
+   */
+  readonly batch?: number;
 }
+
+/** How many answers viewers' counts move by at once when an entry names no `batch` (MT-08). */
+export const TALLY_BATCH_DEFAULT = 5;
 
 /** How the artifact behaves on a remote server (D165, INTERFACES §18). */
 export interface HostedSettings {
@@ -261,11 +270,12 @@ export const TallySpec: z.ZodType<TallySpec> = z
       .max(TALLY_CHOICES_MAX)
       .readonly(),
     minTotal: z.int().min(0).exactOptional(),
+    batch: z.int().min(1).max(1000).exactOptional(),
   })
   .register(wireRegistry, {
     id: "TallySpec",
     description:
-      "A count by choice of a viewer-scoped field: its field, 2 to 50 distinct choices and minTotal.",
+      "A count by choice of a viewer-scoped field: its field, 2 to 50 distinct choices, minTotal and batch.",
   });
 
 /** The Zod schema of the `HostedSettings` type. */
