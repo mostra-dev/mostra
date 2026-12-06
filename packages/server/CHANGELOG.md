@@ -1,5 +1,12 @@
 # @mostra/server
 
+## 0.23.2
+
+### Patch Changes
+
+- Updated dependencies [[`4faac78`](https://github.com/mostra-dev/mostra/commit/4faac786c088cf9c60bf680199bbe4053e8a71cc), [`2a08af5`](https://github.com/mostra-dev/mostra/commit/2a08af5953143abdf1d0063d92f2308b609a0e09), [`83cafdc`](https://github.com/mostra-dev/mostra/commit/83cafdcaa5a83c848c26002756cf1c8c0ec8dc71), [`c90fc4d`](https://github.com/mostra-dev/mostra/commit/c90fc4d75587b7fec4e76ec5debcc85a00ab3d14), [`081222e`](https://github.com/mostra-dev/mostra/commit/081222e66771d2e0eea8edcf79d4f70111254f26), [`5a6a7ea`](https://github.com/mostra-dev/mostra/commit/5a6a7ea305a88f6fc58f636e6e57e78e87c677aa)]:
+  - @mostra/protocol@0.23.2
+
 ## 0.23.1
 
 ### Patch Changes

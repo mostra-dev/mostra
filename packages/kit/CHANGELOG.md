@@ -1,5 +1,15 @@
 # @mostra/kit
 
+## 0.23.2
+
+### Patch Changes
+
+- [#341](https://github.com/mostra-dev/mostra/pull/341) [`fc9d6fd`](https://github.com/mostra-dev/mostra/commit/fc9d6fd1d877b8e1e238bcec86dfa3fcee087eff) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The kit's source, which `mostra add` copies into a page, and `@mostra/react's` comments no longer cite internal planning references ([#309](https://github.com/mostra-dev/mostra/issues/309)).
+
+- [#338](https://github.com/mostra-dev/mostra/pull/338) [`0e55f13`](https://github.com/mostra-dev/mostra/commit/0e55f13c24e258f9b89ea9e41b91651970a6aa57) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The kit's on-demand whiteboard (Excalidraw) no longer installs Sass, which Excalidraw lists as a dependency but never uses.
+- Updated dependencies [[`fc9d6fd`](https://github.com/mostra-dev/mostra/commit/fc9d6fd1d877b8e1e238bcec86dfa3fcee087eff), [`2a08af5`](https://github.com/mostra-dev/mostra/commit/2a08af5953143abdf1d0063d92f2308b609a0e09), [`6abf71d`](https://github.com/mostra-dev/mostra/commit/6abf71d10f1fa1306e28b00e3c32c359ecf6f865), [`c90fc4d`](https://github.com/mostra-dev/mostra/commit/c90fc4d75587b7fec4e76ec5debcc85a00ab3d14), [`081222e`](https://github.com/mostra-dev/mostra/commit/081222e66771d2e0eea8edcf79d4f70111254f26)]:
+  - @mostra/react@0.23.2
+
 ## 0.23.1
 
 ### Patch Changes

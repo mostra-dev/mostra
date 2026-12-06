@@ -1,5 +1,17 @@
 # @mostra/verify
 
+## 0.23.2
+
+### Patch Changes
+
+- [#341](https://github.com/mostra-dev/mostra/pull/341) [`ed69cb3`](https://github.com/mostra-dev/mostra/commit/ed69cb32a668d0c3489d4498eb391356a0b45a82) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - `verify` works with its browser on an external disk on macOS ([#106](https://github.com/mostra-dev/mostra/issues/106)). The system's privacy control for removable volumes kept the browser's separate GPU process from reading its own files there, so every page ended `MOSTRA_RUNTIME_NOT_READY` or `MOSTRA_VERIFY_CRASHED`; on macOS the verify browser now draws in its own process, which reads them, with the same pixels.
+
+- [#341](https://github.com/mostra-dev/mostra/pull/341) [`081222e`](https://github.com/mostra-dev/mostra/commit/081222e66771d2e0eea8edcf79d4f70111254f26) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Comments work inside tabs and other parts of a page that can be hidden ([#250](https://github.com/mostra-dev/mostra/issues/250)). A comment's anchor keeps the tab, `details` or named part it was made in and the field it points at, and never a path through an ID React or a component library generated. While its tab isn't shown, the comment draws no pin, and its thread says where it is ("In the tab “Round 1”"). Showing the comment chooses that tab again. Its crop is taken with that tab open, and a place the page no longer shows fails with its reason rather than picturing another place. Comments made before this release keep their anchor; one whose words are gone shows no pin instead of one where they stood.
+  
+  The Comment button beside selected words stays readable on hover and while pressed, in both themes, and stays where it first appears, so the first click opens the comment box ([#257](https://github.com/mostra-dev/mostra/issues/257)). Pressing it no longer moves it, and it appears once the selection is made rather than following the words while they are still being dragged over.
+- Updated dependencies [[`4faac78`](https://github.com/mostra-dev/mostra/commit/4faac786c088cf9c60bf680199bbe4053e8a71cc), [`2a08af5`](https://github.com/mostra-dev/mostra/commit/2a08af5953143abdf1d0063d92f2308b609a0e09), [`83cafdc`](https://github.com/mostra-dev/mostra/commit/83cafdcaa5a83c848c26002756cf1c8c0ec8dc71), [`c90fc4d`](https://github.com/mostra-dev/mostra/commit/c90fc4d75587b7fec4e76ec5debcc85a00ab3d14), [`081222e`](https://github.com/mostra-dev/mostra/commit/081222e66771d2e0eea8edcf79d4f70111254f26), [`5a6a7ea`](https://github.com/mostra-dev/mostra/commit/5a6a7ea305a88f6fc58f636e6e57e78e87c677aa)]:
+  - @mostra/protocol@0.23.2
+
 ## 0.23.1
 
 ### Patch Changes

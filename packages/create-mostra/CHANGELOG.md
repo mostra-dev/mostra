@@ -1,5 +1,12 @@
 # create-mostra
 
+## 0.23.2
+
+### Patch Changes
+
+- Updated dependencies [[`4faac78`](https://github.com/mostra-dev/mostra/commit/4faac786c088cf9c60bf680199bbe4053e8a71cc), [`fdddd5f`](https://github.com/mostra-dev/mostra/commit/fdddd5f0ae06c7d436f6f0d971ac35d1e4fc6ab7), [`83cafdc`](https://github.com/mostra-dev/mostra/commit/83cafdcaa5a83c848c26002756cf1c8c0ec8dc71), [`abae06a`](https://github.com/mostra-dev/mostra/commit/abae06a59c1c0a7b44ffcc2f85dfa646d58e41dd), [`a51ef71`](https://github.com/mostra-dev/mostra/commit/a51ef71334f409ffca0ee1c3d66ac216045178eb)]:
+  - @mostra/cli@0.23.2
+
 ## 0.23.1
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@mostra/cli",
-  "version": "0.23.1",
+  "version": "0.23.2",
   "description": "The mostra command: author, verify, publish, share and wait on agent artifacts, as a thin client of the Mostra host protocol.",
   "mcpName": "com.mostradev/mostra",
   "license": "Apache-2.0",
