@@ -264,6 +264,9 @@ export async function startServer(options: ServerOptions): Promise<RemoteServer>
         ...(Number(options.env["MOSTRA_TEST_SESSION_TOUCH_MS"]) > 0
           ? { sessionTouchMs: Number(options.env["MOSTRA_TEST_SESSION_TOUCH_MS"]) }
           : {}),
+        ...(Number(options.env["MOSTRA_TEST_PENDING_PUSH_MS"]) > 0
+          ? { pendingPushMs: Number(options.env["MOSTRA_TEST_PENDING_PUSH_MS"]) }
+          : {}),
         relay: {
           waitingRunsPerArtifact: config.relay?.waitingRunsPerArtifact,
           drainPerSecond: config.relay?.drainPerSecond,

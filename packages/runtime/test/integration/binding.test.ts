@@ -42,10 +42,11 @@ afterEach(async () => {
 
 async function serve(
   config: Record<string, unknown> = {},
+  env: Record<string, string> = {},
 ): Promise<{ port: number; data: string; server: RunningServer }> {
   const port = await freePort();
   const data = tempDir("server-data");
-  const server = await startServer({ data, port, config: testConfig(port, config) });
+  const server = await startServer({ data, port, config: testConfig(port, config), env });
   running.push(server);
   return { port, data, server };
 }
@@ -217,6 +218,39 @@ describe("what one account's push and bindings hold (MT-08)", () => {
     expect((await session.call(hostedPushMethod, { artifactId, version: push })).status).toBe(
       "missing",
     );
+  });
+
+  it("lets a version's push start afresh with another output once the push it began was left (AJ-09)", async () => {
+    // A rebuilt version (a repair, or a build that isn't byte for byte the same) names another
+    // output for the same version ID: once the push of the first was left, it goes through.
+    const { port } = await serve({}, { MOSTRA_TEST_PENDING_PUSH_MS: "1000" });
+    const ada = await deviceSignIn(port, "Ada");
+    const session = await bind(port, ada).ready();
+    const artifactId = "art_01JZ000000000000000000000A";
+    const { push } = version(artifactId, "first");
+    expect((await session.call(hostedPushMethod, { artifactId, version: push })).status).toBe(
+      "missing",
+    );
+    const other = version(artifactId, `rebuilt-${"y".repeat(512)}`).push;
+    const rebuilt = {
+      ...other,
+      versionId: push.versionId,
+      number: push.number,
+      sourceDigest: push.sourceDigest,
+      envDigest: push.envDigest,
+      manifest: JSON.stringify({
+        ...(JSON.parse(other.manifest) as Record<string, unknown>),
+        versionId: push.versionId,
+        number: push.number,
+      }),
+    };
+    // While the first push is under way, the version keeps its output.
+    await expect(
+      session.call(hostedPushMethod, { artifactId, version: rebuilt }),
+    ).rejects.toMatchObject({ diagnostic: { code: "MOSTRA_HOME_INTEGRITY" } });
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    const again = await session.call(hostedPushMethod, { artifactId, version: rebuilt });
+    expect(again.status).toBe("missing");
   });
 
   it("holds an account to its bindings at once, and a message to the server's bound (AJ-63)", async () => {

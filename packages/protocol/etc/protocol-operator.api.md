@@ -126,6 +126,7 @@ export interface LimitQuery {
     readonly artifact?: string;
     readonly home: string;
     readonly operation: LimitOperation;
+    readonly outputDigest?: string;
     readonly quantity?: number;
     readonly routeId?: string;
     readonly versionId?: string;

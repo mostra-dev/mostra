@@ -1198,6 +1198,11 @@ describe("operator ports (HO-09)", () => {
       expect(round.payload["versionId"]).toBe(receipt.versionId);
       expect(Number(round.payload["quantity"])).toBeGreaterThan(0);
     }
+    // And the output it names, the same in every round (MT-08): another output of the same
+    // version is asked about as such.
+    const outputs = new Set([...rounds, ...stored].map((call) => call.payload["outputDigest"]));
+    expect(outputs.size).toBe(1);
+    expect([...outputs][0]).toMatch(/^[0-9a-f]{64}$/);
     // A second version names its own.
     const second = await again();
     expect(second.versionId).not.toBe(receipt.versionId);

@@ -359,7 +359,9 @@ default, which idle expiry reads), `MOSTRA_TEST_CURSOR_MARK_MS` (how often an op
 high-water marks are looked at and written when they moved, 10 s by default),
 `MOSTRA_TEST_SIGNIN_SESSION_MS` (a browser's 7-day sign-in on the API origin) and
 `MOSTRA_TEST_SIGNIN_SWEEP_MS` (how often expired sign-ins are swept, hourly by default),
-`MOSTRA_TEST_FILE_GRACE_MS` (how long a file no home names is kept, a day by default), the fault point `remove:after-purge` (`MOSTRA_TEST_FAULTS`, a removal cut off
+`MOSTRA_TEST_FILE_GRACE_MS` (how long a file no home names is kept, a day by default),
+`MOSTRA_TEST_PENDING_PUSH_MS` (how long a push not yet complete holds its version's output, ten
+minutes by default), the fault point `remove:after-purge` (`MOSTRA_TEST_FAULTS`, a removal cut off
 between its two databases), the relay's `MOSTRA_TEST_RELAY_*`, and `MOSTRA_TEST_BINDING_TRACE` (every binding
 message, for the secrets grep). `test/fixtures/operator.mjs` is an operator module with a control
 server (`test/operator-support.ts`), and `test/oauth-support.ts` a browser on the API origin.

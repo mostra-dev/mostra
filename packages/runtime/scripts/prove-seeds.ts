@@ -2217,8 +2217,8 @@ const SEEDS: readonly Seed[] = [
     name: "9: `limits`' query on a push names no version",
     file: "src/server/hosted.ts",
     from: `          versionId: version.versionId,
-          operation,`,
-    to: "          operation,",
+          outputDigest: version.outputDigest,`,
+    to: "          outputDigest: version.outputDigest,",
     check: integration("operator.test.ts", "names the version being pushed"),
   },
   // WP-31 (D168): teams. Each owned requirement's checks go red on a violation planted in the code
@@ -10507,9 +10507,9 @@ const SEEDS: readonly Seed[] = [
     requirement: "MT-08",
     name: "AJ-09: a push's later round names other files than its first",
     file: "src/server/hosted.ts",
-    from: "    if (first !== undefined && first !== version.outputDigest) {",
-    to: '    if (first === "never") {',
-    check: integration("binding.test.ts", "AJ-09"),
+    from: "    } else if (first !== undefined && first.outputDigest !== version.outputDigest) {",
+    to: "    } else if (first === undefined && false) {",
+    check: integration("binding.test.ts", "storage is asked once"),
   },
   {
     requirement: "MT-08",
@@ -11089,6 +11089,22 @@ const SEEDS: readonly Seed[] = [
     from: "                        GROUP BY port, line) heads ON o.rowid = heads.head",
     to: "                        GROUP BY port) heads ON o.rowid = heads.head",
     check: ["--project", "unit", "test/unit/operator-events.test.ts"],
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-09: a left push holds its version's output until the home closes",
+    file: "src/server/hosted.ts",
+    from: "    if (first !== undefined && Date.now() - first.at > pendingPushMs) {",
+    to: "    if (first !== undefined && false) {",
+    check: integration("binding.test.ts", "start afresh"),
+  },
+  {
+    requirement: "MT-08",
+    name: "AJ-09: the operator isn't told which output a push asks about",
+    file: "src/server/hosted.ts",
+    from: "          outputDigest: version.outputDigest,\n",
+    to: "",
+    check: integration("operator.test.ts", "the same in every round of one push"),
   },
 ];
 

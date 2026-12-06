@@ -90,6 +90,13 @@ export interface LimitQuery {
    * same version each round, so an operator counting versions counts this ID once.
    */
   readonly versionId?: string;
+  /**
+   * The output the push names, on `version.push` and `storage` (MT-08): the same in every round of
+   * one push. A version rebuilt with another output (a build isn't byte-for-byte reproducible)
+   * pushes it as another output of the same version, so an operator counting stored bytes counts
+   * each output once, by version and output.
+   */
+  readonly outputDigest?: string;
   /** What is asked for. */
   readonly operation: LimitOperation;
   /** How much: bytes for `storage`, else 1. */

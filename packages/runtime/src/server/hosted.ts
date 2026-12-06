@@ -259,6 +259,8 @@ export interface HostedHomeOptions {
   readonly faults?: Faults;
   /** How often a session's activity is written at most (tests shorten it; an hour by default). */
   readonly sessionTouchMs?: number | undefined;
+  /** How long a push not yet complete holds its version's output (tests shorten it; MT-08). */
+  readonly pendingPushMs?: number | undefined;
   readonly relay?: {
     readonly waitingRunsPerArtifact?: number | undefined;
     readonly drainPerSecond?: number | undefined;
@@ -297,6 +299,12 @@ function refuse(code: Parameters<typeof createDiagnostic>[0], message: string): 
   return new RpcError(createDiagnostic(code, { message }));
 }
 
+/**
+ * How long a push not yet complete holds its version to the output it named (MT-08): long enough
+ * for an owner to upload what its first round named missing, short of a rebuild's return.
+ */
+const PENDING_PUSH_MS = 10 * 60_000;
+
 /** Opens the parts of a hosted home over its ledger. */
 export async function openHostedHome(options: HostedHomeOptions): Promise<HostedHome> {
   const faults = options.faults ?? noFaults;
@@ -304,8 +312,14 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
   const registry = await openRegistry({ home: dir, ledger });
   /** Pending pushes: version ID → each missing client file's SHA-256 and the size its listing gives. */
   const pending = new Map<string, Map<string, number>>();
-  /** The output each pending push named in its first round (MT-08): later rounds name the same. */
-  const pendingOutputs = new Map<string, string>();
+  /**
+   * The output each pending push named in its first round, and when it last pushed (MT-08): later
+   * rounds name the same while it is under way. One left longer than `PENDING_PUSH_MS` (its owner
+   * went away, or rebuilt the version with another output) is a push no more, and the next push of
+   * the version starts afresh.
+   */
+  const pendingOutputs = new Map<string, { readonly outputDigest: string; readonly at: number }>();
+  const pendingPushMs = options.pendingPushMs ?? PENDING_PUSH_MS;
   let incarnation = options.incarnation;
 
   const ownerLinkOf = (artifactId: string): string | undefined =>
@@ -1267,7 +1281,10 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
     // same output its first round did, so the storage the operator was asked about is the storage
     // the version takes. A version is its files; another listing is another version.
     const first = pendingOutputs.get(version.versionId);
-    if (first !== undefined && first !== version.outputDigest) {
+    if (first !== undefined && Date.now() - first.at > pendingPushMs) {
+      pendingOutputs.delete(version.versionId);
+      pending.delete(version.versionId);
+    } else if (first !== undefined && first.outputDigest !== version.outputDigest) {
       throw refuse(
         "MOSTRA_HOME_INTEGRITY",
         "This version's push already named other files; a version's files never change. Publish again for new ones.",
@@ -1317,8 +1334,10 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
           home: id,
           artifact: params.artifactId,
           routeId: route.routeId,
-          // The version itself, so a push that takes several rounds is one version (MT-03).
+          // The version itself, so a push that takes several rounds is one version (MT-03), and
+          // the output it names, so another output of it is asked about as such (MT-08).
           versionId: version.versionId,
+          outputDigest: version.outputDigest,
           operation,
           quantity,
         });
@@ -1337,7 +1356,10 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
         version.versionId,
         new Map(missing.map((sha) => [sha, sizes.get(sha) as number])),
       );
-      pendingOutputs.set(version.versionId, version.outputDigest);
+      pendingOutputs.set(version.versionId, {
+        outputDigest: version.outputDigest,
+        at: Date.now(),
+      });
       return { status: "missing", files: missing, route };
     }
     pending.delete(version.versionId);
