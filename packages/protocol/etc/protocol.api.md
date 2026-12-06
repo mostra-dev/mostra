@@ -5432,7 +5432,7 @@ export interface ViewUrlParams {
 export type ViewUrlResult = CapabilityLink;
 
 // @public
-export const WAIT_MAX_MS = 2147483647;
+export const WAIT_MAX_MS = 0x7fffffff;
 
 // @public
 export type WaitCondition = string;
@@ -5600,7 +5600,5 @@ export interface WorkerVersionRef {
 
 // @public
 export const WorkerVersionRef: z.ZodType<WorkerVersionRef>;
-
-// (No @packageDocumentation comment for this package)
 
 ```
