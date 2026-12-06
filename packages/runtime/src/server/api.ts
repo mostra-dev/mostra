@@ -235,6 +235,11 @@ export function createApi(options: ApiOptions): Api {
   const bindings = new Set<WebSocket>();
   /** The account each open binding acts for, to bound how many one account holds (MT-08). */
   const bindingAccounts = new Map<WebSocket, string>();
+  /**
+   * Upgrades admitted but not yet open, per account (MT-08): counted with the open bindings, so
+   * upgrades that arrive together can't all pass the bound before any of them opens.
+   */
+  const bindingsOpening = new Map<string, number>();
   const bindingHomes = new Map<WebSocket, string>();
 
   /**
@@ -978,17 +983,30 @@ export function createApi(options: ApiOptions): Api {
         }
         // An account holds a bounded number of bindings at once (MT-08): its machines, each with
         // one, and a reconnect's overlap; past it a new one is refused before anything is held.
-        const held = [...bindingAccounts.values()].filter(
-          (account) => account === who.accountId,
-        ).length;
+        const held =
+          [...bindingAccounts.values()].filter((account) => account === who.accountId).length +
+          (bindingsOpening.get(who.accountId) ?? 0);
         if (held >= (options.bounds?.bindingsPerAccount ?? Number.POSITIVE_INFINITY)) {
           log.warn("binding.too_many", { home: who.homeId, held });
           refuse(429, "Too Many Requests", "retry-after: 30\r\n");
           return;
         }
+        // The slot is taken now, in the same turn as the check, and given back once the binding
+        // opens (it counts as open from then on) or its upgrade ends any other way.
+        bindingsOpening.set(who.accountId, (bindingsOpening.get(who.accountId) ?? 0) + 1);
+        let opening = true;
+        const opened = (): void => {
+          if (!opening) return;
+          opening = false;
+          const left = (bindingsOpening.get(who.accountId) ?? 1) - 1;
+          if (left > 0) bindingsOpening.set(who.accountId, left);
+          else bindingsOpening.delete(who.accountId);
+        };
+        socket.once("close", opened);
         void options.home(who.homeId).then(
           (home) => {
             sockets.handleUpgrade(request, socket, head, (ws) => {
+              opened();
               bindings.add(ws);
               bindingAccounts.set(ws, who.accountId);
               bindingHomes.set(ws, who.homeId);
@@ -1055,6 +1073,7 @@ export function createApi(options: ApiOptions): Api {
             });
           },
           (error: unknown) => {
+            opened();
             log.error("binding.home_failed", { home: who.homeId, error });
             refuse(503, "Service Unavailable");
           },

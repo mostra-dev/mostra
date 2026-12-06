@@ -11056,6 +11056,14 @@ const SEEDS: readonly Seed[] = [
     to: "    client: (incoming) => options.clients.of(incoming),",
     check: integration("page-access.test.ts", "by its /64"),
   },
+  {
+    requirement: "MT-08",
+    name: "AJ-63: an account's dials arriving together all pass its bound",
+    file: "src/server/api.ts",
+    from: "          (bindingsOpening.get(who.accountId) ?? 0);",
+    to: "          0;",
+    check: integration("binding.test.ts", "arrive together"),
+  },
 ];
 
 const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");

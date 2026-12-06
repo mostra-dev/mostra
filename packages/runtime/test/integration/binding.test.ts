@@ -254,6 +254,26 @@ describe("what one account's push and bindings hold (MT-08)", () => {
     two.socket?.close();
     three.socket?.close();
   });
+
+  it("holds an account to its bindings when its dials arrive together (AJ-63)", async () => {
+    const { port } = await serve({ bounds: { bindingsPerAccount: 2 } });
+    const ada = await deviceSignIn(port, "Ada");
+    const dial = () =>
+      new Promise<{ status: number; socket?: WebSocket }>((resolve) => {
+        const socket = new WebSocket(`ws://127.0.0.1:${port}/host`, "mostra.host", {
+          headers: { host: `api.localhost:${port}`, authorization: `Bearer ${ada.accessToken}` },
+        });
+        socket.on("open", () => resolve({ status: 101, socket }));
+        socket.on("unexpected-response", (_request, response) =>
+          resolve({ status: response.statusCode ?? 0 }),
+        );
+        socket.on("error", () => resolve({ status: 0 }));
+      });
+    const dials = await Promise.all(Array.from({ length: 12 }, dial));
+    expect(dials.filter((one) => one.status === 101)).toHaveLength(2);
+    expect(dials.filter((one) => one.status === 429)).toHaveLength(10);
+    for (const one of dials) one.socket?.close();
+  });
 });
 
 describe("the network binding (§18.2)", () => {
