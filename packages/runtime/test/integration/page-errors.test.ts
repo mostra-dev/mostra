@@ -2,7 +2,9 @@
  * What `verify` makes of the page's error events (MT-09, #288), through the real host protocol and
  * a real daemon's verify runner: one with no error object is named by its message, never "null",
  * and the browser's ResizeObserver loop notice is a hint; and a page that uses one field ID twice
- * (#233) renders, sharing one value, with verify's hint, or names the ID when the two disagree.
+ * (#233) renders, sharing one value, with verify's hint, or names the ID when the two disagree;
+ * and the smoke test ends when the page is still (an operator's request 18): a control its interaction
+ * removed never holds it, and a page that never settles is counted and named.
  * A suite of its own, in the `kit` group:
  * macOS `verify` reached its 10 minutes with it (CI run 47226995962).
  */
@@ -269,6 +271,94 @@ export default function Page() {
       const again = await verify(dir);
       expect(find(again, "MOSTRA_REGRESSION_FIELD_REMOVED")).toEqual([]);
       // A field really removed from the source still is reported: the unit suite's case.
+    },
+    VERIFY_MS,
+  );
+});
+
+describe("a smoke test that ends when the page is still (an operator's request 18)", () => {
+  it(
+    "uses a questionnaire's controls in seconds, its comment box too, and counts no wait at its limit",
+    async () => {
+      const verdict = await verify(
+        artifact("offsite", {
+          "index.tsx": [
+            'import { defineArtifact, useSubmitControl } from "@mostra/react";',
+            'import { Choice, Question, Questionnaire } from "@mostra/kit/questionnaire";',
+            "",
+            "export const artifact = defineArtifact({",
+            '  title: "Team offsite: which day works?",',
+            '  submission: { policy: "once", scope: "per-viewer" },',
+            '  kit: { theme: "studio" },',
+            "});",
+            "",
+            "export default function Page() {",
+            '  useSubmitControl({ label: "Send my answer" });',
+            "  return (",
+            '    <Questionnaire id="offsite" title="Team offsite" description="One question, under a minute.">',
+            '      <Question id="day" title="Which day works for you?" required comments>',
+            '        <Choice value="tue">Tuesday</Choice>',
+            '        <Choice value="wed">Wednesday</Choice>',
+            '        <Choice value="thu">Thursday</Choice>',
+            "      </Question>",
+            "    </Questionnaire>",
+            "  );",
+            "}",
+            "",
+          ].join("\n"),
+        }),
+      );
+      expect(verdict.status).toBe("pass");
+      // The "Add a comment" button becomes the box it opens: the smoke test reads the button it
+      // used, never waits for it to come back, and uses the box it revealed.
+      expect(verdict.timingsMs["smoke"]).toBeLessThan(20_000);
+      expect(verdict.smoke.settleTimeouts).toBe(0);
+      expect(verdict.smoke.interactions).toBeGreaterThanOrEqual(5);
+      expect(find(verdict, "MOSTRA_SMOKE_SLOW_SETTLE")).toEqual([]);
+    },
+    VERIFY_MS,
+  );
+
+  it(
+    "still waits its longest for a page whose server work never ends, counts each wait, and says what held it",
+    async () => {
+      const verdict = await verify(
+        artifact("waiting", {
+          "actions.ts": [
+            '"use server";',
+            'import { dryRun } from "@mostra/server";',
+            "",
+            "/** Work that never ends, in verify too: the page waits on it for good. */",
+            "export async function wait(): Promise<string> {",
+            "  if (dryRun()) await new Promise<never>(() => {});",
+            '  return "done";',
+            "}",
+            "",
+          ].join("\n"),
+          "index.tsx": [
+            'import { wait } from "./actions";',
+            "",
+            "export default function Page() {",
+            "  return (",
+            "    <main>",
+            "      <h1>Work that never ends</h1>",
+            '      <button type="button" onClick={() => void wait()}>Start</button>',
+            "    </main>",
+            "  );",
+            "}",
+            "",
+          ].join("\n"),
+        }),
+      );
+      expect(verdict.smoke.interactions).toBeGreaterThan(0);
+      // The bound still holds: each wait ends at its limit, and each is counted.
+      expect(verdict.smoke.settleTimeouts).toBe(verdict.smoke.interactions);
+      const slow = find(verdict, "MOSTRA_SMOKE_SLOW_SETTLE");
+      expect(slow).toHaveLength(1);
+      expect(slow[0]?.severity).toBe("hint");
+      expect(slow[0]?.message).toContain("server work stayed pending");
+      // Mostra's own protocol is never named as the page's request (the review of #357, finding 2).
+      expect(slow[0]?.message).not.toContain("/_mostra/");
     },
     VERIFY_MS,
   );

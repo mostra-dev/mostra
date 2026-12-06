@@ -87,6 +87,8 @@ export function Whiteboard({
   });
   // The drawing Excalidraw starts from: the saved one when the page loads.
   const [start] = React.useState(drawing);
+  // Whether the board holds anything to export.
+  const [drawn, setDrawn] = React.useState(start.elements.length > 0);
   // The drawing the board holds, by its elements' ids and versions: what it last wrote to the field
   // or took from it. A field value that differs came from elsewhere (another tab, a conflict's
   // "take theirs"), and the board shows it before the next stroke saves.
@@ -117,6 +119,7 @@ export function Whiteboard({
       files: Readonly<Record<string, unknown>>,
     ) => {
       const kept = elements.filter((element) => !element.isDeleted);
+      setDrawn(kept.length > 0);
       const next = hashElementsVersion(kept);
       if (next === held.current) return;
       held.current = next;
@@ -134,6 +137,20 @@ export function Whiteboard({
       });
     },
     [],
+  );
+  // Excalidraw's image export logs an error for an empty canvas ("Cannot export empty canvas"), so
+  // it is offered once there is something to export, never before (MT-09: verify's smoke test,
+  // which now reaches the export dialog, judged that error the page's).
+  const uiOptions = React.useMemo(
+    () => ({
+      canvasActions: {
+        loadScene: false,
+        saveToActiveFile: false,
+        export: false as const,
+        saveAsImage: drawn,
+      },
+    }),
+    [drawn],
   );
   const labelId = React.useId();
   const board = React.useRef<HTMLFieldSetElement>(null);
@@ -202,9 +219,7 @@ export function Whiteboard({
           theme={tokens.appearance}
           viewModeEnabled={readOnly}
           name={label}
-          UIOptions={{
-            canvasActions: { loadScene: false, saveToActiveFile: false, export: false },
-          }}
+          UIOptions={uiOptions}
           onChange={onChange as never}
           excalidrawAPI={setApi}
         />

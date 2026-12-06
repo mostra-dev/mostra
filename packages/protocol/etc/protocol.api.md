@@ -3598,6 +3598,7 @@ export interface RenderResult {
         readonly stateChanges: number;
         readonly skipped: readonly string[];
         readonly budget: boolean;
+        readonly settleTimeouts?: number;
     };
     readonly timedOut: boolean;
     readonly timingsMs: Readonly<Record<string, number>>;
@@ -4696,7 +4697,7 @@ export const SignalRequest: z.ZodType<SignalRequest>;
 export type SmokeDiagnosticCode = (typeof smokeDiagnosticCodes)[number];
 
 // @public
-export const smokeDiagnosticCodes: readonly ["MOSTRA_SMOKE_NO_EFFECT", "MOSTRA_SMOKE_BUDGET"];
+export const smokeDiagnosticCodes: readonly ["MOSTRA_SMOKE_NO_EFFECT", "MOSTRA_SMOKE_BUDGET", "MOSTRA_SMOKE_SLOW_SETTLE"];
 
 // @public
 export type SourceRef = {
@@ -5199,6 +5200,7 @@ export interface VerifyVerdict {
         readonly interactions: number;
         readonly skippedActions: readonly string[];
         readonly stateChanges: number;
+        readonly settleTimeouts?: number;
     };
     readonly status: "pass" | "fail";
     readonly theme?: VerdictTheme;

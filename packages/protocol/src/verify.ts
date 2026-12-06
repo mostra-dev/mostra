@@ -210,6 +210,11 @@ export interface VerifyVerdict {
     readonly skippedActions: readonly string[];
     /** Field writes the interactions caused. */
     readonly stateChanges: number;
+    /**
+     * Interactions whose wait for the page to settle reached its limit instead of the page
+     * becoming still (MT-09): a slow smoke test shows in it as well as in `timingsMs`.
+     */
+    readonly settleTimeouts?: number;
   };
   /** What changed since the last passing version; empty when there is none. */
   readonly regressions: {
@@ -282,6 +287,7 @@ export const VerifyVerdict: z.ZodType<VerifyVerdict> = z
       interactions: z.int().min(0),
       skippedActions: z.array(z.string()).readonly(),
       stateChanges: z.int().min(0),
+      settleTimeouts: z.int().min(0).exactOptional(),
     }),
     regressions: z.object({
       against: z.string().exactOptional(),
@@ -429,6 +435,8 @@ export interface RenderResult {
     readonly skipped: readonly string[];
     /** Whether it stopped at its budget. */
     readonly budget: boolean;
+    /** Interactions whose wait for the page to settle reached its limit (MT-09). */
+    readonly settleTimeouts?: number;
   };
   /** Whether the render ran past its deadline and stopped where it was. */
   readonly timedOut: boolean;

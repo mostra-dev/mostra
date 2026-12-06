@@ -507,7 +507,12 @@ export function createVerifier(options: VerifierOptions): Verifier {
     } = {};
     const screenshots: VerdictScreenshot[] = [];
     const aria: VerdictAria[] = [];
-    const smoke = { interactions: 0, skippedActions: [] as string[], stateChanges: 0 };
+    const smoke = {
+      interactions: 0,
+      skippedActions: [] as string[],
+      stateChanges: 0,
+      settleTimeouts: 0,
+    };
 
     if (built.ok) {
       // 2. Lint: the static field-ID scan.
@@ -725,6 +730,7 @@ export function createVerifier(options: VerifierOptions): Verifier {
           diagnostics.push(...result.findings);
           smoke.interactions = result.smoke?.interactions ?? 0;
           smoke.stateChanges = result.smoke?.stateChanges ?? 0;
+          smoke.settleTimeouts = result.smoke?.settleTimeouts ?? 0;
           time("smoke", smokeStart);
         }
 

@@ -69,6 +69,7 @@ export function defineOperator(module: OperatorModule): OperatorModule;
 // @public
 export interface IdentityProvider {
     authorize(state: string, pkce: SignInPkce, context: SignInContext): string | Promise<string>;
+    readonly button?: string;
     callback(params: Readonly<Record<string, string>>, context: SignInContext & {
         readonly state: string;
         readonly pkce: SignInPkce;
