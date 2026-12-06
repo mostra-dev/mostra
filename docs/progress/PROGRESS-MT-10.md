@@ -70,6 +70,23 @@ Re-run with the Scorecard CLI 5.7.0 on the branch (`scorecard --repo=github.com/
 | Maintained | 0 | 0 | Accepted: the repository is younger than 90 days, which Scorecard scores 0 whatever the activity; it clears itself |
 | CII-Best-Practices | 0 | 0 | #346, after the first release |
 
+## Evidence
+
+MT-10 owns no requirement (D152): one row per item of its scope, each checked through the real interface (the advisories check as `pnpm check` and CI run it, the release scripts on a scratch repository with a bare `origin`, real releases' archives and attestations, OSV's API, GitHub's dependency review and merge queue), with seeded violations (`node packages/runtime/scripts/prove-seeds.ts --only MT-10`: all 13 red when planted and green when restored, 2026-12-06). Its checks extend EN-05 (the release pipeline) and EN-06 (the supply-chain gates).
+
+| Item | State | Check | Command | Result |
+|---|---|---|---|---|
+| Renovate's updates, the hono advisories first | validated | Each as its own pull request with `ci:full`, through the merge queue: #241, #121, #145 merged; #146 (hono, with the v1 MCP SDK's Hono overridden), #344 (#179), #345 (#180), #348 (#122) in CI or the queue | `gh pr checks <n>`; the merge queue's runs | merged so far green on every leg; the rest pending (verified when the last merges) |
+| The advisories Renovate doesn't open | validated | #338 (DOMPurify, fast-uri, launch-editor, Zod; Sass removed), #340 (rustix, webpki-root-certs), #347 (tar 8, the SDK's extractor ported; a real 0.23.0 archive extracted whole), #352 (cross-spawn 7.1.1) | as above | #338, #340, #347 merged; #352 pending |
+| Every remaining advisory explained, OSV-Scanner in CI | validated | `pnpm check --job advisories` red on an advisory neither fixed nor explained, green once explained by ID or alias, red on a run-out or stale explanation, never runs other bytes than its pin; the policy's negative rules; dependency review allows exactly the IDs the policy reads; daily on `main` (`advisories.yml`) | `vitest run test/advisories.test.ts` in `tools`; seeds `advisories:` and `pinned download:` | 10 of 10; 8 seeds red, then green. Green on `main` once the dependency pull requests are in (red on #334 until then, by design) |
+| Signed release tags (gitsign, keyless) | validated | `release-tag.ts` signs an annotated tag at the release's commit, verifies it with `git verify-tag` and `gitsign verify-tag` (identity and issuer) and pushes it; verifies a re-run's tag; refuses a lightweight tag, another identity, a forged signature, and a tag at another commit before anything is attested or drafted; against a stand-in gitsign. The real gitsign verified gitsign's own signed tag and refused another identity | `vitest run test/release-tag.test.ts` in `tools`; seeds `signed tag:` | 5 of 5; 3 seeds red, then green. Fulcio and Rekor inside `release.yml`: the candidate release (pending) |
+| The provenance on the release (`*.intoto.jsonl`) | validated | `provenance.ts` writes the attestation of exactly `SHA256SUMS`'s archives as one JSON line and refuses other digests, other archives, a statement that isn't SLSA provenance and one with no signature; 0.23.0's real `linux-arm64` archive verifies offline against it with `--cert-identity` (`release.yml` on `main`) and is refused for another workflow or ref | `vitest run test/provenance.test.ts` in `tools`; `gh attestation verify … --bundle mostra-0.23.0.intoto.jsonl --cert-identity …`; seeds `provenance:` | 3 of 3; 2 seeds red, then green; the real archive passes, others exit 1. On a release: the candidate (pending) |
+| `SECURITY.md`'s section on verifying a release | validated | Each command run as written: `gitsign verify-tag` with the identity (gitsign's own tag), `gh attestation verify` with `--cert-identity` online and offline (0.23.0), `npm audit signatures` and `npm view @mostra/cli dist.attestations` | by hand, 2026-12-04 and 2026-12-05 | as written; the tag command on Mostra's own tag with the candidate (pending) |
+| OpenSSF Scorecard re-run and read | validated | Scorecard 5.7.0 on the branch; each check below 10 with a reason or an issue (§Scorecard) | `scorecard --repo=github.com/mostra-dev/mostra --commit=<sha>` | Pinned-Dependencies 9 to 10; Signed-Releases and Vulnerabilities after the candidate and the dependency pull requests (pending) |
+| The README | unverified | Part 2 | | waits for MT-08 and MT-09 |
+| The release notes | unverified | Part 2 | | waits for MT-08 and MT-09 |
+| MT-10's decision entry | validated | D191 items 1 to 7, M121, M122 | `python3 tools/design/wp_specs.py --check`; the docs job | accepted with the package (pending) |
+
 ## Reviews (D80, D172 item 0)
 
 ### Part 1 (#334)
