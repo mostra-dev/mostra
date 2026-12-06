@@ -173,7 +173,8 @@ describe("the warm set and one React (DP-01)", () => {
     expect(registry.requests.length).toBe(before);
     expect(layouts(target)).toEqual([]);
     const lock = lockOf(target, receipt.versionId);
-    expect(lock).toContain('"recharts": "3.10.1"');
+    // The warm set's own version, whichever the catalog pins (a hard-coded one broke on #348).
+    expect(lock).toContain(`"recharts": "${warmVersion("recharts")}"`);
     expect(lock).not.toContain("packages:");
   });
 
