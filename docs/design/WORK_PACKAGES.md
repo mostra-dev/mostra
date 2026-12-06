@@ -584,7 +584,8 @@ Each entry lists the requirements the package owns, then what it builds, what it
 - **Builds:**
   - the dependency updates open in Renovate merged, the two `hono` advisories first (#145, #146, #121, #122, #179, #180, #241), every remaining advisory explained in `osv-scanner.toml`, signed release tags, the release's provenance attached to the GitHub release, and the OpenSSF Scorecard re-run;
   - the README, from the approved draft, matched to what the first release ships, for people meeting Mostra for the first time;
-  - the release notes, written last, after MT-08 and MT-09 merge.
+  - the release notes, written last, after MT-08 and MT-09 merge;
+  - MT-08's five security advisories published with the release that carries it, their internal records removed, and what MT-08 kept private until then filed as issues (design detail).
 - **Depends on:** the `main` that includes WP-26 (Mostra 0.23.0); beside MT-08 and MT-09, all three in parallel (D188). It changes dependency versions, the release workflow, `SECURITY.md`, `osv-scanner.toml` and the README; where two of the three touch one file, the later one rebases on the earlier merge. The release notes wait for MT-08 and MT-09; everything else starts at once.
 - **Evidence:** `osv-scanner` green against `osv-scanner.toml`; each dependency update merged on its own with the full suite green; a release candidate built from the unit's merge with a verified signed tag and the provenance asset on its GitHub release; Scorecard's report linked from the progress report, each check below 10 with a reason or an issue; every README command and sample from a test that runs in CI; the release notes approved by the maintainer.
 

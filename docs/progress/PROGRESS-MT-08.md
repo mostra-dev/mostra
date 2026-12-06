@@ -1,6 +1,6 @@
 # MT-08 progress: the security fixes before the first release
 
-**Status:** In progress. A maintenance unit (D152, D188) beside MT-09 and MT-10 ([specification](../design/work-packages/MT-08.md)); it owns no requirement of its own, and the checks it adds extend their owners' rows. Its scope is five private security advisories and the access-control regression suite `tests/security/`. Until the release that fixes them publishes the advisories, this report, the commits and the pull request describe each fix without the way to exploit it.
+**Status:** Done. Accepted by Mirza on 2026-12-06 (12:21:56Z: "Accepted!"), with its words (00:39:14Z) and after the independent review's fixes; merged to `main` through the merge queue as `b1b0287` (#314). It ships in the release that carries MT-08, MT-09 and MT-10 (MT-10's, 0.24.0), which publishes its five advisories (Publication, below). A maintenance unit (D152, D188) beside MT-09 and MT-10 ([specification](../design/work-packages/MT-08.md)); it owns no requirement of its own, and the checks it adds extend their owners' rows. Its scope was five private security advisories and the access-control regression suite `tests/security/`. Until the release publishes the advisories, this report, the commits and the pull request describe each fix without the way to exploit it.
 
 ## Baseline
 
@@ -18,6 +18,7 @@
 
 - **M118** (2026-11-30): Mirza's answers to the session's question set (14:03:43Z), his correction of the second (15:11:20Z) and a note on it (15:44:33Z), recorded as D189. Every critical and high finding fixed, with the cheap mediums and lows; the rest filed, each checked to be medium or low by its own finding. A chat app's pages are built only on a machine whose owner allowed it (`--authoring`, never set by the server); after the correction, a machine an operator runs builds a chat app's pages that run nothing of their own, so a person with only a chat app keeps making pages and nothing a page brings runs on shared infrastructure ("an extra step, not a lost feature"); per the note, a page that needs no machine is no problem whatever the person's machine is doing. The device page names the machine and the approver ticks the default. "Verified" only beside what the provider verified. Tally counts in batches of five, which an author may lower to one, the owner seeing every answer. Hosted frames get no powerful features (tenant isolation). A host the operator supplies offers no sign-in. Page text normalized and kept apart from the shell's words. The bounds as proposed, with 300 new anonymous viewers an hour. The sixth advisory filed. The credit "Found by an independent security review of Mostra commissioned by the maintainer". No deadline.
 - **2026-12-06T00:39:14Z**: Mirza accepted the unit's words (`temp/mt08/words-for-review.md`, every string the diff adds for people and agents, D149) and delegated what to do about an event the operator refuses for good. Decided: set it aside in the release (D189 item 11), since an anonymous visitor's oversized answer would otherwise stop its page's home's events for good; an outage still keeps everything waiting.
+- **2026-12-06T12:21:56Z**: Mirza accepted the unit; at 22:25:33Z he approved carrying the closeout through to the end without waiting on him.
 - **Delegated** (M118's "I trust you to make the most robust … decision"): the authoring modes and their routing (D189 item 2), what `browser` mode refuses and the egress guard (item 3), the operating layer's side written as a request (mostra-cloud#86, for CP-07), `bindingFrameBytes` at 32 MiB rather than 16 (item 11: a relayed result batch may be 16 MiB before its envelope, D131).
 
 ## What was built
@@ -142,7 +143,35 @@ MT-08 owns no requirement (D152): one row per advisory finding, each closed thro
 ## Deviations
 
 - `bindingFrameBytes` defaults to 32 MiB, not M118's 16 (D189 item 11).
-- Two size budgets rise (D189 item 13): `@mostra/protocol`'s whole entry to 78 kB and `@mostra/react`'s without zod to 50 kB.
+- Two size budgets rise (D189 item 13): `@mostra/protocol`'s whole entry to 78 kB, and `@mostra/react`'s without zod to 50 kB (52 kB on `main` once MT-09's second part added its own; measured on the merged build at 77.7 and 51.5 kB).
 - A commit pushed with its hooks skipped (`1756aa44`, subject type `wip`) is a recorded exception in `tools/commits/cli.ts`: history is append-only.
 - `pin-project-lite` moved off its yanked 0.2.17, as MT-09 does, so `cargo-deny` passes on this branch alone.
 - Mediums and lows filed rather than fixed: #327 to #333 on "After the first release"; AJ-47 and the sixth advisory stay in their private advisories until the release, then are filed.
+- The lockfile: the merge queue's text merge left `tests/security`'s importer on `ws` 8.22.0, which MT-10 had moved past, and the queue's install refused it (`ERR_PNPM_LOCKFILE_MISSING_DEPENDENCY`). The branch's lockfile was made `main`'s with that one importer added at `main`'s catalog versions (`7e60b090`), and the queue merged it.
+
+## Publication
+
+- **The code** is on `main` (`b1b0287`, #314). Its changeset (`.changeset/mt08-security.md`, minor for `@mostra/protocol`, `runtime`, `shell`, `cli` and `verify`) goes out in the release that carries MT-08, MT-09 and MT-10, which is MT-10's (D188): this unit cuts no release of its own.
+- **The advisories.** Each of the five drafts now holds, above a line "Internal record (remove before publishing)", its public text (impact, patches, workarounds, credit, no exploit detail and nothing of the operating layer), its affected packages (`@mostra/cli`, `@mostra/runtime`, and `@mostra/shell` for the shell's) and its patched version, 0.24.0. MT-10's specification (`tools/design/wp_specs.py`, regenerated) carries the steps once the release is out: confirm the version, remove the internal record, publish each, link them from the release notes, file what stayed private (AJ-47, and the sixth draft, GHSA-2hq5-7v2g-pmp4, closed in favour of its issue), and label mostra-cloud#62 `mostra-ready`.
+- **The operating layer's side**: the request mostra-cloud#86 (`docs/requests/MT-08-OPERATOR-SIDE.md`), ready for CP-07; mostra-cloud#62 has a comment naming #314 and what changed for the owner host.
+- **The docs site** changes (its security model page) deploy with the release, from its tag (D187).
+
+## Issues at the closeout
+
+| Issue | State | What was done |
+|---|---|---|
+| #327 to #333 | Open, "After the first release" | The mediums and lows filed with their reasons (AJ-46, AJ-52, AJ-53's arming and history, AJ-64, a never-issued route's 404, WebKit's keyboard, `artifact_create`'s absolute path) |
+| #280 | Open, no milestone | Two more Windows sightings of AC-08's live burst (the React client, which MT-08 doesn't change), recorded there |
+| mostra-cloud#62, #86 | Open | Commented; the request ready for CP-07 |
+
+The `MT-08` milestone held no issue.
+
+## Commits and publication
+
+- **Range:** `3484bc2e..b1b02875` on `main`: the signed-off commits of `mt/08-security` (last `7e60b090`, with three merges of `main`) and the merge commit `b1b0287` (#314).
+- **CI:** #314's last pull-request runs green (47630919949 on `c7e6a268`, `ci:full`, 97 of 97 the first time; 47649470557 on `c73eb247`, green on its second attempt after AC-08's Windows sighting, #280); its merge-queue run 47699231677 green, after 47688341416 refused the lockfile (Deviations).
+- **Remaining dirty paths:** none in the repository. Outside it: the git-ignored `temp/mt08/` (the review prompt, words, advisory texts, CI logs, scratch), `/Volumes/Active/mt08/` (logs, scratch homes, Playwright's Firefox and WebKit, Cargo's target) and the mostra-cloud worktree `/Volumes/Active/mt08/cloud-req` (branch `requests/mt-08`, #86). Mostra HQ was not written to (D127).
+
+## Next
+
+MT-09 (its third part, #357) and MT-10 (the supply chain, the README, the release notes and this unit's advisories) continue beside each other; then WP-25 (first-party plugins), and the phase closeout (D184), each from `docs/design/work-packages/PROMPT.md` with its `WORK PACKAGE` line.
