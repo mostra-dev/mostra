@@ -55,6 +55,19 @@ export function hasChangeset(packageName: string, files: readonly string[], root
 }
 
 /**
+ * A report as an API, without what API Extractor writes about the report itself: up to 7.59 it
+ * closed every report of a package with no `@packageDocumentation` comment with a note saying so,
+ * and from 7.60 it doesn't (MT-10). A report whose only difference is that note describes the same
+ * API, so it needs no changeset; the rule doesn't move a contract's own version for it (D172 item 1).
+ */
+export function reportedApi(report: string | undefined): string | undefined {
+  return report?.replace(
+    /\n\/\/ \(No @packageDocumentation comment for this package\)\n\n?/g,
+    "\n",
+  );
+}
+
+/**
  * The changeset rule: when the API report differs from the base, some changeset since the base
  * must name the package. Returns a problem, or `undefined` when the rule holds.
  */
@@ -68,7 +81,7 @@ export function changesetProblem(
     const current = existsSync(join(root, candidate))
       ? readFileSync(join(root, candidate), "utf8")
       : undefined;
-    return current !== readAtRevision(base, candidate);
+    return reportedApi(current) !== reportedApi(readAtRevision(base, candidate));
   });
   if (path === undefined) return undefined;
   if (hasChangeset(pkg.name, changedFiles(base), root)) return undefined;

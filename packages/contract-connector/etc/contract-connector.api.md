@@ -117,6 +117,4 @@ export function stampCompatible(stamp: unknown, name: string, version: string): 
 // @public
 export const VERSION: string;
 
-// (No @packageDocumentation comment for this package)
-
 ```
