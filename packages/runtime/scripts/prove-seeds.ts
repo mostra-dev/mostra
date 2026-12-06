@@ -1650,7 +1650,7 @@ const SEEDS: readonly Seed[] = [
   {
     requirement: "MT-09",
     name: "request 18: the whiteboard offers to export an empty canvas, which logs an error",
-    file: "../kit/src/whiteboard.tsx",
+    file: "../kit/registry/base/components/mostra/whiteboard.tsx",
     from: "        saveAsImage: drawn,",
     to: "        saveAsImage: true,",
     check: integration("kit-libraries.test.ts", "Excalidraw"),
