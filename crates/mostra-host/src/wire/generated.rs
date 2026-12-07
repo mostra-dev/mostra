@@ -2321,6 +2321,11 @@ impl<'de> ::serde::Deserialize<'de> for ArtifactId {
 pub struct ArtifactImportParams {
     pub bundle: ArtifactImportParamsBundle,
     #[serde(
+        rename = "intoExisting",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub into_existing: ::std::option::Option<bool>,
+    #[serde(
         rename = "requestId",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
@@ -5101,6 +5106,8 @@ pub struct CapabilityLink {
     pub url: CapabilityLinkUrl,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub viewer: ::std::option::Option<Viewer>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub warnings: ::std::vec::Vec<Diagnostic>,
 }
 ///`CapabilityLinkExpiresAt`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -6786,6 +6793,8 @@ pub struct Diagnostic {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub hint: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub limit: ::std::option::Option<DiagnosticLimit>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub location: ::std::option::Option<DiagnosticLocation>,
     pub message: ::std::string::String,
     pub phase: DiagnosticPhase,
@@ -6902,6 +6911,110 @@ impl ::std::convert::TryFrom<&str> for DiagnosticFixKind {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for DiagnosticFixKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`DiagnosticLimit`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct DiagnosticLimit {
+    pub limit: f64,
+    pub name: DiagnosticLimitName,
+    pub requested: f64,
+    pub unit: DiagnosticLimitUnit,
+    pub used: f64,
+}
+///`DiagnosticLimitName`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct DiagnosticLimitName(::std::string::String);
+impl ::std::ops::Deref for DiagnosticLimitName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<DiagnosticLimitName> for ::std::string::String {
+    fn from(value: DiagnosticLimitName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for DiagnosticLimitName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for DiagnosticLimitName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DiagnosticLimitName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for DiagnosticLimitName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`DiagnosticLimitUnit`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum DiagnosticLimitUnit {
+    #[serde(rename = "bytes")]
+    Bytes,
+    #[serde(rename = "count")]
+    Count,
+    /// A value a newer Mostra sends that this release doesn't know; it
+    /// serializes back unchanged.
+    #[serde(untagged)]
+    Unknown(::std::string::String),
+}
+impl ::std::convert::TryFrom<&str> for DiagnosticLimitUnit {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DiagnosticLimitUnit {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -9592,12 +9705,68 @@ impl<'de> ::serde::Deserialize<'de> for FrameTicketHostedMadeWithHref {
 ///`FrameTicketHostedSender`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct FrameTicketHostedSender {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub handle: ::std::option::Option<FrameTicketHostedSenderHandle>,
     pub name: FrameTicketHostedSenderName,
     #[serde(
         rename = "verifiedBy",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub verified_by: ::std::option::Option<FrameTicketHostedSenderVerifiedBy>,
+}
+///`FrameTicketHostedSenderHandle`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct FrameTicketHostedSenderHandle(::std::string::String);
+impl ::std::ops::Deref for FrameTicketHostedSenderHandle {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<FrameTicketHostedSenderHandle> for ::std::string::String {
+    fn from(value: FrameTicketHostedSenderHandle) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for FrameTicketHostedSenderHandle {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for FrameTicketHostedSenderHandle {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for FrameTicketHostedSenderHandle {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for FrameTicketHostedSenderHandle {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///`FrameTicketHostedSenderName`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -12450,11 +12619,53 @@ pub struct OrphanedField {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct OwnerLinkInfo {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub authoring: ::std::option::Option<OwnerLinkInfoAuthoring>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub followed: ::std::option::Option<OwnerLinkInfoFollowed>,
     #[serde(rename = "instanceId")]
     pub instance_id: OwnerLinkInfoInstanceId,
     #[serde(rename = "relayMark")]
     pub relay_mark: i64,
+}
+///`OwnerLinkInfoAuthoring`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum OwnerLinkInfoAuthoring {
+    #[serde(rename = "full")]
+    Full,
+    #[serde(rename = "browser")]
+    Browser,
+    #[serde(rename = "off")]
+    Off,
+    /// A value a newer Mostra sends that this release doesn't know; it
+    /// serializes back unchanged.
+    #[serde(untagged)]
+    Unknown(::std::string::String),
+}
+impl ::std::convert::TryFrom<&str> for OwnerLinkInfoAuthoring {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for OwnerLinkInfoAuthoring {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///`OwnerLinkInfoFollowed`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -16359,6 +16570,8 @@ pub struct PublishReceipt {
     pub version: ::std::num::NonZeroU64,
     #[serde(rename = "versionId")]
     pub version_id: VersionId,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub warnings: ::std::vec::Vec<Diagnostic>,
 }
 ///`RelayAuthorProgressParams`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -17597,6 +17810,8 @@ impl<'de> ::serde::Deserialize<'de> for RelayViewerId {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct RemoteLink {
     pub account: RemoteLinkAccount,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub authoring: ::std::option::Option<RemoteLinkAuthoring>,
     pub default: bool,
     #[serde(rename = "instanceId")]
     pub instance_id: ::std::string::String,
@@ -17619,9 +17834,51 @@ pub struct RemoteLinkAccount {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub name: ::std::option::Option<::std::string::String>,
 }
+///`RemoteLinkAuthoring`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum RemoteLinkAuthoring {
+    #[serde(rename = "full")]
+    Full,
+    #[serde(rename = "browser")]
+    Browser,
+    #[serde(rename = "off")]
+    Off,
+    /// A value a newer Mostra sends that this release doesn't know; it
+    /// serializes back unchanged.
+    #[serde(untagged)]
+    Unknown(::std::string::String),
+}
+impl ::std::convert::TryFrom<&str> for RemoteLinkAuthoring {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RemoteLinkAuthoring {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///`RemoteLinkParams`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct RemoteLinkParams {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub authoring: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub default: ::std::option::Option<bool>,
     pub key: RemoteLinkParamsKey,
@@ -17745,6 +18002,8 @@ impl ::std::convert::TryFrom<::std::string::String> for RemoteLinkState {
 ///`RemoteLoginParams`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct RemoteLoginParams {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub authoring: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub default: ::std::option::Option<bool>,
     #[serde(
@@ -18825,6 +19084,8 @@ pub struct ResultCommentAnchor {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub candidate_id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub context: ::std::option::Option<ResultCommentAnchorContext>,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub frames: ::std::vec::Vec<ResultCommentAnchorFramesItem>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -18853,11 +19114,61 @@ pub struct ResultCommentAnchor {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub slide: ::std::option::Option<ResultCommentAnchorSlide>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub stable: ::std::option::Option<ResultCommentAnchorStable>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub terminal: ::std::option::Option<ResultCommentAnchorTerminal>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub time: ::std::option::Option<f64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub viewport: ::std::option::Option<ResultCommentAnchorViewport>,
+}
+///`ResultCommentAnchorContext`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct ResultCommentAnchorContext {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub index: ::std::option::Option<i64>,
+    pub kind: ResultCommentAnchorContextKind,
+    pub label: ::std::string::String,
+}
+///`ResultCommentAnchorContextKind`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ResultCommentAnchorContextKind {
+    #[serde(rename = "tab")]
+    Tab,
+    #[serde(rename = "details")]
+    Details,
+    #[serde(rename = "named")]
+    Named,
+    /// A value a newer Mostra sends that this release doesn't know; it
+    /// serializes back unchanged.
+    #[serde(untagged)]
+    Unknown(::std::string::String),
+}
+impl ::std::convert::TryFrom<&str> for ResultCommentAnchorContextKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ResultCommentAnchorContextKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///`ResultCommentAnchorFramesItem`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -18899,6 +19210,58 @@ pub struct ResultCommentAnchorScroll {
 pub struct ResultCommentAnchorSlide {
     pub index: i64,
     pub step: i64,
+}
+///`ResultCommentAnchorStable`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct ResultCommentAnchorStable {
+    pub id: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub index: ::std::option::Option<i64>,
+    pub kind: ResultCommentAnchorStableKind,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub tag: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub up: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<::std::string::String>,
+}
+///`ResultCommentAnchorStableKind`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ResultCommentAnchorStableKind {
+    #[serde(rename = "field")]
+    Field,
+    #[serde(rename = "anchor")]
+    Anchor,
+    /// A value a newer Mostra sends that this release doesn't know; it
+    /// serializes back unchanged.
+    #[serde(untagged)]
+    Unknown(::std::string::String),
+}
+impl ::std::convert::TryFrom<&str> for ResultCommentAnchorStableKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ResultCommentAnchorStableKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///`ResultCommentAnchorTerminal`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -19713,6 +20076,8 @@ pub struct ReviewAnchor {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub candidate_id: ::std::option::Option<ReviewAnchorCandidateId>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub context: ::std::option::Option<ReviewAnchorContext>,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub frames: ::std::vec::Vec<ReviewAnchorFramesItem>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -19740,6 +20105,8 @@ pub struct ReviewAnchor {
     pub selectors: ::std::vec::Vec<AnchorSelector>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub slide: ::std::option::Option<ReviewAnchorSlide>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub stable: ::std::option::Option<ReviewAnchorStable>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub time: ::std::option::Option<f64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -19829,6 +20196,108 @@ impl ::std::convert::TryFrom<::std::string::String> for ReviewAnchorCandidateId 
     }
 }
 impl<'de> ::serde::Deserialize<'de> for ReviewAnchorCandidateId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`ReviewAnchorContext`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct ReviewAnchorContext {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub index: ::std::option::Option<i64>,
+    pub kind: ReviewAnchorContextKind,
+    pub label: ReviewAnchorContextLabel,
+}
+///`ReviewAnchorContextKind`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ReviewAnchorContextKind {
+    #[serde(rename = "tab")]
+    Tab,
+    #[serde(rename = "details")]
+    Details,
+    #[serde(rename = "named")]
+    Named,
+    /// A value a newer Mostra sends that this release doesn't know; it
+    /// serializes back unchanged.
+    #[serde(untagged)]
+    Unknown(::std::string::String),
+}
+impl ::std::convert::TryFrom<&str> for ReviewAnchorContextKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ReviewAnchorContextKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`ReviewAnchorContextLabel`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ReviewAnchorContextLabel(::std::string::String);
+impl ::std::ops::Deref for ReviewAnchorContextLabel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ReviewAnchorContextLabel> for ::std::string::String {
+    fn from(value: ReviewAnchorContextLabel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ReviewAnchorContextLabel {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 256usize {
+            return Err("longer than 256 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ReviewAnchorContextLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ReviewAnchorContextLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ReviewAnchorContextLabel {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -20319,6 +20788,225 @@ pub struct ReviewAnchorScroll {
 pub struct ReviewAnchorSlide {
     pub index: i64,
     pub step: i64,
+}
+///`ReviewAnchorStable`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct ReviewAnchorStable {
+    pub id: ReviewAnchorStableId,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub index: ::std::option::Option<i64>,
+    pub kind: ReviewAnchorStableKind,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub tag: ::std::option::Option<ReviewAnchorStableTag>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub up: ::std::option::Option<::std::num::NonZeroU64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<ReviewAnchorStableValue>,
+}
+///`ReviewAnchorStableId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ReviewAnchorStableId(::std::string::String);
+impl ::std::ops::Deref for ReviewAnchorStableId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ReviewAnchorStableId> for ::std::string::String {
+    fn from(value: ReviewAnchorStableId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ReviewAnchorStableId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 256usize {
+            return Err("longer than 256 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ReviewAnchorStableId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ReviewAnchorStableId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ReviewAnchorStableId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`ReviewAnchorStableKind`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ReviewAnchorStableKind {
+    #[serde(rename = "field")]
+    Field,
+    #[serde(rename = "anchor")]
+    Anchor,
+    /// A value a newer Mostra sends that this release doesn't know; it
+    /// serializes back unchanged.
+    #[serde(untagged)]
+    Unknown(::std::string::String),
+}
+impl ::std::convert::TryFrom<&str> for ReviewAnchorStableKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ReviewAnchorStableKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`ReviewAnchorStableTag`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ReviewAnchorStableTag(::std::string::String);
+impl ::std::ops::Deref for ReviewAnchorStableTag {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ReviewAnchorStableTag> for ::std::string::String {
+    fn from(value: ReviewAnchorStableTag) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ReviewAnchorStableTag {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::new("^[a-z][a-z0-9-]{0,63}$").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9-]{0,63}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ReviewAnchorStableTag {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ReviewAnchorStableTag {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ReviewAnchorStableTag {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`ReviewAnchorStableValue`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ReviewAnchorStableValue(::std::string::String);
+impl ::std::ops::Deref for ReviewAnchorStableValue {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ReviewAnchorStableValue> for ::std::string::String {
+    fn from(value: ReviewAnchorStableValue) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ReviewAnchorStableValue {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 256usize {
+            return Err("longer than 256 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ReviewAnchorStableValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ReviewAnchorStableValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ReviewAnchorStableValue {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///`ReviewAnchorViewport`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -21733,6 +22421,8 @@ impl ::std::convert::From<VersionId> for RosterAddParamsVersion {
 pub struct RosterAddResult {
     pub links: ::std::vec::Vec<RespondentLink>,
     pub roster: Roster,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub warnings: ::std::vec::Vec<Diagnostic>,
 }
 ///How many respondents have not opened, are drafting, or submitted in the round.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -23346,6 +24036,11 @@ pub struct ShareStartParams {
     pub respondents: ::std::vec::Vec<RespondentSpec>,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub scopes: ::std::vec::Vec<CapabilityScope>,
+    #[serde(
+        rename = "searchPath",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub search_path: ::std::option::Option<ShareStartParamsSearchPath>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub server: ::std::option::Option<ShareStartParamsServer>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -23399,6 +24094,60 @@ impl ::std::convert::TryFrom<::std::string::String> for ShareStartParamsRequestI
     }
 }
 impl<'de> ::serde::Deserialize<'de> for ShareStartParamsRequestId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`ShareStartParamsSearchPath`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ShareStartParamsSearchPath(::std::string::String);
+impl ::std::ops::Deref for ShareStartParamsSearchPath {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ShareStartParamsSearchPath> for ::std::string::String {
+    fn from(value: ShareStartParamsSearchPath) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ShareStartParamsSearchPath {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 65536usize {
+            return Err("longer than 65536 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ShareStartParamsSearchPath {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ShareStartParamsSearchPath {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ShareStartParamsSearchPath {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -23542,6 +24291,8 @@ pub struct ShareStartResult {
     pub token_id: TokenId,
     pub url: ShareStartResultUrl,
     pub via: ShareVia,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub warnings: ::std::vec::Vec<Diagnostic>,
 }
 ///`ShareStartResultArtifactOrigin`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -25391,9 +26142,11 @@ pub struct SubmitRequest {
     #[serde(rename = "viewId")]
     pub view_id: ViewId,
 }
-///A count by choice of a viewer-scoped field: its field, 2 to 50 distinct choices and minTotal.
+///A count by choice of a viewer-scoped field: its field, 2 to 50 distinct choices, minTotal and batch.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct TallySpec {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub batch: ::std::option::Option<::std::num::NonZeroU64>,
     pub choices: ::std::vec::Vec<TallySpecChoicesItem>,
     pub field: TallySpecField,
     #[serde(rename = "minTotal", skip_serializing_if = "::std::option::Option::is_none")]
@@ -28479,6 +29232,36 @@ impl ::std::str::FromStr for DiagnosticFixKind {
         )
     }
 }
+impl DiagnosticLimitUnit {
+    /// The value as it travels on the wire.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Bytes => "bytes",
+            Self::Count => "count",
+            Self::Unknown(value) => value.as_str(),
+        }
+    }
+}
+impl ::std::fmt::Display for DiagnosticLimitUnit {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+impl ::std::str::FromStr for DiagnosticLimitUnit {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        Ok(
+            match value {
+                "bytes" => Self::Bytes,
+                "count" => Self::Count,
+                other => Self::Unknown(other.to_string()),
+            },
+        )
+    }
+}
 impl DiagnosticPhase {
     /// The value as it travels on the wire.
     #[must_use]
@@ -29197,6 +29980,38 @@ impl ::std::str::FromStr for LivePushParamsMode {
         )
     }
 }
+impl OwnerLinkInfoAuthoring {
+    /// The value as it travels on the wire.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Full => "full",
+            Self::Browser => "browser",
+            Self::Off => "off",
+            Self::Unknown(value) => value.as_str(),
+        }
+    }
+}
+impl ::std::fmt::Display for OwnerLinkInfoAuthoring {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+impl ::std::str::FromStr for OwnerLinkInfoAuthoring {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        Ok(
+            match value {
+                "full" => Self::Full,
+                "browser" => Self::Browser,
+                "off" => Self::Off,
+                other => Self::Unknown(other.to_string()),
+            },
+        )
+    }
+}
 impl PackFileChangeAction {
     /// The value as it travels on the wire.
     #[must_use]
@@ -29597,6 +30412,38 @@ impl ::std::str::FromStr for RelayRunEndStatus {
         )
     }
 }
+impl RemoteLinkAuthoring {
+    /// The value as it travels on the wire.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Full => "full",
+            Self::Browser => "browser",
+            Self::Off => "off",
+            Self::Unknown(value) => value.as_str(),
+        }
+    }
+}
+impl ::std::fmt::Display for RemoteLinkAuthoring {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+impl ::std::str::FromStr for RemoteLinkAuthoring {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        Ok(
+            match value {
+                "full" => Self::Full,
+                "browser" => Self::Browser,
+                "off" => Self::Off,
+                other => Self::Unknown(other.to_string()),
+            },
+        )
+    }
+}
 impl RemoteLinkState {
     /// The value as it travels on the wire.
     #[must_use]
@@ -29696,6 +30543,68 @@ impl ::std::str::FromStr for RespondentStatus {
                 "not-opened" => Self::NotOpened,
                 "drafting" => Self::Drafting,
                 "submitted" => Self::Submitted,
+                other => Self::Unknown(other.to_string()),
+            },
+        )
+    }
+}
+impl ResultCommentAnchorContextKind {
+    /// The value as it travels on the wire.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Tab => "tab",
+            Self::Details => "details",
+            Self::Named => "named",
+            Self::Unknown(value) => value.as_str(),
+        }
+    }
+}
+impl ::std::fmt::Display for ResultCommentAnchorContextKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+impl ::std::str::FromStr for ResultCommentAnchorContextKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        Ok(
+            match value {
+                "tab" => Self::Tab,
+                "details" => Self::Details,
+                "named" => Self::Named,
+                other => Self::Unknown(other.to_string()),
+            },
+        )
+    }
+}
+impl ResultCommentAnchorStableKind {
+    /// The value as it travels on the wire.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Field => "field",
+            Self::Anchor => "anchor",
+            Self::Unknown(value) => value.as_str(),
+        }
+    }
+}
+impl ::std::fmt::Display for ResultCommentAnchorStableKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+impl ::std::str::FromStr for ResultCommentAnchorStableKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        Ok(
+            match value {
+                "field" => Self::Field,
+                "anchor" => Self::Anchor,
                 other => Self::Unknown(other.to_string()),
             },
         )
@@ -29942,6 +30851,68 @@ impl ::std::str::FromStr for ReviewAnchorAppearance {
             match value {
                 "light" => Self::Light,
                 "dark" => Self::Dark,
+                other => Self::Unknown(other.to_string()),
+            },
+        )
+    }
+}
+impl ReviewAnchorContextKind {
+    /// The value as it travels on the wire.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Tab => "tab",
+            Self::Details => "details",
+            Self::Named => "named",
+            Self::Unknown(value) => value.as_str(),
+        }
+    }
+}
+impl ::std::fmt::Display for ReviewAnchorContextKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+impl ::std::str::FromStr for ReviewAnchorContextKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        Ok(
+            match value {
+                "tab" => Self::Tab,
+                "details" => Self::Details,
+                "named" => Self::Named,
+                other => Self::Unknown(other.to_string()),
+            },
+        )
+    }
+}
+impl ReviewAnchorStableKind {
+    /// The value as it travels on the wire.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Field => "field",
+            Self::Anchor => "anchor",
+            Self::Unknown(value) => value.as_str(),
+        }
+    }
+}
+impl ::std::fmt::Display for ReviewAnchorStableKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+impl ::std::str::FromStr for ReviewAnchorStableKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        Ok(
+            match value {
+                "field" => Self::Field,
+                "anchor" => Self::Anchor,
                 other => Self::Unknown(other.to_string()),
             },
         )

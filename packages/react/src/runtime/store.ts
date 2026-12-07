@@ -1,17 +1,17 @@
 /**
- * The client runtime's store (INTERFACES §2.3; D22, D52, D110; IN-01 to IN-04): one per page. It
+ * The client runtime's store: one per page. It
  * holds what the gateway says each field is, the viewer's edits it hasn't confirmed, and the
  * mounted fields, and hooks read it through `useSyncExternalStore`.
  *
  * - **Edits** show at once, are journaled in IndexedDB at once, and are sent after a short
- *   debounce, or at once on blur, when the page is hidden or closed, and before a submit (IN-02).
+ *   debounce, or at once on blur, when the page is hidden or closed, and before a submit.
  * - **Bases.** Each edit remembers the revision the field had when the viewer made it, so the
  *   gateway turns an edit made over a change the viewer never saw into a conflict, never a silent
- *   overwrite (D22). The page's own answers move a field's revision; another writer's change moves
+ *   overwrite. The page's own answers move a field's revision; another writer's change moves
  *   it only when the event stream delivers it, in order.
  * - **Conflicts** keep both values: the viewer's (mine) stays shown until they keep it or take
  *   theirs (FAILURE_MODEL §5).
- * - **Offline**, mutations stay in the journal with their IDs and replay in order (IN-04); a tab
+ * - **Offline**, mutations stay in the journal with their IDs and replay in order; a tab
  *   that closed with unsent edits leaves them for the next page of the artifact to adopt.
  * - **Tabs** converge through the event stream; a BroadcastChannel only shortens the delay.
  */
@@ -39,7 +39,7 @@ import { ServerClient } from "./server-client.ts";
 import { TeamClient } from "./team.ts";
 import { NetworkError, type Transport } from "./transport.ts";
 
-/** How long the page waits after the last edit before it saves (INTERFACES §2.3). */
+/** How long the page waits after the last edit before it saves. */
 export const SAVE_DEBOUNCE_MS = 400;
 
 /** How long a submit waits for the event stream to reach the page's own last save. */
@@ -64,7 +64,7 @@ interface ServerField {
   readonly revision: number;
   readonly deleted: boolean;
   readonly updatedBy?: Actor;
-  /** When it was written last (D168: attribution says who and when). */
+  /** When it was written last: attribution says who and when. */
   readonly updatedAt?: string;
 }
 
@@ -85,15 +85,15 @@ export interface Registration {
   readonly label?: string;
   readonly required?: boolean;
   readonly sensitive?: boolean;
-  /** The options its value is chosen from (KT-05). */
+  /** The options its value is chosen from. */
   readonly options?: readonly FieldOption[];
   /** The validation message of its current value, if any. */
   readonly error?: string;
-  /** The hook that named it, for `verify`'s field-ID checks (D138): `useField` unless stated. */
+  /** The hook that named it, for `verify`'s field-ID checks: `useField` unless stated. */
   readonly hook?: string;
 }
 
-/** The page's save state (D47): what the shell's rail and `FieldMeta.save` show. */
+/** The page's save state: what the shell's rail and `FieldMeta.save` show. */
 export type PageSave = "saved" | "saving" | "offline" | "conflict";
 
 /** Where the runtime runs and what it may do. */
@@ -103,7 +103,7 @@ export type RuntimeMode =
   /** No gateway (a static export, a page opened outside its shell): values stay in this browser. */
   | "local";
 
-/** The submission state `useSubmit` reports (INTERFACES §2.3). */
+/** The submission state `useSubmit` reports. */
 export type SubmitState =
   | "open"
   | "submitting"
@@ -120,13 +120,13 @@ export interface StoreOptions {
   readonly transport?: Transport;
   /** The journal of unconfirmed edits. */
   readonly journal: Journal;
-  /** The view this page is, in live mode (D104). */
+  /** The view this page is, in live mode. */
   readonly view?: ViewContext;
-  /** The link's scopes (D97): without `draft` the page saves nothing. */
+  /** The link's scopes: without `draft` the page saves nothing. */
   readonly scopes?: readonly string[];
   /**
    * The viewer the page acts as, from its frame session, before the first snapshot: an edit made
-   * before it arrives is journaled like any other (Claude review finding 4).
+   * before it arrives is journaled like any other.
    */
   readonly viewer?: Viewer;
   /** This tab's ID, unique per page load. */
@@ -139,14 +139,14 @@ export interface StoreOptions {
   readonly local?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   /**
    * What `local` mode's keys start with: `mostra.field.` by default, an export's own prefix so two
-   * exports opened from disk, which share an origin, never share answers (D185 item 7).
+   * exports opened from disk, which share an origin, never share answers.
    */
   readonly localPrefix?: string;
-  /** A snapshot's page: every field shows its value and takes no edit (D185 item 7). */
+  /** A snapshot's page: every field shows its value and takes no edit. */
   readonly readOnly?: boolean;
-  /** An export's live values, frozen (D185 item 8). */
+  /** An export's live values, frozen. */
   readonly frozenLive?: readonly LiveState[];
-  /** The same-browser latency path (D22); never a source of truth. */
+  /** The same-browser latency path; never a source of truth. */
   readonly channel?: (name: string) => BroadcastChannel | undefined;
   /** Timers, replaceable in tests. */
   readonly timers?: {
@@ -168,7 +168,7 @@ const DELIVERY_SEVERITY = { delivered: 0, pending: 1, rejected: 2, undeliverable
 
 /**
  * One submission's two accounts merged: each delivery as its latest change says, so an answer
- * built before newer events never takes the state back (Claude review finding 8).
+ * built before newer events never takes the state back.
  */
 function mergedSubmission(
   known: SubmissionSummary | undefined,
@@ -201,6 +201,49 @@ function same(a: unknown, b: unknown): boolean {
   return keysA.every((key) =>
     same((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
   );
+}
+
+/** Whether two declarations of a field say the same: its label, rules, options and message. */
+function sameDeclaration(a: Registration, b: Registration): boolean {
+  return (
+    a.label === b.label &&
+    a.required === b.required &&
+    a.sensitive === b.sensitive &&
+    a.error === b.error &&
+    (a.options === b.options || JSON.stringify(a.options) === JSON.stringify(b.options))
+  );
+}
+
+/**
+ * The declaration a field mounted several times goes by: its first mount's label and options,
+ * and every mount's rules, so a later mount's `required`, `sensitive` or validation message is
+ * never dropped (MT-09, the review of #341): required when any mount requires it, sensitive when
+ * any mount says so, and the first message any mount gives.
+ */
+function combined(mounts: Iterable<Registration>, initial: unknown): Registration {
+  let first: Registration | undefined;
+  let required = false;
+  let sensitive = false;
+  let error: string | undefined;
+  for (const mount of mounts) {
+    first ??= mount;
+    if (mount.required) required = true;
+    if (mount.sensitive) sensitive = true;
+    if (error === undefined && mount.error !== undefined) error = mount.error;
+  }
+  const {
+    required: _required,
+    sensitive: _sensitive,
+    error: _error,
+    ...rest
+  } = first as Registration;
+  return {
+    ...rest,
+    initial,
+    ...(required ? { required: true } : {}),
+    ...(sensitive ? { sensitive: true } : {}),
+    ...(error !== undefined ? { error } : {}),
+  };
 }
 
 /** Whether a required field's value counts as missing. */
@@ -236,7 +279,7 @@ export class Store {
   /** Delivery events for a submission not known yet (the stream may beat the submit's answer). */
   #earlyDeliveries: EventRecord[] = [];
   #submission: SubmissionSummary | undefined;
-  /** Whether a submission closed the viewer's draft (`once`, D106). */
+  /** Whether a submission closed the viewer's draft (`once`). */
   #closed = false;
 
   // What the page holds that the gateway hasn't confirmed.
@@ -250,9 +293,22 @@ export class Store {
   /** Mutations waiting for the network, in order. */
   readonly #queue: MutationEntry[] = [];
 
+  /** Stops hearing where the journal keeps edits (MT-09, #222). */
+  #stopJournalPlace: (() => void) | undefined;
+
   // Mounted fields.
-  readonly #registrations = new Map<FieldKey, { registration: Registration; count: number }>();
-  /** Who hears each mount and unmount: `verify`'s field probe (D138). */
+  /**
+   * The mounted fields, each with every mount that declared it: one ID used twice is one shared
+   * value. Its label and options are its first mount's, so two mounts that declare it differently
+   * never take turns overwriting it; its rules are every mount's (see {@link combined}).
+   */
+  readonly #registrations = new Map<
+    FieldKey,
+    { registration: Registration; readonly mounts: Map<object, Registration> }
+  >();
+  /** Fields whose two declarations disagree, already said on the console. */
+  readonly #misdeclared = new Set<FieldKey>();
+  /** Who hears each mount and unmount: `verify`'s field probe. */
   readonly #mountObservers = new Set<(registration: Registration, mounted: boolean) => void>();
 
   #ready = false;
@@ -272,16 +328,16 @@ export class Store {
   #catchUp: (() => void)[] = [];
   /**
    * Fields another writer changed whose new value the page hasn't got (a sensitive value isn't in
-   * events, D52): an edit of one is based on what the page last had, so it conflicts instead of
+   * events): an edit of one is based on what the page last had, so it conflicts instead of
    * overwriting, and a submit waits until a snapshot brings the value.
    */
   readonly #unknown = new Set<FieldKey>();
   #resyncing: Promise<void> | undefined;
   readonly #beforeSubmit = new Set<() => Promise<void>>();
   #stopStream: (() => void) | undefined;
-  /** Plain calls, action runs and live sources (WP-08), over the same transport and view. */
+  /** Plain calls, action runs and live sources, over the same transport and view. */
   readonly server: ServerClient;
-  /** The roster and presence (WP-31, D168), over the same transport and view. */
+  /** The roster and presence, over the same transport and view. */
   readonly team: TeamClient;
 
   constructor(options: StoreOptions) {
@@ -362,6 +418,8 @@ export class Store {
       this.#markReady();
       return;
     }
+    // Where edits are kept is part of what the page reports to its shell.
+    this.#stopJournalPlace = this.#options.journal.onPlace?.(() => this.#changed([]));
     const transport = this.#transport();
     this.#stopStream = transport.subscribe(undefined, {
       onSnapshot: (snapshot) => this.#applySnapshot(snapshot),
@@ -391,8 +449,18 @@ export class Store {
     }
   }
 
+  /**
+   * Where the page keeps edits it hasn't sent: on the device (the browser's store),
+   * only in memory (it didn't open in time, or can't), or still opening.
+   */
+  journalPlace(): "opening" | "device" | "memory" {
+    const journal = this.#options.journal;
+    return journal.place?.() ?? (journal.durable ? "device" : "memory");
+  }
+
   /** Stops the stream and timers (the page is going away, or a test ends). */
   stop(): void {
+    this.#stopJournalPlace?.();
     this.#stopStream?.();
     this.server.stop();
     this.team.stop();
@@ -418,7 +486,7 @@ export class Store {
     // A snapshot replaces a document the page knows no newer revision of. One that is older than
     // events already applied (a resync answered after the stream moved on) only adds what it
     // knows newer, field by field: the stream's cursor is past those events, so they would never
-    // come again (GPT review finding 11).
+    // come again.
     const load = (scope: FieldScope, document: StreamSnapshot["draft"]): boolean => {
       const revision = Number(document.revision);
       const replace = first || revision >= this.#seen[scope];
@@ -454,10 +522,18 @@ export class Store {
     this.#changed(touched);
     if (first) {
       this.#openChannel();
-      void this.#recoverJournal().finally(() => {
+      void this.#recoverInTurn().finally(() => {
         this.#markReady();
-        // Edits made before the first snapshot waited for it (Claude review finding 4).
+        // Edits made before the first snapshot waited for it.
         if (this.#pending.size > 0) this.#schedule();
+      });
+      // The browser's store opened after the page started: what closed tabs left
+      // in it is replayed then, as it would have been at the start.
+      void this.#options.journal.durableLater?.then((durable) => {
+        if (!durable) return;
+        void this.#recoverInTurn().finally(() => {
+          if (this.#pending.size > 0) this.#schedule();
+        });
       });
     }
   }
@@ -490,7 +566,7 @@ export class Store {
           const current = this.#server.get(key);
           if (current && current.revision >= revision) continue;
           if (change.sensitive && !change.deleted) {
-            // A sensitive value isn't in events (D52): the page's own value is known, another
+            // A sensitive value isn't in events: the page's own value is known, another
             // writer's comes with a fresh snapshot.
             const mine = this.#sending.get(key);
             if (ownMutation && mine) {
@@ -503,7 +579,7 @@ export class Store {
               });
             } else {
               // The page still shows the old value: until the snapshot brings the new one, an
-              // edit conflicts and a submit waits (GPT review finding 4).
+              // edit conflicts and a submit waits.
               this.#unknown.add(key);
               resync = true;
             }
@@ -527,7 +603,7 @@ export class Store {
           // the snapshot carries it whole, with its deliveries.
           resync = true;
         } else if (!own && this.view?.policy.policy === "once") {
-          // Under `once` for the whole artifact anyone's submission closes the draft (D106).
+          // Under `once` for the whole artifact anyone's submission closes the draft.
           if (this.view.policy.scope !== "per-viewer") {
             this.#closed = true;
             this.#submitState = "closed";
@@ -589,7 +665,7 @@ export class Store {
     return this.#conflicts.get(key);
   }
 
-  /** Who last wrote the field (artifact state, D63). */
+  /** Who last wrote the field (artifact state). */
   updatedBy(key: FieldKey): Actor | undefined {
     return this.#server.get(key)?.updatedBy;
   }
@@ -612,7 +688,7 @@ export class Store {
     return scope === "artifact" || !this.#closed;
   }
 
-  /** Whether the link may submit (D97): its `submit` scope. */
+  /** Whether the link may submit: its `submit` scope. */
   canSubmit(): boolean {
     return this.#options.scopes === undefined || this.#options.scopes.includes("submit");
   }
@@ -621,7 +697,7 @@ export class Store {
     return this.#options.scopes === undefined || this.#options.scopes.includes("draft");
   }
 
-  /** The field's save state (INTERFACES §2.3). */
+  /** The field's save state. */
   save(key: FieldKey): "saved" | "saving" | "offline" | "conflict" | "readonly" {
     if (this.mode === "local") return "readonly";
     if (this.#conflicts.has(key)) return "conflict";
@@ -673,33 +749,61 @@ export class Store {
 
   // ── Mounted fields ─────────────────────────────────────────────────────────────────────
 
-  /** Registers a mounted field; returns the function that unregisters it. */
-  register(registration: Registration): () => void {
+  /**
+   * Registers a mounted field; returns the function that unregisters it. `mount` names the mount
+   * (a hook's own handle), so its later {@link updateRegistration} changes only its own declaration;
+   * a field mounted twice is one value, declared by its first mount.
+   */
+  register(registration: Registration, named?: object): () => void {
+    const mount = named ?? {};
     const key = fieldKey(registration.scope, registration.id);
     const existing = this.#registrations.get(key);
     if (existing) {
-      existing.count += 1;
-      existing.registration = { ...registration, initial: existing.registration.initial };
-    } else this.#registrations.set(key, { registration, count: 1 });
+      this.#checkSameDeclaration(key, existing.registration, registration);
+      existing.mounts.set(mount, registration);
+      existing.registration = combined(existing.mounts.values(), existing.registration.initial);
+    } else {
+      this.#registrations.set(key, { registration, mounts: new Map([[mount, registration]]) });
+    }
     for (const observer of this.#mountObservers) observer(registration, true);
     this.#changed([key]);
     let released = false;
     return () => {
       const entry = this.#registrations.get(key);
-      if (!entry) return;
       if (!released) {
         released = true;
         for (const observer of this.#mountObservers) observer(registration, false);
       }
-      entry.count -= 1;
-      if (entry.count <= 0) this.#registrations.delete(key);
+      if (!entry?.mounts.delete(mount)) return;
+      if (entry.mounts.size === 0) this.#registrations.delete(key);
+      else entry.registration = combined(entry.mounts.values(), entry.registration.initial);
       this.#changed([key]);
     };
   }
 
   /**
+   * Says on the console, once per field, that one field ID is declared two ways the page can't
+   * share one value between: another initial type, or another hook. It names the ID and both
+   * declarations, so an agent finds it at once; verify reports it as well
+   * (`MOSTRA_FIELD_DUPLICATE_ID`).
+   */
+  #checkSameDeclaration(key: FieldKey, first: Registration, second: Registration): void {
+    if (this.#misdeclared.has(key)) return;
+    const kind = (value: unknown): string =>
+      value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
+    const hook = (registration: Registration): string => registration.hook ?? "useField";
+    if (kind(first.initial) === kind(second.initial) && hook(first) === hook(second)) return;
+    this.#misdeclared.add(key);
+    const place = (registration: Registration): string =>
+      `${hook(registration)}(${JSON.stringify(registration.id)}, ${kind(registration.initial)})${registration.label !== undefined ? ` labelled ${JSON.stringify(registration.label)}` : ""}`;
+    console.error(
+      `Mostra: the field ${JSON.stringify(first.id)} is declared twice in different ways: ${place(first)} and ${place(second)}. One ID is one stored value; give each its own ID, or declare both the same way to share it.`,
+    );
+  }
+
+  /**
    * Hears every field mount and unmount, with the registration as the hook gave it; returns the
-   * function that stops. `verify`'s field probe uses it (D138). @internal
+   * function that stops. `verify`'s field probe uses it. @internal
    */
   observeMounts(observer: (registration: Registration, mounted: boolean) => void): () => void {
     this.#mountObservers.add(observer);
@@ -709,7 +813,7 @@ export class Store {
   /**
    * Tells the mount observers about a field a hook reads and writes without registering it
    * (`useChoice`'s choice field): `verify`'s field probe hears it, and nothing else changes, so
-   * no default is written for it (D110). Returns the function that announces its unmount.
+   * no default is written for it. Returns the function that announces its unmount.
    */
   announceMount(registration: Registration): () => void {
     if (this.#mountObservers.size === 0) return () => undefined;
@@ -722,20 +826,23 @@ export class Store {
     };
   }
 
-  /** Updates a mounted field's options or validation message. */
-  updateRegistration(registration: Registration): void {
+  /**
+   * Updates a mounted field's options or validation message: the declaration of `mount`, the handle
+   * it was registered with (without one, the field's only mount). The field goes by its first
+   * mount's label and options and every mount's rules ({@link combined}), so a second mount's own
+   * label or options change nothing anyone reads, and two mounts never take turns changing it,
+   * which looped a page that used one ID twice.
+   */
+  updateRegistration(registration: Registration, mount?: object): void {
     const key = fieldKey(registration.scope, registration.id);
     const entry = this.#registrations.get(key);
     if (!entry) return;
-    const next = { ...registration, initial: entry.registration.initial };
-    if (
-      entry.registration.label === next.label &&
-      entry.registration.required === next.required &&
-      entry.registration.sensitive === next.sensitive &&
-      entry.registration.options === next.options &&
-      entry.registration.error === next.error
-    )
-      return;
+    const handle =
+      mount ?? (entry.mounts.size === 1 ? entry.mounts.keys().next().value : undefined);
+    if (handle === undefined || !entry.mounts.has(handle)) return;
+    entry.mounts.set(handle, registration);
+    const next = combined(entry.mounts.values(), entry.registration.initial);
+    if (sameDeclaration(entry.registration, next)) return;
     entry.registration = next;
     this.#changed([key]);
   }
@@ -745,7 +852,7 @@ export class Store {
     return [...this.#registrations.values()].map((entry) => entry.registration);
   }
 
-  /** What blocks a submit now (INTERFACES §2.3): required, invalid and conflicting fields. */
+  /** What blocks a submit now: required, invalid and conflicting fields. */
   blockers(): SubmitBlocker[] {
     const blockers: SubmitBlocker[] = [];
     for (const [key, { registration }] of this.#registrations) {
@@ -883,7 +990,7 @@ export class Store {
 
   /**
    * Sends every edit now and waits for the answers. `keepalive` is for `pagehide`: the requests
-   * outlive the page, and the journal keeps whatever they don't deliver (IN-02).
+   * outlive the page, and the journal keeps whatever they don't deliver.
    */
   async flush(options: { readonly keepalive?: boolean } = {}): Promise<FlushOutcome> {
     // Nothing is sent before the first snapshot: an edit's base must be a revision the page saw.
@@ -902,7 +1009,7 @@ export class Store {
     const groups = new Map<string, PendingEntry[]>();
     for (const [, entry] of ready) {
       // Each edit goes out as the view it was made in (an adopted tab's may be another version's),
-      // so its version and causation name what showed it (Claude review finding 12).
+      // so its version and causation name what showed it.
       const group = `${entry.scope}\u0000${entry.base}\u0000${entry.viewId}`;
       const list = groups.get(group) ?? [];
       list.push(entry);
@@ -956,7 +1063,7 @@ export class Store {
   async #drain(keepalive: boolean): Promise<void> {
     if (keepalive) {
       // The page is closing: every request goes out now, outliving it.
-      // A hidden page may come back: each answered request leaves the queue (GPT review finding 9).
+      // A hidden page may come back: each answered request leaves the queue.
       for (const mutation of [...this.#queue]) {
         void this.#send(mutation, true)
           .then((outcome) => {
@@ -1138,8 +1245,7 @@ export class Store {
     }
     // The viewer's value stays as a held edit, shown as theirs to keep or drop. It keeps the
     // base it was made on, so a page that replays it from the journal meets the same conflict
-    // instead of writing over theirs; only `keepMine()` moves it to their revision (GPT review
-    // finding 1).
+    // instead of writing over theirs; only `keepMine()` moves it to their revision.
     const held: PendingEntry =
       later !== undefined
         ? later.base === null
@@ -1192,7 +1298,7 @@ export class Store {
         }
         break;
       case "MOSTRA_SUBMIT_ALREADY":
-        // A `once` submission closed the draft; these edits can't land (D106).
+        // A `once` submission closed the draft; these edits can't land.
         this.#closed = true;
         forget();
         this.#changed(this.#allKeys());
@@ -1224,8 +1330,7 @@ export class Store {
           at: Date.now(),
         };
         this.#pending.set(key, held);
-        // Journaled before the mutation is forgotten: the next page still has the value (GPT
-        // review finding 7).
+        // Journaled before the mutation is forgotten: the next page still has the value.
         void this.#options.journal.putPending(held).catch(() => undefined);
       }
       this.#refused.set(key, { code, message });
@@ -1239,8 +1344,19 @@ export class Store {
 
   /**
    * Replays what earlier pages left: this tab's entries (none on a fresh load) and those of tabs
-   * that are gone, mutations first in their order, then pending edits (IN-02, IN-04).
+   * that are gone, mutations first in their order, then pending edits.
    */
+  #recoverInTurn(): Promise<void> {
+    // One recovery at a time (the review of #341): a second one, after the browser's store opened
+    // late, reads the journal only once the first has adopted what it found, so nothing a gone tab
+    // left is adopted, queued or promoted twice, with or without Web Locks.
+    this.#recovering = this.#recovering.then(() => this.#recoverJournal());
+    return this.#recovering;
+  }
+
+  /** The recovery in progress, which the next one waits for. */
+  #recovering: Promise<void> = Promise.resolve();
+
   #recoverJournal(): Promise<void> {
     const exclusive = this.#options.exclusive ?? (<T>(fn: () => Promise<T>) => fn());
     return exclusive(() => this.#adoptJournal()).catch(() => undefined);
@@ -1262,7 +1378,7 @@ export class Store {
     const mutations = contents.mutations.filter((entry) => gone.has(entry.tab));
     // Edits of one field left by several closed tabs: the newest stays an edit, the older ones
     // become mutations of their own, sent first, so each is saved or meets the others as a
-    // conflict; adopting them under this tab would otherwise keep only one (GPT review finding 6).
+    // conflict; adopting them under this tab would otherwise keep only one.
     const pending: PendingEntry[] = [];
     const newest = new Map<FieldKey, PendingEntry>();
     for (const entry of contents.pending
@@ -1347,7 +1463,7 @@ export class Store {
       for (const change of data.changes ?? []) {
         const key = fieldKey(data.scope, change.id);
         const current = this.#server.get(key);
-        // Only ever newer: the event stream stays the source of truth (D22).
+        // Only ever newer: the event stream stays the source of truth.
         if (current && current.revision >= data.revision) continue;
         this.#server.set(key, {
           value: change.value,
@@ -1364,7 +1480,7 @@ export class Store {
 
   // ── Submitting ─────────────────────────────────────────────────────────────────────────
 
-  /** The submission state (INTERFACES §2.3). */
+  /** The submission state. */
   submitState(): SubmitState {
     return this.#submitState;
   }
@@ -1380,11 +1496,6 @@ export class Store {
   }
 
   /**
-   * Gets the draft ready for a submit (D110, IN-02): writes the initial values of mounted viewer
-   * fields the gateway never stored, saves everything, waits until the event stream reached the
-   * page's own last save, and reports what still blocks.
-   */
-  /**
    * Adds a check that runs before every submit, either channel's: an adapter whose library
    * validates on its own schedule (react-hook-form validates on submit by default) runs its
    * validation here and updates its registrations, so the blockers are current. Returns the
@@ -1395,6 +1506,11 @@ export class Store {
     return () => this.#beforeSubmit.delete(check);
   }
 
+  /**
+   * Gets the draft ready for a submit: writes the initial values of mounted viewer
+   * fields the gateway never stored, saves everything, waits until the event stream reached the
+   * page's own last save, and reports what still blocks.
+   */
   async prepareSubmit(): Promise<{
     readonly revision: number;
     readonly unsaved: boolean;
@@ -1424,8 +1540,7 @@ export class Store {
     if (this.#seen.viewer < flushed.revision) {
       // The page's own saves landed, but its stream hasn't shown everything up to them: another
       // writer may have changed a field in between. It names only what it has shown, which the
-      // gateway refuses as moved, and fetches the rest, so the viewer sees it and submits again
-      // (FAILURE_MODEL §4; Claude review finding 3).
+      // gateway refuses as moved, and fetches the rest, so the viewer sees it and submits again.
       void this.#resync();
       return { revision: this.#seen.viewer, unsaved: this.unsaved(), blockers: this.blockers() };
     }
@@ -1454,7 +1569,7 @@ export class Store {
   }
 
   /**
-   * Submits through the artifact channel (D40), where the view allows it: prepares the draft,
+   * Submits through the artifact channel, where the view allows it: prepares the draft,
    * refuses with `MOSTRA_SUBMIT_BLOCKED` while a field blocks, and submits the revision the
    * viewer saw.
    */
@@ -1504,7 +1619,7 @@ export class Store {
         channel: "artifact",
       });
       this.#adoptSubmission(submission, false);
-      // The page sees the submission, and a closed draft, at once (IN-13).
+      // The page sees the submission, and a closed draft, at once.
       this.#changed(this.#allKeys());
       return submission;
     } catch (error) {
@@ -1524,7 +1639,7 @@ export class Store {
     }
   }
 
-  /** Raises a signal for the host's attention (IN-09). */
+  /** Raises a signal for the host's attention. */
   async signal(name: string, payload?: unknown): Promise<void> {
     if (this.mode === "local") throw targetUnavailable("Sending a signal");
     if (!SIGNAL_NAME_PATTERN.test(name) || name === "submit") {
@@ -1549,8 +1664,7 @@ export class Store {
   #adoptSubmission(incoming: SubmissionSummary, fromSnapshot: boolean): void {
     const submission = mergedSubmission(this.#submission, incoming);
     this.#submission = submission;
-    // Delivery events the stream brought before this submission was known (Claude review
-    // finding 8): applied now, so the state never goes back.
+    // Delivery events the stream brought before this submission was known: applied now, so the state never goes back.
     const early = this.#earlyDeliveries.filter(
       (event) => (event.payload as { submissionId?: string }).submissionId === submission.id,
     );
@@ -1680,7 +1794,7 @@ function worst(
   return result;
 }
 
-/** The submission's state as the viewer sees it (IN-13, D47). */
+/** The submission's state as the viewer sees it. */
 export function deliveryState(submission: SubmissionSummary): SubmitState {
   const deliveries = submission.deliveries ?? [];
   if (submission.delivery === "undeliverable" || submission.delivery === "rejected") {

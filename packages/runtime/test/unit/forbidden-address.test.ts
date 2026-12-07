@@ -3,7 +3,7 @@
  * private, loopback, link-local and metadata address, in every way IPv4 and IPv6 write it.
  */
 import { describe, expect, it } from "vitest";
-import { forbiddenAddress } from "../../src/server/oauth-clients.ts";
+import { forbiddenAddress } from "../../src/net/index.ts";
 
 describe("addresses no metadata document comes from", () => {
   it("refuses loopback, private, link-local and metadata addresses in every form", () => {

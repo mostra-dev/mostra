@@ -21,6 +21,15 @@ imports nothing but `zod` (tools/package-map.ts).
   child-process messaging and the shell bridge. It has no batches in revision `2026-10-10`, no I/O
   and no Node built-ins, and its size is gated (`size-limit`). Errors always carry a diagnostic in
   `error.data`.
+- **The shell's side of the bridge has a budget (D189 item 9).** `connectBridge` with `budgetMs`
+  (the shell's default `BRIDGE_SHELL_BUDGET_MS`, 250 ms a second, after a burst of
+  `BRIDGE_SHELL_BURST_MS`, 1 s, so a page's load is read at once) reads over-budget messages in a
+  later second, unread until then and in order, up to `BRIDGE_HELD_MAX` (past it, the newest are
+  dropped, `over-budget`): a browser builds a message's data only when it is read, so a flood costs
+  nothing it holds back; a message from a window that isn't its peer costs
+  nothing. `schedule` and `now` are the timers and clock, for tests. The artifact's
+  side has none. The clock is `globalThis.performance` or `Date.now`: the package has no platform
+  types.
 - **ID forms (INTERFACES §1).** IDs are opaque `<prefix>_<body>` strings; callers validate them and
   never read meaning from the body.
 
@@ -31,7 +40,9 @@ imports nothing but `zod` (tools/package-map.ts).
   §18.6, D167): the ports, the server handle, their schemas, `OPERATOR_REVISION`,
   `OPERATOR_TIME_LIMITS` and `defineOperator`; since WP-31 the `invitations` port and its
   `Invitation` (D168 item 9); since MT-03 `LimitQuery.versionId`, the `bytes.held` counter and
-  `IdentityProvider.verifies` (D169). An operating layer imports nothing else of Mostra,
+  `IdentityProvider.verifies` (D169); since MT-08 `Invitation.sender.handle`, `LimitQuery.outputDigest`, `OperatorRefusal`
+  (a delivery refused for good is set aside) and the handle's optional `setAside` and `redeliver`
+  (D189 item 11). An operating layer imports nothing else of Mostra,
   so it imports nothing with I/O and evolves additively under its own report,
   `etc/protocol-operator.api.md` (`mostra-tools.apiReports` in `package.json` names each subpath
   with a report; the `mostra` key belongs to plugins, D172).

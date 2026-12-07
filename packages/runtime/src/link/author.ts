@@ -12,11 +12,12 @@
  */
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { defaultWorkspaceRoot, localWorkspace } from "@mostra/mcp";
 import {
   ARTIFACT_PROGRESS,
   ArtifactId,
+  type AuthoringMode,
   artifactCreateMethod,
   artifactGetMethod,
   artifactPublishMethod,
@@ -31,6 +32,7 @@ import {
 import * as z from "zod";
 import type { Environment, Log } from "../log.ts";
 import { attachInProcess, type ProtocolServer } from "../protocol-server/index.ts";
+import { PAGE_CODE_ATTRIBUTE } from "../publish/index.ts";
 
 /** What the owner's authoring needs. */
 export interface OwnerAuthorOptions {
@@ -46,7 +48,16 @@ export interface OwnerAuthorOptions {
    * Renders a review comment's crop of a version this home holds, from the answers a hosted home
    * sends (WP-20, D183 item 4), keeping it in this home's blobs too. Absent: crops are refused.
    */
-  readonly crop?: (request: OwnerCropRequest) => Promise<{
+  readonly crop?: (
+    request: OwnerCropRequest,
+    how: {
+      /**
+       * The page's own code reaches only the public internet while it is drawn: the crop is for a
+       * machine an operator's key links (MT-08).
+       */
+      readonly confined: boolean;
+    },
+  ) => Promise<{
     readonly png: Uint8Array;
     readonly width: number;
     readonly height: number;
@@ -109,13 +120,46 @@ const CropRequest = z.object({
     .optional(),
 });
 
-export type OwnerAuthor = (server: string, params: unknown) => Promise<unknown>;
+/**
+ * How a relayed authoring request runs here (MT-08): `full`, the page's code and all, or `browser`,
+ * where nothing the page brings runs outside a browser.
+ */
+export type AuthorMode = Exclude<AuthoringMode, "off">;
+
+export type OwnerAuthor = (server: string, params: unknown, mode: AuthorMode) => Promise<unknown>;
+
+/**
+ * The relayed methods a link answers without its owner having turned authoring on (MT-08): a
+ * comment's crop of a page this machine already shares to that server, rendered with no server
+ * code. Every other method builds, verifies, publishes or reads a chat app's workspace here.
+ */
+export const AUTHOR_METHODS_WITHOUT_AUTHORING: ReadonlySet<string> = new Set(["review/crop"]);
 
 /** The eight bytes every PNG file starts with. */
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 function outside(message: string): RpcError {
   return new RpcError(createDiagnostic("MOSTRA_ARTIFACT_PATH_INVALID", { message }));
+}
+
+/**
+ * Where `path` really is: the real path of its deepest ancestor that exists, with the rest of the
+ * path (not made yet) after it. A link anywhere along the existing part is followed, so a directory
+ * not made yet can't be placed outside a root through a link inside it (MT-08).
+ */
+function realOfDeepestExisting(path: string): string {
+  const rest: string[] = [];
+  let at = path;
+  for (;;) {
+    try {
+      return join(realpathSync.native(at), ...rest.reverse());
+    } catch {
+      const parent = dirname(at);
+      if (parent === at) return path;
+      rest.push(basename(at));
+      at = parent;
+    }
+  }
 }
 
 /** Whether `inner` is `outer` or inside it. */
@@ -127,28 +171,33 @@ function within(outer: string, inner: string): boolean {
 /** Creates the owner's answer to relayed authoring. */
 export function createOwnerAuthor(options: OwnerAuthorOptions): OwnerAuthor {
   const configured = options.env["MOSTRA_MCP_WORKSPACE"];
-  const root = resolve(
-    configured !== undefined && configured !== "" ? configured : defaultWorkspaceRoot(),
-  );
-  const workspace = localWorkspace(root);
+  /**
+   * Where each mode's authoring keeps its files (MT-08). `full`, on a person's own machine, uses
+   * the workspace `mostra mcp` uses there. `browser`, on a machine an operator's key links, uses
+   * one inside this home, never one beside it: homes the operator runs side by side on one machine
+   * never share a workspace, whatever environment it gives them.
+   */
+  const spaces = {
+    full: resolve(
+      configured !== undefined && configured !== "" ? configured : defaultWorkspaceRoot(),
+    ),
+    browser: join(options.home, "workspace"),
+  } as const;
+  const workspaces = {
+    full: localWorkspace(spaces.full),
+    browser: localWorkspace(spaces.browser),
+  } as const;
   const verifyCache = join(options.home, "cache", "verify");
 
-  /** A directory the relay names, inside the workspace or refused. */
-  const dirOf = (dir: unknown): string => {
+  /** A directory the relay names, inside the mode's workspace or refused. */
+  const dirOf = (mode: AuthorMode, dir: unknown): string => {
     if (typeof dir !== "string" || dir === "") throw outside("Name an artifact's directory.");
-    const absolute = isAbsolute(dir) ? resolve(dir) : workspace.resolveDir(dir);
-    let real = absolute;
-    try {
-      real = realpathSync.native(absolute);
-    } catch {
-      // A directory not made yet is judged by its name.
-    }
-    let base = root;
-    try {
-      base = realpathSync.native(root);
-    } catch {
-      // The workspace not made yet: no real path to compare against beyond its name.
-    }
+    const root = spaces[mode];
+    const absolute = isAbsolute(dir) ? resolve(dir) : workspaces[mode].resolveDir(dir);
+    // A directory not made yet is judged by where its deepest existing ancestor really is: a link
+    // the owner keeps inside the workspace can't carry a new directory outside it (MT-08).
+    const real = realOfDeepestExisting(absolute);
+    const base = realOfDeepestExisting(root);
     if (!within(root, absolute) || !within(base, real)) {
       throw outside(
         `A chat host's authoring stays inside this machine's Mostra workspace (${root}); ${dir} is outside it.`,
@@ -157,8 +206,16 @@ export function createOwnerAuthor(options: OwnerAuthorOptions): OwnerAuthor {
     return absolute;
   };
 
-  /** One call on this home's protocol server, in a session of its own. */
+  /** Whether a path (an artifact's source) lies inside the mode's workspace, where it really is. */
+  const insideWorkspace = (mode: AuthorMode, path: string): boolean =>
+    within(realOfDeepestExisting(spaces[mode]), realOfDeepestExisting(resolve(path)));
+
+  /**
+   * One call on this home's protocol server, in a session of its own. A `browser` session carries
+   * its mode, so verify, publish and create run nothing the page brings outside a browser (MT-08).
+   */
   const local = async <P, R>(
+    mode: AuthorMode,
     method: { readonly method: string } & Parameters<
       Awaited<ReturnType<typeof attachInProcess>>["client"]["peer"]["call"]
     >[0],
@@ -176,7 +233,7 @@ export function createOwnerAuthor(options: OwnerAuthorOptions): OwnerAuthor {
     const { client } = await attachInProcess(
       protocol,
       { name: "mostra-remote-author", version: options.runtimeVersion },
-      {},
+      mode === "browser" ? { [PAGE_CODE_ATTRIBUTE]: "browser" } : {},
       5000,
       listen,
     );
@@ -187,30 +244,34 @@ export function createOwnerAuthor(options: OwnerAuthorOptions): OwnerAuthor {
     }
   };
 
-  return async (server, raw) => {
+  return async (server, raw, mode) => {
     const { method, params } = portRelayAuthorMethod.params.parse(raw);
     const given = (params ?? {}) as Record<string, unknown>;
-    options.log.info("link.author", { server, method });
+    const workspace = workspaces[mode];
+    options.log.info("link.author", { server, method, mode });
     switch (method) {
       case "workspace/root":
-        return root;
+        return spaces[mode];
       case "workspace/allocate":
         return workspace.allocateDir(
           typeof given["title"] === "string" ? given["title"] : undefined,
         );
       case "workspace/read": {
-        const content = await workspace.read(dirOf(given["dir"]), String(given["path"] ?? ""));
+        const content = await workspace.read(
+          dirOf(mode, given["dir"]),
+          String(given["path"] ?? ""),
+        );
         return content === undefined ? {} : { content: Buffer.from(content).toString("base64") };
       }
       case "workspace/fingerprint": {
         // The owner's files are the source a relayed verify runs on (#157, Opus 6, Fable 4).
-        const fingerprint = await workspace.fingerprint?.(dirOf(given["dir"]));
+        const fingerprint = await workspace.fingerprint?.(dirOf(mode, given["dir"]));
         return fingerprint === undefined ? {} : { fingerprint };
       }
       case "workspace/apply": {
         const write = Array.isArray(given["write"]) ? given["write"] : [];
         const deletes = Array.isArray(given["delete"]) ? given["delete"] : [];
-        return workspace.apply(dirOf(given["dir"]), {
+        return workspace.apply(dirOf(mode, given["dir"]), {
           write: write.map((file) => {
             const entry = file as { path?: unknown; content?: unknown };
             return {
@@ -226,7 +287,11 @@ export function createOwnerAuthor(options: OwnerAuthorOptions): OwnerAuthor {
         const request = CropRequest.safeParse(given);
         if (!request.success || options.crop === undefined) return {};
         if (!options.hostedOn(request.data.artifactId).includes(server)) return {};
-        const cropped = await options.crop(request.data as OwnerCropRequest);
+        // On a machine an operator's key links, the page's own code reaches only the public
+        // internet while it is drawn (MT-08).
+        const cropped = await options.crop(request.data as OwnerCropRequest, {
+          confined: mode === "browser",
+        });
         return {
           png: Buffer.from(cropped.png).toString("base64"),
           width: cropped.width,
@@ -261,17 +326,35 @@ export function createOwnerAuthor(options: OwnerAuthorOptions): OwnerAuthor {
         }
       }
       case "artifact/create":
-        return local(artifactCreateMethod, { ...given, dir: dirOf(given["dir"]) });
+        return local(mode, artifactCreateMethod, { ...given, dir: dirOf(mode, given["dir"]) });
       case "artifact/get": {
         // The relay asks which artifact a directory is; it learns that and its title, never this
         // home's own links (their secrets open its local pages) or anything else of the artifact.
         const artifact = given["artifact"] as { path?: unknown; artifactId?: unknown } | undefined;
-        const detail = await local<object, { id: string; title: string }>(artifactGetMethod, {
-          artifact:
-            artifact?.path !== undefined
-              ? { path: dirOf(artifact.path) }
+        const byPath = artifact?.path !== undefined;
+        const detail = await local<object, { id: string; title: string; source?: string }>(
+          mode,
+          artifactGetMethod,
+          {
+            artifact: byPath
+              ? { path: dirOf(mode, artifact.path) }
               : { artifactId: String(artifact?.artifactId ?? "") },
-        });
+          },
+        );
+        // By ID, only an artifact the chat app could reach anyway: one in the workspace, or one
+        // this machine shares to that server. Any other is answered as an unknown one (MT-08).
+        if (
+          !byPath &&
+          !options.hostedOn(detail.id).includes(server) &&
+          !(detail.source !== undefined && insideWorkspace(mode, detail.source))
+        ) {
+          throw new RpcError(
+            // The answer an unknown ID gets: whether it exists here isn't told.
+            createDiagnostic("MOSTRA_ARTIFACT_NOT_FOUND", {
+              message: `No artifact ${String(artifact?.artifactId ?? "")} was published in this home.`,
+            }),
+          );
+        }
         return { id: detail.id, title: detail.title };
       }
       case "artifact/verify": {
@@ -302,21 +385,23 @@ export function createOwnerAuthor(options: OwnerAuthorOptions): OwnerAuthor {
               }
             : undefined;
         return local(
+          mode,
           artifactVerifyMethod,
-          { ...given, source: { path: dirOf(source?.path) } },
+          { ...given, source: { path: dirOf(mode, source?.path) } },
           listen,
         );
       }
       case "artifact/publish": {
         const source = given["source"] as { path?: unknown } | undefined;
         const receipt = await local<object, { artifactId: string; url?: string; tokenId?: string }>(
+          mode,
           artifactPublishMethod,
-          { ...given, source: { path: dirOf(source?.path) } },
+          { ...given, source: { path: dirOf(mode, source?.path) } },
         );
         // A publish from a chat host also hosts the version on the server it came through
         // (D165 item 5): a first share there pushes it; once hosted, every publish is pushed.
         if (!options.hostedOn(receipt.artifactId).includes(server)) {
-          await local(shareStartMethod, {
+          await local(mode, shareStartMethod, {
             artifact: { artifactId: receipt.artifactId },
             via: "remote",
             server,

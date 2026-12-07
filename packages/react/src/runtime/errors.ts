@@ -1,6 +1,6 @@
 /**
  * Errors the client runtime throws: each carries the stable diagnostic code an artifact can switch
- * on (INTERFACES §13), and the diagnostic itself when the gateway sent one.
+ * on, and the diagnostic itself when the gateway sent one.
  */
 
 /** A diagnostic as the gateway sends it; only the fields the runtime reads. */
@@ -44,7 +44,7 @@ export class MostraError extends Error {
   }
 }
 
-/** `MOSTRA_TARGET_UNAVAILABLE`: what the delivery target can't do (a static export, D111). */
+/** `MOSTRA_TARGET_UNAVAILABLE`: what the delivery target can't do (a static export). */
 export function targetUnavailable(what: string): MostraError {
   return new MostraError(
     "MOSTRA_TARGET_UNAVAILABLE",

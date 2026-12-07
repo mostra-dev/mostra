@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Node graphs on React Flow 13 (`@xyflow/react`) in the page's theme (D26, D48): an agent gives the
+ * Node graphs on React Flow 13 (`@xyflow/react`) in the page's theme: an agent gives the
  * nodes and edges, and this draws them on a pannable, zoomable canvas whose nodes are the theme's
  * cards, whose edges and handles its rules, whose dots and controls its muted surfaces, in light
  * and dark (React Flow 13 follows the page's `color-scheme`). It fits the graph in view, and stays

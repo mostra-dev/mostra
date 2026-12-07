@@ -72,6 +72,9 @@ export const waitCommand: CommandDef = defineCommand({
   output: { type: "WaitResult", topic: "cli" },
   exits: [EXIT.failure, EXIT.stillWaiting],
   example: "wait ./sidebar-review --until submitted --timeout 30m",
+  notes: [
+    "For several people: --until submitted:all waits for everyone named with mostra roster add or share --respondent, and submitted:<N> for N answers.",
+  ],
   async run(context) {
     const until = flag(context, "until");
     if (until === undefined) throw usage('"mostra wait" needs --until, such as --until submitted.');

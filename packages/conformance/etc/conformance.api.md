@@ -550,6 +550,4 @@ export class Viewer {
     }): Promise<Answer>;
 }
 
-// (No @packageDocumentation comment for this package)
-
 ```

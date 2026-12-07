@@ -244,15 +244,18 @@ export default function Page() {
     expect(pinned(versionId)["@excalidraw/excalidraw"]).toBe(PINS.get("@excalidraw/excalidraw"));
     // With the kit's overrides: the lodash-es its Mermaid parser pins exactly, and the nanoid it
     // pins itself, have advisories, so the version installs the fixed releases the kit was checked
-    // with.
+    // with; and the Sass Excalidraw names but never imports isn't installed at all (MT-10).
     const lock = parseLock(
       readFileSync(join(home.home, "versions", versionId, "lock.yaml"), "utf8"),
     ).pnpm as string;
     expect(overridesOf(lock)).toEqual({
+      "@excalidraw/excalidraw>sass": "-",
+      "cross-spawn@<7.1.1": "^7.1.1",
       "lodash-es@4.17.21": "4.18.1",
       "nanoid@3.3.3": "3.3.20",
       "nanoid@4.0.2": "5.1.16",
     });
+    expect(pinnedPackages(lock).filter((pkg) => pkg.name === "sass")).toEqual([]);
     expect(pinnedPackages(lock).filter((pkg) => pkg.name === "lodash-es")).toEqual([
       { name: "lodash-es", version: "4.18.1" },
     ]);

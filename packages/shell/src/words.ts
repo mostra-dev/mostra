@@ -15,6 +15,16 @@ export const SAVE_WORDS: Readonly<
   conflict: "Changed elsewhere",
 };
 
+/**
+ * When the page's browser store didn't open within its bound, or can't be used (MT-09, #222):
+ * answers still reach the page as they are saved, but nothing keeps an unsent one on this device.
+ */
+export const JOURNAL_WORDS = {
+  memory: "This browser isn't keeping your answers on this device.",
+  memoryDetail:
+    "They're saved as you go: stay online until it says Draft saved before you close or reload.",
+} as const;
+
 /** The mark of a `mostra dev` preview (D140 item 12), shown as long as the view lasts. */
 export const DEV_WORDS = {
   preview: "Development preview, not published",
@@ -75,6 +85,8 @@ export const CONTROL_WORDS = {
   chosen: (label: string): string => `Chosen: ${label}`,
   confirm: "Submit",
   cancel: "Cancel",
+  /** The caption of words a page asked the shell to show, set apart from the shell's own (MT-08). */
+  fromPage: "From the page",
 } as const;
 
 /** Why the trusted Submit didn't go through, in plain words. */
@@ -125,6 +137,8 @@ export const BLOCKER_WORDS = {
       : reason === "invalid"
         ? "isn't valid yet"
         : "was changed elsewhere: keep yours or take theirs",
+  /** After the first ones the panel lists (MT-08): how many more need attention. */
+  more: (count: number): string => (count === 1 ? "and one more" : `and ${String(count)} more`),
 } as const;
 
 /**
@@ -194,9 +208,14 @@ export const ORPHAN_WORDS = {
  * text beside these, never as markup.
  */
 export const HOSTED_WORDS = {
-  /** The sender line: whose page this is, and who verified the name. */
+  /**
+   * The sender line: whose page this is, and what their sign-in's provider verified (MT-08): a
+   * handle beside the mark, a provider that names none without it, never the display name.
+   */
   sentBy: (name: string): string => `Sent by ${name}`,
-  verifiedWith: (provider: string): string => `verified with ${provider}`,
+  senderSignedInAs: (provider: string, handle: string): string =>
+    `signed in with ${provider} as @${handle}`,
+  senderSignedInWith: (provider: string): string => `signed in with ${provider}`,
   unverified: "name not verified",
   /** The footer, on every hosted page. */
   passwords: "Never enter passwords on this page.",
@@ -237,6 +256,8 @@ export const HOSTED_WORDS = {
   /** A page an operator paused, or that its owner paused. */
   paused: "This page is paused.",
   pausedDetail: "You can look at it, but it takes no answers right now. What you typed is kept.",
+  /** The caption of the reason a page's owner gave for pausing it, set apart from the shell's words (MT-08). */
+  fromOwner: "From the page's owner",
   /** The interstitial an operator's policy may put before a page. */
   interstitialTitle: "Before you open this page",
   interstitialDetail:
@@ -302,6 +323,16 @@ export const REVIEW_WORDS = {
   cropAlt: (label: string | undefined): string =>
     label ? `The place this comment points at: ${label}` : "The place this comment points at",
   otherPage: (page: string): string => `On ${page}`,
+  /**
+   * Where a comment's place is when it was made inside a tab or another part of the page that can
+   * be hidden (MT-09, #250): showing the comment shows that part again.
+   */
+  inContext: (context: { readonly kind: string; readonly label: string }): string =>
+    context.label === ""
+      ? "In a part of the page that can be hidden"
+      : context.kind === "tab"
+        ? `In the tab \u201c${context.label}\u201d`
+        : `In \u201c${context.label}\u201d`,
   failed: "The comment couldn't be saved. Try again.",
   mentionUnknown: "Someone you mentioned can't be mentioned on this page.",
 } as const;

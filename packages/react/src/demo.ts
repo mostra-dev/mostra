@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Web demos for the page (D185 item 6): `useDemo(name)` gives the address of a demo the version
+ * Web demos for the page: `useDemo(name)` gives the address of a demo the version
  * keeps and how to show it, in every delivery target. Behind Mostra's gateway a demo is served from
  * the page's own origin under `/_mostra/demos/<name>/`; in a folder export from beside the page
  * (as built when the folder is served at its base, made relative when it is opened from disk); in
@@ -151,7 +151,7 @@ export function resolveDemo(name: string, options: DemoOptions = {}): Omit<DemoH
   const base = exportFacts()?.base ?? "/";
   const here = new URL(".", window.location.href);
   // As built, where the folder is served from the path it was built for; else the copy whose
-  // paths are relative, which opens anywhere on its first page (D185 item 7).
+  // paths are relative, which opens anywhere on its first page.
   const served = here.protocol !== "file:" && here.pathname === base && facts.root !== undefined;
   const folder = served ? facts.root : (facts.disk ?? facts.root);
   if (folder === undefined) return { name, status: "folder-only", routing };
@@ -175,7 +175,7 @@ export function pendingDemos(): number {
 const LOAD_WAIT_MS = 20_000;
 
 /**
- * A demo the version keeps (D185 item 6), and where to show it: its frame's address (or, inside a
+ * A demo the version keeps, and where to show it: its frame's address (or, inside a
  * single-file export, its document), whether it is there at all, and how it routes. A name the
  * version doesn't declare is `unknown`, reported on the console as `MOSTRA_DEMO_UNKNOWN`.
  */

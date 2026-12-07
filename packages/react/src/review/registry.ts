@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 /**
- * The page's anchor providers (WP-20; D172 item 2, `@mostra/contract-anchor-provider`): the
+ * The page's anchor providers (`@mostra/contract-anchor-provider`): the
  * built-in ones (a kit chart's datum, a slide, a timeline's time) and those the page or its plugins
  * register, finest first. The review agent asks them before the generic layers.
  */

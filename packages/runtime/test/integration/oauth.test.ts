@@ -370,25 +370,33 @@ describe("the authorization server for MCP clients (MC-04)", () => {
   it("answers errors to the client with iss, and refuses plain PKCE and a foreign resource", async () => {
     const redirect = "https://errors.example/cb";
     const clientId = await register(redirect);
-    const plain = located(
-      await send(
-        port,
-        `api.localhost:${port}`,
-        authorizeUrl(clientId, redirect, "x".repeat(43), { code_challenge_method: "plain" }),
-      ),
+    // Before anyone has signed in or decided, a client that only names itself is shown the error
+    // on this server's own page, never sent back to its address (MT-08, AJ-15; RFC 9700 §4.11.2).
+    const plain = await send(
+      port,
+      `api.localhost:${port}`,
+      authorizeUrl(clientId, redirect, "x".repeat(43), { code_challenge_method: "plain" }),
     );
-    expect(plain.searchParams.get("error")).toBe("invalid_request");
-    expect(plain.searchParams.get("iss")).toBe(api);
-    const foreign = located(
-      await send(
-        port,
-        `api.localhost:${port}`,
-        authorizeUrl(clientId, redirect, pkce().challenge, {
-          resource: "https://other.example/mcp",
-        }),
-      ),
+    expect(plain.status).toBe(400);
+    expect(plain.headers["location"]).toBeUndefined();
+    expect(plain.body).toContain("PKCE with S256 is required.");
+    const foreign = await send(
+      port,
+      `api.localhost:${port}`,
+      authorizeUrl(clientId, redirect, pkce().challenge, { resource: "https://other.example/mcp" }),
     );
-    expect(foreign.searchParams.get("error")).toBe("invalid_target");
+    expect(foreign.status).toBe(400);
+    expect(foreign.headers["location"]).toBeUndefined();
+    // Once the person has signed in and refuses, the client hears it, with `iss`.
+    const who = browser();
+    const first = await who.ask("GET", authorizeUrl(clientId, redirect, pkce().challenge));
+    const back = await signIn(who, first, "Ada");
+    const consent = await who.ask("GET", `${back.pathname}${back.search}`);
+    const { action, fields } = pageForm(consent, "/oauth/authorize/continue");
+    const denied = located(await who.ask("POST", action, { ...fields, decision: "deny" }));
+    expect(denied.origin + denied.pathname).toBe(redirect);
+    expect(denied.searchParams.get("error")).toBe("access_denied");
+    expect(denied.searchParams.get("iss")).toBe(api);
   });
 
   it("uses a Client ID Metadata Document, and never fetches one at a private address or through a redirect", async () => {
@@ -447,8 +455,10 @@ describe("the authorization server for MCP clients (MC-04)", () => {
         `api.localhost:${port}`,
         authorizeUrl(`https://${address}/client.json`, "https://claude.example/cb", challenge),
       );
+      // Refused with one plain message: what the name resolved to stays in the server's log
+      // (MT-08, AJ-16).
       expect(refused.status, address).toBe(400);
-      expect(refused.body, address).toContain("address isn&#39;t public");
+      expect(refused.body, address).not.toMatch(/address isn|ENOTFOUND|getaddrinfo/);
     }
     const named = await send(
       port,
@@ -462,7 +472,8 @@ describe("the authorization server for MCP clients (MC-04)", () => {
       ),
     );
     expect(named.status).toBe(400);
-    expect(named.body).toContain("non-public address");
+    // Nothing of what the name resolved to reaches the requester (MT-08, AJ-16).
+    expect(named.body).not.toMatch(/non-public address|127\.0\.0\.1|::1/);
     expect(asked.length).toBe(count);
   }, 60_000);
 

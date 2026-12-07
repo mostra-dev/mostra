@@ -1,5 +1,14 @@
 # @mostra/shell
 
+## 0.23.1
+
+### Patch Changes
+
+- [#321](https://github.com/mostra-dev/mostra/pull/321) [`e782eaf`](https://github.com/mostra-dev/mostra/commit/e782eafe8370b43b1517dcb62319804d7346bfb8) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - A page that opens slowly (a cold first load) shows "Opening the page…" with a quiet spinner over its frame within the first second, in the shell's light or dark, until the page says it is ready, instead of a blank white frame ([#289](https://github.com/mostra-dev/mostra/issues/289)).
+- Updated dependencies [[`2cc4049`](https://github.com/mostra-dev/mostra/commit/2cc4049eae374faa893c8cd3a516a654bb72c538), [`676583b`](https://github.com/mostra-dev/mostra/commit/676583b0d5ec1da0501257a7d9850e42a0ee0bc8), [`f602154`](https://github.com/mostra-dev/mostra/commit/f6021540785fae73a0f35b706c18a71e390b4156), [`d232ecd`](https://github.com/mostra-dev/mostra/commit/d232ecdc62c63519092dea902aefc76d5356775c)]:
+  - @mostra/protocol@0.23.1
+  - @mostra/themes@0.23.1
+
 ## 0.23.0
 
 ### Patch Changes

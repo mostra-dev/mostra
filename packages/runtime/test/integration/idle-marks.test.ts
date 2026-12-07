@@ -291,3 +291,77 @@ describe("the operator's metering window reaches the meter (MT-06, #203)", () =>
     }
   }, 60_000);
 });
+
+describe("what an idle owner costs its hosted home (MT-09, #251)", () => {
+  it("counts time its home works, never time the owner is only connected, and no heartbeat as a relay message", async () => {
+    const port = await freePort();
+    const controlPort = await freePort();
+    const data = join(tempDir("idle-owner-data"), "data");
+    const windowMs = 2_000;
+    /** `homes.idleCloseMinutes` here: three seconds. */
+    const idleMs = 3_000;
+    const server = await startServer({
+      data,
+      port,
+      config: testConfig(port, {
+        operator: fileURLToPath(new URL("../fixtures/operator.mjs", import.meta.url)),
+        homes: { idleCloseMinutes: idleMs / 60_000 },
+      }),
+      env: {
+        MOSTRA_TEST_OPERATOR_PORT: String(controlPort),
+        MOSTRA_TEST_OPERATOR_DISPATCH_MS: "50",
+        MOSTRA_TEST_METER_WINDOW_MS: String(windowMs),
+      },
+    });
+    const owner = new GatewayHome();
+    try {
+      expect(server.status.status, server.stderr()).toBe("started");
+      const operator = control(controlPort);
+      await owner.start({ env: ownerEnv(port) });
+      await ownerSignIn(owner.client, port, "Ada");
+      const dir = join(tempDir("idle-owner-artifact"), "idle");
+      cpSync(new URL("actions", FIXTURES), dir, { recursive: true });
+      const artifactId = ok<{ artifactId: string }>(
+        await owner.client.call("artifact/publish", { source: { path: dir } }, 120_000),
+      ).artifactId;
+      ok(
+        await owner.client.call("share/start", { artifact: { artifactId }, via: "remote" }, 60_000),
+      );
+      // The owner stays connected and does nothing for 50 s: at least two heartbeats each way.
+      const idleFrom = Date.now();
+      await new Promise((resolve) => setTimeout(resolve, 50_000));
+      const idleTo = Date.now();
+      expect(
+        ok<{ links: { state: string }[] }>(await owner.client.call("remote/status", {})).links[0]
+          ?.state,
+      ).toBe("connected");
+      // The share's own work was metered; the idle span's windows say what they say.
+      await eventually(async () => (await operator.calls("metering")).length > 0, 10_000);
+      const batches = (await operator.calls("metering")).map(
+        (call) =>
+          call.payload as unknown as {
+            from: string;
+            to: string;
+            counters: { name: string; value: number }[];
+          },
+      );
+      const within = (from: number, to: number) =>
+        batches.filter((batch) => Date.parse(batch.from) >= from && Date.parse(batch.to) <= to);
+      const sum = (list: typeof batches, name: string) =>
+        list
+          .flatMap((batch) => batch.counters)
+          .filter((c) => c.name === name)
+          .reduce((a, c) => a + c.value, 0);
+      // Over the idle span the home is active one idle window at most, from the share's last work.
+      const idle = within(idleFrom, idleTo);
+      expect(sum(idle, "home.activeSeconds")).toBeLessThanOrEqual(idleMs / 1000 + windowMs / 1000);
+      // Once that window passed, nothing: the heartbeat neither keeps it active nor counts.
+      const later = within(idleFrom + idleMs + windowMs, idleTo);
+      expect(sum(later, "home.activeSeconds")).toBe(0);
+      expect(sum(later, "relay.messages")).toBe(0);
+    } finally {
+      await owner.stop();
+      await stopServer(server);
+    }
+  }, 240_000);
+});

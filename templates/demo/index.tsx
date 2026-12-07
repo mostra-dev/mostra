@@ -8,7 +8,7 @@ export const artifact = defineArtifact({
   description:
     "This is the real checkout, built from the branch. Go through it once as a customer would, then tell me whether it's ready for 10% of shoppers.",
   family: "demo",
-  submission: { policy: "once" },
+  submission: { policy: "once", scope: "per-artifact" },
   demos: {
     checkout: { source: "app", build: ["node", "build.mjs"], output: "dist", routing: "hash" },
   },

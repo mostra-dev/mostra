@@ -1,5 +1,5 @@
 /**
- * The offline journal (D22, IN-02, IN-04): every edit the gateway hasn't confirmed, kept in the
+ * The offline journal: every edit the gateway hasn't confirmed, kept in the
  * artifact origin's IndexedDB so a closed tab, a crash or a lost connection loses nothing. Two
  * kinds of entry: a field's pending edit (not sent yet; its newest value wins), and a mutation that
  * was sent or is about to be, kept with its mutation ID so a replay is idempotent. Every entry
@@ -19,7 +19,7 @@ export interface PendingEntry {
   readonly scope: "viewer" | "artifact";
   readonly op: FieldOp;
   /**
-   * The revision the edit was based on: the field was unchanged since it (D22). `null` while an
+   * The revision the edit was based on: the field was unchanged since it. `null` while an
    * earlier mutation of the same field is in flight; its answer sets it.
    */
   readonly base: number | null;
@@ -66,6 +66,15 @@ export interface Journal {
   dropPending(entry: PendingEntry): Promise<void>;
   /** Moves entries of a tab that is gone to `tab`, in one transaction. */
   adopt(entries: readonly JournalEntry[], tab: string): Promise<void>;
+  /**
+   * A journal that starts in memory and turns durable later: resolves `true` once
+   * the browser's store took over, so the page replays what closed tabs left in it then.
+   */
+  readonly durableLater?: Promise<boolean>;
+  /** Where edits are kept now, for one that turns durable later. */
+  place?(): "opening" | "device" | "memory";
+  /** Hears every change of `place`; returns the function that stops. */
+  onPlace?(listener: () => void): () => void;
 }
 
 /** The key of a pending edit: one per viewer, tab, scope and field. */
@@ -92,6 +101,11 @@ function split(entries: readonly JournalEntry[], viewerId: string): JournalConte
 export class MemoryJournal implements Journal {
   readonly durable: boolean = false;
   readonly #entries = new Map<string, JournalEntry>();
+
+  /** Every entry, of every viewer, as kept: what a durable journal takes over. */
+  all(): JournalEntry[] {
+    return [...this.#entries.values()];
+  }
 
   async load(viewerId: string): Promise<JournalContents> {
     return split([...this.#entries.values()], viewerId);
@@ -144,9 +158,9 @@ function done(transaction: IDBTransaction): Promise<void> {
 }
 
 /**
- * The journal in the artifact origin's IndexedDB: one database per origin, so per artifact (D38),
+ * The journal in the artifact origin's IndexedDB: one database per origin, so per artifact,
  * behind Mostra's gateway. An MCP Apps host gives every page one sandbox origin, so a page inline
- * opens a database of its artifact's own (`journalOf`, D175 item 6): no page ever adopts, or
+ * opens a database of its artifact's own (`journalOf`): no page ever adopts, or
  * sends, another artifact's unsent answers. Each write starts its transaction at once, so an edit
  * made just before the page closes is in it.
  */
@@ -207,6 +221,13 @@ export class IndexedDbJournal implements Journal {
     return this.#write((store) => store.delete(pendingKey(entry)));
   }
 
+  /** Writes entries kept elsewhere (in memory while this opened) in one transaction. */
+  takeOver(entries: readonly JournalEntry[]): Promise<void> {
+    return this.#write((store) => {
+      for (const entry of entries) store.put(entry, keyOf(entry));
+    });
+  }
+
   async adopt(entries: readonly JournalEntry[], tab: string): Promise<void> {
     const transaction = this.#db.transaction(STORE, "readwrite");
     const store = transaction.objectStore(STORE);
@@ -221,5 +242,120 @@ export class IndexedDbJournal implements Journal {
       };
     }
     await done(transaction);
+  }
+}
+
+/**
+ * How long a live page waits for its browser's store to open before it says it isn't keeping
+ * answers on the device: about twice the slowest open seen on a busy disk (4.1 s on
+ * CI's Windows runners), so a merely slow disk never trips it. The page never waits for it: it
+ * starts at once, its edits kept in memory while the store opens.
+ */
+export const JOURNAL_OPEN_BOUND_MS = 8000;
+
+/** Where a page's unsent edits are kept: on the device, or only in memory. */
+export type JournalPlace = "opening" | "device" | "memory";
+
+/**
+ * The journal a live page starts with at once: edits go to memory while the
+ * browser's store opens, and the durable journal takes over when it does, with every entry kept
+ * meanwhile, in one transaction, in order with every write before and after it. Past the bound
+ * the page says it isn't keeping answers on the device (`place` is `memory`) until the store
+ * opens, if it ever does. An open that fails (a private mode, a sandbox) leaves the page in memory.
+ */
+export class DeferredJournal implements Journal {
+  readonly #memory = new MemoryJournal();
+  #delegate: Journal = this.#memory;
+  #chain: Promise<unknown> = Promise.resolve();
+  #place: JournalPlace = "opening";
+  readonly #listeners = new Set<() => void>();
+  /** Resolves `true` once the durable journal took over, `false` if it never will. */
+  readonly durableLater: Promise<boolean>;
+
+  constructor(
+    opening: Promise<IndexedDbJournal | undefined>,
+    boundMs: number = JOURNAL_OPEN_BOUND_MS,
+  ) {
+    const timer = setTimeout(() => {
+      if (this.#place === "opening") this.#move("memory");
+    }, boundMs);
+    this.durableLater = opening.then(
+      (durable) => {
+        if (!durable) {
+          clearTimeout(timer);
+          this.#move("memory");
+          return false;
+        }
+        return this.#run(async () => {
+          await durable.takeOver(this.#memory.all());
+          this.#delegate = durable;
+          clearTimeout(timer);
+          this.#move("device");
+          return true;
+        });
+      },
+      () => {
+        clearTimeout(timer);
+        this.#move("memory");
+        return false;
+      },
+    );
+  }
+
+  /** Opens the origin's journal (or the database `name` names) behind a page that starts now. */
+  static open(name?: string, boundMs?: number): DeferredJournal {
+    return new DeferredJournal(IndexedDbJournal.open(name), boundMs);
+  }
+
+  get durable(): boolean {
+    return this.#delegate.durable;
+  }
+
+  /** Where edits are kept now. */
+  place(): JournalPlace {
+    return this.#place;
+  }
+
+  /** Hears every change of {@link place}; returns the function that stops. */
+  onPlace(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  #move(place: JournalPlace): void {
+    if (this.#place === place || this.#place === "device") return;
+    this.#place = place;
+    for (const listener of this.#listeners) listener();
+  }
+
+  /** Runs journal operations one after another, so none crosses the take-over out of order. */
+  #run<T>(operation: () => Promise<T>): Promise<T> {
+    const next = this.#chain.then(operation, operation);
+    this.#chain = next.catch(() => undefined);
+    return next;
+  }
+
+  load(viewerId: string): Promise<JournalContents> {
+    return this.#run(() => this.#delegate.load(viewerId));
+  }
+
+  putPending(entry: PendingEntry): Promise<void> {
+    return this.#run(() => this.#delegate.putPending(entry));
+  }
+
+  promote(mutation: MutationEntry, consumed: readonly PendingEntry[]): Promise<void> {
+    return this.#run(() => this.#delegate.promote(mutation, consumed));
+  }
+
+  remove(mutationId: string): Promise<void> {
+    return this.#run(() => this.#delegate.remove(mutationId));
+  }
+
+  dropPending(entry: PendingEntry): Promise<void> {
+    return this.#run(() => this.#delegate.dropPending(entry));
+  }
+
+  adopt(entries: readonly JournalEntry[], tab: string): Promise<void> {
+    return this.#run(() => this.#delegate.adopt(entries, tab));
   }
 }

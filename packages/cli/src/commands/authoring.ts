@@ -63,6 +63,10 @@ export const newCommand: CommandDef = defineCommand({
   output: { type: "ArtifactCreateResult", topic: "cli" },
   exits: [EXIT.failure],
   example: "new ./offsite --template date-poll --title 'Team offsite: pick a date'",
+  notes: [
+    'A page several people answer takes one answer from each with submission: { policy: "once", scope: "per-viewer" } in its defineArtifact, or rounds with { policy: "epochs" }; under once for the whole page, the first answer closes it for everyone.',
+    "Build from the kit's parts (@mostra/kit/questionnaire, @mostra/kit/layout, @/components/ui/button), which follow the page's theme (mostra theme list); date-poll and panel are templates for several people.",
+  ],
   async run(context) {
     const title = flag(context, "title");
     const template = flag(context, "template");
@@ -193,6 +197,7 @@ export const verifyCommand: CommandDef = defineCommand({
   output: { type: "VerifyVerdict", topic: "cli" },
   exits: [EXIT.failure],
   example: "verify ./sidebar-review",
+  notes: ["Publish only a page whose verify passes: mostra publish is gated by the same verdict."],
   async run(context) {
     const connection = await context.connection();
     const progressToken = randomUUID();
@@ -285,6 +290,10 @@ export const publishCommand: CommandDef = defineCommand({
   output: { type: "PublishReceipt", topic: "cli" },
   exits: [EXIT.failure, EXIT.conflict],
   example: "publish ./sidebar-review",
+  notes: [
+    'A page several people answer takes one answer from each with submission: { policy: "once", scope: "per-viewer" } in its defineArtifact, or rounds with { policy: "epochs" }; under once for the whole page, the first answer closes it for everyone.',
+    "Name each person with mostra roster add, which gives each their own link; mostra wait --until submitted:all then waits for all of them. Links on 127.0.0.1 open only on this computer: mostra share --cloud --respondent reaches people elsewhere.",
+  ],
   async run(context) {
     const policyName = flag(context, "policy");
     const requestId = flag(context, "request-id");
@@ -296,6 +305,8 @@ export const publishCommand: CommandDef = defineCommand({
       ...(requestId !== undefined ? { requestId } : {}),
     });
     context.record({ event: "publish.done", fields: { reused: receipt.reused, forced: force } });
+    // What the instance says about who can reach the page (a one-answer page shared, MT-09).
+    for (const warning of receipt.warnings ?? []) context.warn(warning);
     // The link is this computer's own, and answers only while Mostra runs here (#287, #297).
     if (receipt.url !== undefined) {
       const local = await localLinksWarning(context, [receipt.url]);
@@ -538,9 +549,15 @@ export const demoBuildCommand: CommandDef = defineCommand({
 export const runCommand: CommandDef = defineCommand({
   path: ["run"],
   summary:
-    "Make a bundle `mostra export` wrote a version of this home, with the same IDs, and print its link.",
+    "Make a bundle `mostra export` wrote a version of this home, with the same IDs, and print its link. Its server code runs on this machine.",
   args: [{ name: "bundle", summary: "The bundle: its directory or its .tar.zst archive." }],
   flags: [
+    {
+      name: "into-existing",
+      kind: "boolean",
+      summary:
+        "Add the bundle's version to the artifact this home already has with the bundle's ID. Without it, such a bundle is refused.",
+    },
     {
       name: "request-id",
       kind: "string",
@@ -555,6 +572,7 @@ export const runCommand: CommandDef = defineCommand({
     const requestId = flag(context, "request-id");
     const receipt = await context.call(artifactImportMethod, {
       bundle: resolve(context.cwd, arg(context, "bundle")),
+      ...(context.flags["into-existing"] === true ? { intoExisting: true } : {}),
       ...(requestId !== undefined ? { requestId } : {}),
     });
     return {

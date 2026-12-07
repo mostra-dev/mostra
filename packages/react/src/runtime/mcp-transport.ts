@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The client runtime's way to Mostra inside an MCP Apps host (D175 item 6): the browser protocol's
+ * The client runtime's way to Mostra inside an MCP Apps host: the browser protocol's
  * routes, carried by the app-only tools through the host's `tools/call` to Mostra's MCP server,
  * which runs each through the gateway's own checks (`app/request`). Hooks never know which
  * transport they talk to. A long poll (`app_events`, up to 25 s) stands in for the event stream,
@@ -59,7 +59,7 @@ export class McpAppTransport implements Transport {
   readonly #artifactId: string;
   readonly #session: string;
   readonly #viewId: string;
-  /** Whether a call's batches came at once: a degradation the page states (D175 item 7). */
+  /** Whether a call's batches came at once: a degradation the page states. */
   readonly #onBatched: (() => void) | undefined;
   readonly #onTooLong: (() => void) | undefined;
   /** Hears of a version newer than the page's, which only the full page's banner offers. */
@@ -151,7 +151,7 @@ export class McpAppTransport implements Transport {
     try {
       answer = await this.#route(APP_TOOLS.call, { fnId, body: request });
     } catch (error) {
-      // A chat host's tool call is bounded: past 45 s a plain call stops (Fable 6).
+      // A chat host's tool call is bounded: past 45 s a plain call stops.
       if (error instanceof MostraError && error.code === "MOSTRA_TARGET_CALL_TOO_LONG") {
         this.#onTooLong?.();
       }

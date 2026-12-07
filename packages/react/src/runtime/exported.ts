@@ -1,5 +1,5 @@
 /**
- * What an export tells its page (D185 items 7 and 8): the facts the exporter writes into
+ * What an export tells its page: the facts the exporter writes into
  * `<script type="application/json" id="mostra-export">` (the artifact, when it was exported, what
  * the page loses, its live values as they were) and a snapshot's frozen answers
  * (`id="mostra-snapshot"`); and the export's notice, a small bar at the foot of the page that
@@ -22,11 +22,11 @@ export interface ExportFacts {
   };
   /** The live sources' values when the page was exported, as the gateway's `live` route gave them. */
   readonly live?: readonly LiveState[];
-  /** The sentence about web servers, for a single file holding a history-routed demo (M106). */
+  /** The sentence about web servers, for a single file holding a history-routed demo. */
   readonly notice?: string;
 }
 
-/** A snapshot's frozen answers and state (`snapshot.json`'s, D185 item 7). */
+/** A snapshot's frozen answers and state (`snapshot.json`'s). */
 export interface SnapshotFacts {
   /** When the values are from. */
   readonly at: string;

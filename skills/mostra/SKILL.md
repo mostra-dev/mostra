@@ -4,7 +4,7 @@ description: Communicate visually with the user through Mostra. Use whenever sho
 license: Apache-2.0
 compatibility: Needs a shell that runs `mostra` (or `npx` with Node.js 22.19 or later) on macOS, Linux or Windows, x64 or arm64.
 metadata:
-  version: "0.23.0"
+  version: "0.23.1"
 ---
 
 # Mostra
@@ -13,7 +13,7 @@ Mostra turns a React page you write into an **artifact**: a web page a person op
 
 ## Running Mostra
 
-Run `mostra <command>`. When `mostra` isn't on the `PATH`, run `npx -y @mostra/cli@0.23.0 <command>` everywhere this Skill says `mostra`; the first run downloads Mostra's own runtime (no global Node.js needed beyond `npx`). Every command takes `--json` (one JSON envelope on stdout, logs on stderr) and `--help`. `mostra docs <topic>` prints the reference, including every diagnostic code's page (`mostra docs MOSTRA_FIELD_DUPLICATE_ID`). `mostra list` lists the artifacts you've published, and `mostra status` shows the running instance.
+Run `mostra <command>`. When `mostra` isn't on the `PATH`, run `npx -y @mostra/cli@0.23.1 <command>` everywhere this Skill says `mostra`; the first run downloads Mostra's own runtime (no global Node.js needed beyond `npx`). Every command takes `--json` (one JSON envelope on stdout, logs on stderr) and `--help`. `mostra docs <topic>` prints the reference, including every diagnostic code's page (`mostra docs MOSTRA_FIELD_DUPLICATE_ID`). `mostra list` lists the artifacts you've published, and `mostra status` shows the running instance.
 
 When Mostra's tools are in your tool list (`artifact_create`, `artifact_verify` and the rest), use them instead: each step below has its tool, and everything else here holds unchanged. See [references/mcp.md](references/mcp.md).
 
@@ -35,7 +35,7 @@ A link that starts with `http://127.0.0.1` opens only on the computer Mostra run
 
 Each step ends when its check holds. Don't hand a link out before step 4 passes.
 
-1. **Decide what the person does.** Write one sentence: who it's for, what they do, what comes back to you. Pick the submission policy: `once` (the default: one submission, then it's closed), `epochs` (they can submit again, each round kept), or `none` (a long-lived page that never submits, such as a dashboard or task list: see [references/long-lived.md](references/long-lived.md)). *Done when* the sentence names the answers you need.
+1. **Decide what the person does.** Write one sentence: who it's for, what they do, what comes back to you. Pick the submission policy by who answers: one person, `{ policy: "once", scope: "per-artifact" }` (one submission, then it's closed); several people, one answer each, `{ policy: "once", scope: "per-viewer" }` with a link for each person ([references/teams.md](references/teams.md)); rounds, `epochs` (they can submit again, each round kept); or `none` (a long-lived page that never submits, such as a dashboard or task list: see [references/long-lived.md](references/long-lived.md)). *Done when* the sentence names the answers you need.
 2. **Create it.** `mostra new <dir> --title "<title>"` writes `index.tsx` (with the artifact's `id`; keep it) and an `AGENTS.md` for whoever edits it next. When one of Mostra's templates fits the job, start from it instead: `mostra new <dir> --template <name> --title "<title>"` writes a page that already passes verify, with notes for it in its `AGENTS.md`. `mostra docs templates` lists them: a date several people pick, a panel's scorecard, a proposal to approve, a questionnaire, candidates to review, replies to send, a dashboard, a team's task board, a demo of your app, and a page in its own design. *Done when* the directory exists.
 3. **Write the page.** Ordinary React 19 and TypeScript with Tailwind CSS 4, no `package.json`, no build config. Every answer is a field with a stable ID:
 
@@ -45,7 +45,7 @@ Each step ends when its check holds. Don't hand a link out before step 4 passes.
    export const artifact = defineArtifact({
      title: "Sidebar redesign: your call",
      description: "Pick a direction and say why.",
-     submission: { policy: "once" },
+     submission: { policy: "once", scope: "per-artifact" },
      kit: { theme: "studio" },
    });
 

@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * 3D scenes with react-three-fiber in the page's theme (D26, D65): `Scene` is a three.js canvas set
+ * 3D scenes with react-three-fiber in the page's theme: `Scene` is a three.js canvas set
  * up for a page (a camera that frames the content, soft light, orbit controls, an optional floor
  * grid in the theme's rules, a transparent background so the page's own shows through), and its
  * children are ordinary react-three-fiber elements (`<mesh>`, drei's helpers). `useTokens()` gives
  * the theme's colours for materials. three.js, react-three-fiber and drei install on demand the
  * first time a page uses the module, at the versions the kit pins. Takes `className`; `mostra add
- * mostra-scene` copies it (D68).
+ * mostra-scene` copies it.
  */
 
 import { useTokens } from "@mostra/kit/tokens";

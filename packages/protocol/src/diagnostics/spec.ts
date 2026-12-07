@@ -3,6 +3,7 @@
  * `codes/`. The catalog feeds `createDiagnostic`, the generated catalog JSON and one docs
  * page per code (AX-03).
  */
+
 import type {
   Diagnostic,
   DiagnosticArea,
@@ -11,6 +12,7 @@ import type {
   DiagnosticPhase,
   DiagnosticSeverity,
 } from "./diagnostic.ts";
+import type { LimitFigures } from "./limit.ts";
 
 /** Everything Mostra knows about one code, besides the code itself. */
 export interface DiagnosticSpec {
@@ -67,6 +69,8 @@ export interface DiagnosticDetails {
   readonly location?: DiagnosticLocation;
   /** How many identical occurrences this one stands for. */
   readonly count?: number;
+  /** The numbers of the limit a request met (MT-09, #271). */
+  readonly limit?: LimitFigures;
 }
 
 /**

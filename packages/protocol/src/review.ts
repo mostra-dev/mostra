@@ -85,8 +85,10 @@ export const AnchorSelector: z.ZodType<AnchorSelector> = z
 
 /**
  * Where a comment points: every layer that applies, resolved in this order when the page shows
- * it again: an anchor provider's data, the semantic `data-review-id`, the CSS selector (refined by
- * the quote), the quote alone, then the rectangle; past all of them, the crop shows the place.
+ * it again: an anchor provider's data, the semantic `data-review-id`, the page's own name for it
+ * (`stable`), the CSS selector (refined by the quote), the quote alone, then the rectangle, which
+ * only an anchor that names no text, field or container falls back to (MT-09, #250); past all of
+ * them, the crop shows the place.
  */
 export interface ReviewAnchor {
   /** The nearest `data-review-id` around the target: the layer agents act on. */
@@ -134,6 +136,36 @@ export interface ReviewAnchor {
    * again as those words, inside that element where it still holds them, else in the page.
    */
   readonly selection?: true;
+  /**
+   * What names the target in the page's own terms, which doesn't change between renders and builds
+   * (MT-09, #250): the field its controls are bound to (`kind: "field"`, the ID `useField` was
+   * given, from `data-mostra-field` or a control's `name`) or a `data-mostra-anchor` the page set
+   * (`kind: "anchor"`). For one control of a field that has several (a radio or checkbox group),
+   * `value` is its own value and `index` its place among the field's controls, so the option
+   * commented on is found again, never the first. For an element around the field's controls (a
+   * question's `fieldset` around its options), `tag` is its own tag and `up` how many parents it
+   * stands above the field's first control, so that element is found again, never a larger one.
+   */
+  readonly stable?: {
+    readonly kind: "field" | "anchor";
+    readonly id: string;
+    readonly value?: string;
+    readonly index?: number;
+    readonly tag?: string;
+    readonly up?: number;
+  };
+  /**
+   * The hidden container the target was in when the comment was made (MT-09, #250): a tab panel
+   * (kind `tab`, with its tab's label and place among the tabs), a `details` element (kind
+   * `details`, with its summary) or a container the page names with `data-mostra-context` (kind
+   * `named`). While that container isn't shown the comment draws no pin, its thread says where it
+   * is, and showing the thread brings the container back (the tab is chosen, the details opened).
+   */
+  readonly context?: {
+    readonly kind: "tab" | "details" | "named";
+    readonly label: string;
+    readonly index?: number;
+  };
 }
 
 const ID = z.string().min(1).max(256);
@@ -170,6 +202,26 @@ export const ReviewAnchor: z.ZodType<ReviewAnchor> = z
     slide: z.object({ index: z.int().min(0), step: z.int().min(0) }).exactOptional(),
     time: z.number().min(0).exactOptional(),
     selection: z.literal(true).exactOptional(),
+    stable: z
+      .object({
+        kind: z.enum(["field", "anchor"]),
+        id: ID,
+        value: z.string().max(256).exactOptional(),
+        index: z.int().min(0).max(1000).exactOptional(),
+        tag: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{0,63}$/)
+          .exactOptional(),
+        up: z.int().min(1).max(64).exactOptional(),
+      })
+      .exactOptional(),
+    context: z
+      .object({
+        kind: z.enum(["tab", "details", "named"]),
+        label: z.string().max(256),
+        index: z.int().min(0).max(1000).exactOptional(),
+      })
+      .exactOptional(),
   })
   .register(wireRegistry, {
     id: "ReviewAnchor",

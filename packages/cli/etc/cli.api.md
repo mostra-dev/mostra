@@ -53,6 +53,7 @@ export interface CommandDef {
     readonly exits: readonly number[];
     readonly flags?: readonly FlagDef[];
     readonly local?: boolean;
+    readonly notes?: readonly string[];
     readonly output: {
         readonly type: string;
         readonly topic: string;
@@ -165,7 +166,5 @@ export interface TelemetryEventInput {
     readonly event: "verify.result" | "publish.done" | "share.done" | "mcp.session";
     readonly fields: Readonly<Record<string, unknown>>;
 }
-
-// (No @packageDocumentation comment for this package)
 
 ```

@@ -98,6 +98,7 @@ export interface Invitation {
     readonly sender: {
         readonly name?: string;
         readonly verifiedBy?: string;
+        readonly handle?: string;
     };
     readonly title: string;
     readonly url: string;
@@ -111,10 +112,23 @@ export type LimitAnswer = ({
     readonly code: string;
     readonly message: string;
     readonly retryAfterMs?: number;
+    readonly limit?: LimitFigures;
 } & Cacheable);
 
 // @public
 export const LimitAnswer: z.ZodType<LimitAnswer>;
+
+// @public
+export interface LimitFigures {
+    readonly limit: number;
+    readonly name: string;
+    readonly requested: number;
+    readonly unit: "bytes" | "count";
+    readonly used: number;
+}
+
+// @public
+export const LimitFigures: z.ZodType<LimitFigures>;
 
 // @public
 export type LimitOperation = "share" | "version.push" | "link" | "view" | "submit" | "run" | "run.wait" | "call" | "mcp.call" | "storage";
@@ -125,6 +139,7 @@ export interface LimitQuery {
     readonly artifact?: string;
     readonly home: string;
     readonly operation: LimitOperation;
+    readonly outputDigest?: string;
     readonly quantity?: number;
     readonly routeId?: string;
     readonly versionId?: string;
@@ -268,6 +283,12 @@ export interface OperatorPorts {
 }
 
 // @public
+export class OperatorRefusal extends Error {
+    constructor(message: string);
+    readonly permanent: true;
+}
+
+// @public
 export type PushedAnswer = {
     readonly quarantine?: {
         readonly reason: string;
@@ -317,8 +338,10 @@ export const RoutingAnswer: z.ZodType<RoutingAnswer>;
 export interface ServerHandle {
     readonly apiOrigin: string;
     drainHome(home: string): Promise<void>;
+    openHomes(): Promise<number>;
     pause(routeId: string, reason: string): Promise<void>;
     quarantine(target: RouteTarget, reason: string): Promise<void>;
+    redeliver?(ids?: readonly string[]): Promise<number>;
     release(target: RouteTarget): Promise<void>;
     releaseHome(home: string): Promise<void>;
     remove(routeId: string): Promise<void>;
@@ -328,7 +351,19 @@ export interface ServerHandle {
     readonly revision: string;
     revokeLink(tokenId: string): Promise<void>;
     revokeLinks(routeId: string): Promise<number>;
+    setAside?(): Promise<readonly SetAsideDelivery[]>;
     suspendHome(home: string, reason: string): Promise<void>;
+}
+
+// @public
+export interface SetAsideDelivery {
+    readonly attempts: number;
+    readonly home?: string;
+    readonly id: string;
+    readonly kind?: string;
+    readonly port: "events" | "metering";
+    readonly reason: "refused" | "refused-while-others-delivered";
+    readonly setAsideAt: string;
 }
 
 // @public
@@ -342,6 +377,7 @@ export interface SignInIdentity {
     readonly email?: string;
     readonly emailVerified?: boolean;
     readonly facts?: Readonly<Record<string, unknown>>;
+    readonly handle?: string;
     readonly name?: string;
     readonly provider: string;
     readonly subject: string;

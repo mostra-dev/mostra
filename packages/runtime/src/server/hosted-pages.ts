@@ -9,7 +9,7 @@
  * Everything here answers through the gateway's one checked route table and its hooks
  * (`HostedAddressing`), so every rule is applied in the same order as every other route's (D96).
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   type ArtifactDetail,
   createDiagnostic,
@@ -31,8 +31,8 @@ import {
 import type { Interaction } from "../interaction/index.ts";
 import type { Ledger } from "../ledger/index.ts";
 import type { Log } from "../log.ts";
-import type { ClientAddresses, RateLimit, RateLimiter } from "./clients.ts";
-import type { Operator } from "./operator.ts";
+import { type ClientAddresses, type RateLimit, RateLimiter } from "./clients.ts";
+import { limitDetails, type Operator } from "./operator.ts";
 
 /** How long the server's reports from one address may come: 20 an hour (the operator's inbox). */
 const REPORT_RATE: RateLimit = { count: 20, perMs: 60 * 60_000 };
@@ -42,12 +42,16 @@ export interface HomeOwner {
   readonly account: string;
   /** The account's display name. */
   readonly name?: string;
-  /** The label of the identity provider that verified the name; absent: unverified. */
+  /** The label of the identity provider the owner signed in with; absent: none names its people. */
   readonly verifiedBy?: string;
+  /** The handle that provider verified as the owner's own (GitHub's login), when it gives one. */
+  readonly handle?: string;
 }
 
 /** Options for {@link hostedPages}. */
 export interface HostedPagesOptions {
+  /** New anonymous viewers one address makes on one page before it is counted as one (MT-08). */
+  readonly newAnonymousViewers: RateLimit;
   readonly homeId: string;
   readonly ledger: Ledger;
   readonly interaction: Interaction;
@@ -58,7 +62,8 @@ export interface HostedPagesOptions {
   ) => { readonly id: string; readonly label: string } | undefined;
   readonly owner: () => HomeOwner;
   /** Whether the server can sign a viewer in (an identity provider is configured or supplied). */
-  readonly signInOffered: () => boolean;
+  /** Whether a page whose shell is at `shellOrigin` offers sign-in (only on the server's own domains). */
+  readonly signInOffered: (shellOrigin: string) => boolean;
   readonly operator: Operator;
   readonly clients: ClientAddresses;
   readonly rates: RateLimiter;
@@ -89,7 +94,12 @@ export interface HostedPagesOptions {
     readonly signOutUrl?: (shellOrigin: string) => string;
   };
   /** Told each view the server admitted, for metering (`views`). */
-  readonly viewed?: (input: { readonly artifactId: string; readonly viewerId: string }) => void;
+  readonly viewed?: (input: {
+    readonly artifactId: string;
+    readonly viewerId: string;
+    /** The subject a viewer made past the new-viewer bound is counted as (MT-08). */
+    readonly pooled?: string;
+  }) => void;
   /**
    * Told a page view's performance report, where the operator asks for them (#167): counted into
    * `page.loads` and `page.errors`, never stored.
@@ -106,6 +116,9 @@ export interface HostedPagesOptions {
 
 /** How many shell sessions' performance reports are remembered, so each counts once (#167). */
 const REPORTED_SESSIONS_MAX = 100_000;
+
+/** How many viewers past the new-viewer bound are remembered as counted together (MT-08). */
+const POOLED_MAX = 100_000;
 
 /** A refusal with any cataloged code (the gateway's own `refusal` takes HYGIENE codes only). */
 function refuseWith(
@@ -159,6 +172,10 @@ export function hostedPages(
 > {
   const { ledger, interaction, capabilities, operator, log } = options;
   const now = options.now ?? (() => Date.now());
+  /** New anonymous viewers by page and address (MT-08). */
+  const newViewers = new RateLimiter({ now });
+  /** Viewers made past that bound, and the one subject each is counted as. */
+  const pooled = new Map<string, string>();
 
   const quarantineOf = (artifactId: string, versionId: string): string | undefined =>
     quarantineReasonOf(ledger, artifactId, versionId);
@@ -221,7 +238,8 @@ export function hostedPages(
   ): (Refusal & { readonly retryAfter?: number }) | undefined => {
     if (verdict.allowed !== false) return undefined;
     return {
-      ...refuseWith("MOSTRA_REMOTE_LIMIT_REACHED", verdict.message, 403),
+      status: 403,
+      diagnostic: createDiagnostic("MOSTRA_REMOTE_LIMIT_REACHED", limitDetails(verdict)),
       ...(verdict.retryAfterMs !== undefined
         ? { retryAfter: Math.max(1, Math.ceil(verdict.retryAfterMs / 1000)) }
         : {}),
@@ -266,10 +284,7 @@ export function hostedPages(
           meta(context),
         );
       }
-      const limited = options.rates.take(
-        `report:${options.clients.keyOf(context.client)}`,
-        REPORT_RATE,
-      );
+      const limited = options.rates.take(`report:${context.client ?? "unknown"}`, REPORT_RATE);
       if (!limited.ok) return helpers.refuse(rateRefusal(limited.retryAfterS), meta(context));
       const route = options.routeOf(artifactId);
       if (!route) {
@@ -388,6 +403,18 @@ export function hostedPages(
           refusal(
             "MOSTRA_HYGIENE_REQUEST_MALFORMED",
             "A sign-in starts with a PKCE S256 challenge.",
+          ),
+          meta(context),
+        );
+      }
+      // Only a shell on one of the server's own domains starts a page's sign-in: its code is the
+      // person's, and a host an operator supplies is the tenant's (MT-08).
+      const shellOrigin = context.request.headers.get("origin") ?? "";
+      if (!options.signInOffered(shellOrigin)) {
+        return helpers.refuse(
+          refusal(
+            "MOSTRA_HYGIENE_ORIGIN_REFUSED",
+            "This page's address offers no sign-in; open it at the server's own address to sign in.",
           ),
           meta(context),
         );
@@ -565,14 +592,34 @@ export function hostedPages(
   };
 
   return {
-    client: (incoming) => options.clients.of(incoming),
+    // A client is known by its key: its address, an IPv6 one by its prefix (`ipv6Prefix`, a /64
+    // by default), so one holder of a /64 can't spread wrong secrets or new viewers across its
+    // addresses (MT-08).
+    client: (incoming) => options.clients.keyOf(options.clients.of(incoming)),
 
-    anonymousViewer: (browser) =>
-      interaction.viewerForAnonymous(
-        // Without the route's key (storage blocked), a fresh viewer for this session alone: its
-        // draft is this page's until a reload, never anyone else's.
-        browser ?? `session:${randomBytes(16).toString("hex")}`,
-      ),
+    anonymousViewer: (browser, from) => {
+      // Without the route's key (storage blocked), a fresh viewer for this session alone: its
+      // draft is this page's until a reload, never anyone else's.
+      const key = browser ?? `session:${randomBytes(16).toString("hex")}`;
+      const known = ledger.read((db) =>
+        db.get<{ id: string }>(
+          "SELECT id FROM viewer WHERE kind = 'anonymous' AND external_ref = ?",
+          key,
+        ),
+      );
+      if (known) return known.id;
+      const viewerId = interaction.viewerForAnonymous(key);
+      // New anonymous viewers from one address on one page are bounded (MT-08): past the bound a
+      // visitor still views and answers, but is counted, for views and viewers, as one with every
+      // other past it from that address, so made-up browsers neither use up the owner's views nor
+      // bill viewers who never existed.
+      const pool = `${from.artifactId}\u0000${from.client ?? ""}`;
+      if (!newViewers.take(pool, options.newAnonymousViewers).ok) {
+        pooled.set(viewerId, `pool:${createHash("sha256").update(pool).digest("hex")}`);
+        if (pooled.size > POOLED_MAX) pooled.delete(pooled.keys().next().value as string);
+      }
+      return viewerId;
+    },
 
     async admitView(input) {
       if (quarantineOf(input.artifactId, input.versionId) !== undefined) return underReview();
@@ -600,13 +647,19 @@ export function hostedPages(
       const owner = options.owner();
       const viewer = interaction.viewer(input.viewerId);
       const policy = await policyFor(input.artifactId, input.tokenId);
-      options.viewed?.({ artifactId: input.artifactId, viewerId: input.viewerId });
+      const pool = pooled.get(input.viewerId);
+      options.viewed?.({
+        artifactId: input.artifactId,
+        viewerId: input.viewerId,
+        ...(pool !== undefined ? { pooled: pool } : {}),
+      });
       const chrome: HostedChrome = {
         ...(owner.name !== undefined
           ? {
               sender: {
                 name: owner.name,
                 ...(owner.verifiedBy !== undefined ? { verifiedBy: owner.verifiedBy } : {}),
+                ...(owner.handle !== undefined ? { handle: owner.handle } : {}),
               },
             }
           : {}),
@@ -620,7 +673,7 @@ export function hostedPages(
                   verified: false,
                 }
               : { kind: "named", ...(viewer.name ? { name: viewer.name } : {}), verified: false },
-        signIn: viewer.kind !== "account" && options.signInOffered(),
+        signIn: viewer.kind !== "account" && options.signInOffered(input.shellOrigin),
         ...(policy.footer !== undefined ? { footer: policy.footer } : {}),
         ...(policy.afterSubmit !== undefined ? { afterSubmit: policy.afterSubmit } : {}),
         ...((policy.madeWith?.show ?? options.madeWith !== undefined)
@@ -660,7 +713,7 @@ export function hostedPages(
       const wanted: { key: string; rate: NonNullable<typeof limits.perIpSubmissions> }[] = [];
       if (limits.perIpSubmissions) {
         wanted.push({
-          key: `submit-ip:${options.clients.keyOf(context.client)}`,
+          key: `submit-ip:${context.client ?? "unknown"}`,
           rate: limits.perIpSubmissions,
         });
       }

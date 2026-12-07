@@ -48,6 +48,8 @@ When you also have your own file tools on the same computer, use whichever you l
 
 ## Links for people
 
+The guide's CLI commands map to tools: `mostra roster add <dir> <ref>` to `artifact_open` with `viewer` (each person it names is expected), `mostra wait <dir> --until submitted:all` to `artifact_wait` with `until: "submitted:all"`, and `mostra results <dir>` to `artifact_results` (one submission per call, by `submission`).
+
 `artifact_open` returns the artifact's default link. A link made without `viewer` is shared by everyone who holds it: they edit one draft and have one `once` submission between them. For several people, call `artifact_open` once per person with `viewer: { ref, name }` and give each their own link (with `{ policy: "once", scope: "per-viewer" }` each submits once). `ttl`, `scopes` and `version` make a new link that expires, allows less, or opens one version, as in [sharing.md](sharing.md). `open: true` also opens the link in a browser on this computer, for the person sitting at it.
 
 A local server's links open on this computer only: to reach someone elsewhere, share the page as [sharing.md](sharing.md) shows. Through a Mostra server (a chat app's connector), links open anywhere: `artifact_publish` and `artifact_open` return the hosted link, `https://` and a server's address ending in `/a/rte_…`.
@@ -63,7 +65,12 @@ Three things to know when a page will be shown inline:
 
 ## Through a Mostra server in a chat app
 
-A chat app's connector reaches the person's own computer through their Mostra server. Creating, writing, verifying and publishing run there, in its workspace, so that computer must be on with Mostra running; otherwise those tools answer `MOSTRA_REMOTE_NO_INSTANCE`, while listing, waiting and reading results keep working. Answers people send wait on the server while that computer sleeps, and reach it when it's back.
+A chat app's connector builds pages on a computer linked to the person's Mostra server: creating, writing, verifying and publishing run there, in its workspace. That is the person's own computer when they allowed it (`mostra login <server> --authoring` on it), where anything a page brings runs; or a machine the server's operator runs, which builds only pages that run nothing of their own outside a browser. Listing, waiting and reading results work whatever is linked. Answers people send wait on the server while a computer sleeps, and reach it when it's back.
+
+- `MOSTRA_REMOTE_PAGE_RUNS_CODE`: the page has actions, server functions, a `live.ts`, a demo build, a plugin or a package outside the kit, or names a file outside its own directory, and the machine building it takes none of these; the message names what it found. Keep every file the page uses inside its directory, or ask the person to link their own computer with `mostra login <server> --authoring`, or build the page without them: a dashboard can take its values from you with `live_push` instead of a `live.ts`.
+- `MOSTRA_REMOTE_AUTHORING_OFF`: a computer is linked but its owner hasn't let chat apps build pages there. Ask the person to run `mostra login <server> --authoring` on it.
+- `MOSTRA_REMOTE_NO_INSTANCE`: the computer that holds this page, or the one that would build it, isn't running Mostra. Ask the person to start it (`mostra daemon start`).
+
 
 ## Long-lived pages
 
@@ -71,10 +78,10 @@ A chat app's connector reaches the person's own computer through their Mostra se
 
 ## Adding the server to a client
 
-A client starts the server as `mostra mcp` over stdio, or `npx -y @mostra/cli@0.23.0 mcp` where `mostra` isn't installed. Its configuration names that command, for example:
+A client starts the server as `mostra mcp` over stdio, or `npx -y @mostra/cli@0.23.1 mcp` where `mostra` isn't installed. Its configuration names that command, for example:
 
 ```json
-{ "mcpServers": { "mostra": { "command": "npx", "args": ["-y", "@mostra/cli@0.23.0", "mcp"] } } }
+{ "mcpServers": { "mostra": { "command": "npx", "args": ["-y", "@mostra/cli@0.23.1", "mcp"] } } }
 ```
 
 For a client that speaks only HTTP, `mostra mcp --http` serves Streamable HTTP on `127.0.0.1` and prints its URL and a token on stderr; every request sends `Authorization: Bearer <token>` (set `MOSTRA_MCP_TOKEN` to choose it). `--workspace <dir>` chooses where new artifacts go.

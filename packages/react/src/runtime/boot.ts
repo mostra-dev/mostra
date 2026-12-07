@@ -1,5 +1,5 @@
 /**
- * Starts the client runtime for the page (D111): reads the delivery target, connects to the shell
+ * Starts the client runtime for the page: reads the delivery target, connects to the shell
  * and the gateway in live mode, opens the journal, and wires the page's lifecycle (blur,
  * `visibilitychange`, `pagehide`) and the bridge (`mostra/fields`, `mostra/flush`,
  * `mostra/field.focus`, `mostra/version.available`) to the store.
@@ -26,19 +26,19 @@ import {
 } from "../shell-bridge.ts";
 import { blockersForShell, clip, firstThatMatter } from "./bridge-limits.ts";
 import { mountExportNotice, readExport, readSnapshot, snapshotStorage } from "./exported.ts";
-import { IndexedDbJournal, type Journal, MemoryJournal } from "./journal.ts";
+import { DeferredJournal, type Journal, MemoryJournal } from "./journal.ts";
 import { guardFrameServiceWorker } from "./service-worker.ts";
 import { Store } from "./store.ts";
 import { HttpTransport } from "./transport.ts";
 import { installVerifyProbe } from "./verify-probe.ts";
 
-// Before any artifact code runs: the generated entry imports the runtime first (D70).
+// Before any artifact code runs: the generated entry imports the runtime first.
 guardFrameServiceWorker();
 
 /** The page's runtime: its store, where it runs, and its shell connection. */
 export interface Runtime {
   readonly store: Store;
-  /** The delivery target the page was built or exported for (D111): it chooses the history. */
+  /** The delivery target the page was built or exported for: it chooses the history. */
   readonly target: DeliveryTarget;
   /**
    * Where the page runs, as `useArtifact` reports it: the target, except that a live page opened
@@ -49,7 +49,7 @@ export interface Runtime {
   readonly shell: ShellConnection | undefined;
 }
 
-/** The delivery target the page was built or exported for: its `mostra-target` meta tag (D111). */
+/** The delivery target the page was built or exported for: its `mostra-target` meta tag. */
 export function deliveryTarget(): DeliveryTarget {
   if (typeof document === "undefined") return "live";
   const content = document
@@ -135,7 +135,7 @@ function tabPresence(tab: string): (tabs: readonly string[]) => Promise<Readonly
 
 /**
  * Runs `fn` while no other page of the artifact adopts journal entries: the origin's lock, or the
- * one `name` names (an inline page's, of its artifact's own journal, D175 item 6).
+ * one `name` names (an inline page's, of its artifact's own journal).
  */
 function exclusive<T>(fn: () => Promise<T>, name = "mostra-journal"): Promise<T> {
   const api = locks();
@@ -150,8 +150,7 @@ const SHELL_RETRY_MAX_MS = 8_000;
  * The shell's connection for a framed page. A page inside a frame is inside Mostra's shell (its
  * origin is framed by the shell only): if the handshake fails (the daemon restarting during the
  * frame's load, a slow shell), it tries again rather than run on its own, where its answers
- * would stay in this browser while the shell said "Saved" (FAILURE_MODEL §1 rule 4; Claude review
- * finding 4). A page opened on its own has no shell and runs locally.
+ * would stay in this browser while the shell said "Saved". A page opened on its own has no shell and runs locally.
  */
 async function framedShell(): Promise<ShellConnection | undefined> {
   if (typeof window === "undefined" || window.parent === window) return undefined;
@@ -174,7 +173,7 @@ export async function startRuntime(): Promise<Runtime> {
   const target = deliveryTarget();
   const tab = tabId();
   if (target === "mcp-app") {
-    // Inline in an MCP Apps host: its own start, loaded only there (D175 item 6).
+    // Inline in an MCP Apps host: its own start, loaded only there.
     const { startMcpApp } = await import("./mcp-app.ts");
     return {
       ...(await startMcpApp(tab, { wireLifecycle, tabPresence, exclusive })),
@@ -182,15 +181,14 @@ export async function startRuntime(): Promise<Runtime> {
     };
   }
   const shell = target === "live" || target === "verify" ? await framedShell() : undefined;
-  // Read the tolerant way: a later shell may send values this page doesn't know (Claude review
-  // finding 5), which never cost it its view.
+  // Read the tolerant way: a later shell may send values this page doesn't know, which never cost it its view.
   const view: ViewContext | undefined = shell?.host.mostra
     ? readViewContext(shell.host.mostra)
     : undefined;
   const built = builtVersion();
   if (shell && view && built !== undefined && built !== view.version.id) {
     // This page is another version than the view the shell opened: another tab moved the frame
-    // session on (D98 item 5). Nothing it shows may be saved as this view, nor kept: the shell,
+    // session on. Nothing it shows may be saved as this view, nor kept: the shell,
     // told the page's version in `ui/initialize`, loads the frame again at its own version.
     const scratch = new Map<string, string>();
     const store = new Store({
@@ -207,7 +205,7 @@ export async function startRuntime(): Promise<Runtime> {
     return { store, target, mode: view.target, shell };
   }
   if (!shell || !view) {
-    // An export (D185 items 7, 8): answers kept under the artifact's own keys, live values frozen
+    // An export: answers kept under the artifact's own keys, live values frozen
     // as they were, a snapshot's values read-only; and its notice naming what doesn't work here.
     const exported = target === "static" ? readExport() : undefined;
     const snapshot = exported ? readSnapshot() : undefined;
@@ -226,14 +224,14 @@ export async function startRuntime(): Promise<Runtime> {
     if (exported) mountExportNotice(exported);
     return { store, target, mode: target === "live" ? "static" : target, shell: undefined };
   }
-  bootMark("journal-opening");
-  const journal: Journal = (await IndexedDbJournal.open()) ?? new MemoryJournal();
-  bootMark("journal-open");
+  // The page starts at once; its edits are kept in memory until the browser's store opens, and
+  // past the bound it says it isn't keeping them on the device.
+  const journal: Journal = DeferredJournal.open();
   const store = new Store({
     mode: "live",
     transport: new HttpTransport(view.viewId, {
       ...(shell.session.csrf !== "" ? { csrf: shell.session.csrf } : {}),
-      // Worker mode opens streams and polls with tickets, past the service worker (D70).
+      // Worker mode opens streams and polls with tickets, past the service worker.
       ...(shell.session.mode === "worker" ? { tickets: true } : {}),
       ...(shell.session.streams ? {} : { streams: false }),
     }),
@@ -247,7 +245,7 @@ export async function startRuntime(): Promise<Runtime> {
     channel: (name) =>
       typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel(name),
   });
-  // A verify run reads which fields the page mounts (D138); a viewer's page never records them.
+  // A verify run reads which fields the page mounts; a viewer's page never records them.
   if (target === "verify") installVerifyProbe(store);
   store.start();
   bootMark("started");
@@ -256,7 +254,7 @@ export async function startRuntime(): Promise<Runtime> {
   return { store, target, mode: view.target, shell };
 }
 
-/** Saves on blur, and when the page is hidden or closed (IN-02). */
+/** Saves on blur, and when the page is hidden or closed. */
 function wireLifecycle(store: Store): void {
   if (typeof document === "undefined") return;
   document.addEventListener("focusout", () => void store.flush(), true);
@@ -297,6 +295,7 @@ function wireShell(store: Store, shell: ShellConnection): void {
       ),
       save: store.pageSave(),
       unsaved: store.unsaved(),
+      ...(store.journalPlace() === "memory" ? { journal: "memory" as const } : {}),
     };
     const text = JSON.stringify(params);
     if (text === last) return;
@@ -304,7 +303,7 @@ function wireShell(store: Store, shell: ShellConnection): void {
     try {
       shell.bridge.notify(mostraFields, params);
     } catch (error) {
-      // Never silently: the shell's rail would keep its last state (Claude review finding 11).
+      // Never silently: the shell's rail would keep its last state.
       console.error("Mostra: the page's fields couldn't be reported to the shell.", error);
     }
   };
@@ -314,7 +313,7 @@ function wireShell(store: Store, shell: ShellConnection): void {
     queueMicrotask(report);
   });
   report();
-  // The shell's review overlay asks the page where things are (WP-20).
+  // The shell's review overlay asks the page where things are.
   wireReview(shell.bridge);
   listenShell({
     request: async (message, params) => {

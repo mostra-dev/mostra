@@ -265,6 +265,11 @@ export interface FieldsParams {
   readonly save: SaveState;
   /** Whether edits are waiting to be saved (typed, offline, or in the journal). */
   readonly unsaved: boolean;
+  /**
+   * `memory` when the page keeps the edits it hasn't sent only in memory: the browser's store
+   * didn't open within its bound, or can't be used (MT-09, #222). The shell says so.
+   */
+  readonly journal?: "memory";
 }
 
 /**
@@ -292,6 +297,7 @@ export const mostraFields: BridgeMessage<FieldsParams, undefined> = {
       .readonly(),
     save: z.enum(["saved", "saving", "offline", "conflict"]),
     unsaved: z.boolean(),
+    journal: z.literal("memory").exactOptional(),
   }),
   result: z.undefined(),
 };
@@ -760,7 +766,35 @@ export type BridgeRejection =
   | "not-json-rpc"
   | "unknown-method"
   | "wrong-direction"
-  | "invalid-params";
+  | "invalid-params"
+  /**
+   * The peer spent this end's time budget and filled the line of messages held for the next second
+   * (MT-08): dropped before it is read.
+   */
+  | "over-budget";
+
+/**
+ * How much of each second a shell spends on what its frame sends, at most (MT-08, AJ-51): past it,
+ * the frame's messages wait, in order, for a later second, so a page that floods the bridge slows
+ * only itself and the trusted chrome stays responsive. A page's ordinary traffic (fields and
+ * blockers as a person types, its controls, its readiness) takes a few milliseconds a second; a slow
+ * device that spends more on it only delays it, and never loses a message the page needs read.
+ */
+export const BRIDGE_SHELL_BUDGET_MS = 250;
+
+/**
+ * How much handling time a shell spends on its frame's messages at once before its budget
+ * ({@link BRIDGE_SHELL_BUDGET_MS} a second) applies (MT-08): a page's load, a burst, is read at
+ * once even on a slow device; only a page that keeps flooding the bridge waits.
+ */
+export const BRIDGE_SHELL_BURST_MS = 1000;
+
+/**
+ * How many of the peer's messages wait for a later second, at most, unread; past it, the peer's
+ * newest are dropped (`over-budget`). A page's ordinary traffic never waits this long: the shell
+ * reads a second's worth of it in a few milliseconds; only a page that floods the bridge meets it.
+ */
+export const BRIDGE_HELD_MAX = 128;
 
 /** Options for {@link connectBridge}. */
 export interface BridgeOptions {
@@ -788,6 +822,22 @@ export interface BridgeOptions {
   readonly onNotification?: (message: AnyBridgeMessage, params: unknown) => void;
   /** Hears about every dropped message. */
   readonly onRejected?: (reason: BridgeRejection, event: BridgeEvent) => void;
+  /**
+   * The most milliseconds of each second this end spends reading and answering the peer's
+   * messages (MT-08): {@link BRIDGE_SHELL_BUDGET_MS} on the shell's side by default, none on a
+   * page's. Past it, the peer's messages wait, unread and in order, for a later second, up to
+   * {@link BRIDGE_HELD_MAX} (past it, `over-budget`).
+   */
+  readonly budgetMs?: number;
+  /**
+   * The most handling time spent at once before `budgetMs` a second applies:
+   * {@link BRIDGE_SHELL_BURST_MS} on the shell's side by default, else `budgetMs`.
+   */
+  readonly burstMs?: number;
+  /** A monotonic clock in milliseconds, for tests; `performance.now()` by default. */
+  readonly now?: () => number;
+  /** Runs `run` after `ms`, returning how to cancel it, for tests; `setTimeout` by default. */
+  readonly schedule?: (run: () => void, ms: number) => () => void;
 }
 
 /** One end of a connected bridge. */
@@ -879,7 +929,42 @@ export function connectBridge(options: BridgeOptions): Bridge {
     if (!message.params.safeParse(classified.message.params ?? {}).success) return "invalid-params";
     return undefined;
   };
-  const listener = (event: BridgeEvent): void => {
+  const budget =
+    options.budgetMs ?? (options.side === "shell" ? BRIDGE_SHELL_BUDGET_MS : undefined);
+  // The protocol package names no platform's types: a monotonic clock where the platform has one.
+  const clock = (globalThis as { readonly performance?: { now(): number } }).performance;
+  const now = options.now ?? (() => (clock !== undefined ? clock.now() : Date.now()));
+  // The protocol package names no platform's types: the platform's timers where it has them.
+  const timers = globalThis as {
+    readonly setTimeout?: (run: () => void, ms: number) => unknown;
+    readonly clearTimeout?: (handle: unknown) => void;
+  };
+  const schedule =
+    options.schedule ??
+    ((run: () => void, ms: number): (() => void) => {
+      const pending = timers.setTimeout?.(run, ms);
+      return () => timers.clearTimeout?.(pending);
+    });
+  // A bucket of handling time: it holds at most `burst` ms and fills at `budget` ms a second, so a
+  // page's load (a burst) is read at once and only a sustained flood waits.
+  const burst =
+    options.burstMs ?? (options.side === "shell" ? BRIDGE_SHELL_BURST_MS : (budget ?? 0));
+  let tokens = burst;
+  let filled = Number.NEGATIVE_INFINITY;
+  /** The peer's messages waiting for a later second, oldest first. */
+  const held: BridgeEvent[] = [];
+  let cancelDrain: (() => void) | undefined;
+  /** Whether this second's budget has room, starting a new second when one has passed. */
+  const room = (at: number): boolean => {
+    if (budget === undefined) return true;
+    tokens =
+      filled === Number.NEGATIVE_INFINITY
+        ? burst
+        : Math.min(burst, tokens + ((at - filled) * budget) / 1000);
+    filled = at;
+    return tokens > 0;
+  };
+  const handle = (event: BridgeEvent): void => {
     const rejection = screen(event);
     if (rejection !== undefined) {
       options.onRejected?.(rejection, event);
@@ -892,6 +977,70 @@ export function connectBridge(options: BridgeOptions): Bridge {
       if (!answerable) return;
     }
     rpc.receive(event.data);
+  };
+  /** Reads one of the peer's messages, its time spent from the second's budget. */
+  const timed = (event: BridgeEvent): void => {
+    const started = now();
+    try {
+      handle(event);
+    } finally {
+      tokens -= now() - started;
+    }
+  };
+  /** Reads what waits while the budget has room; then waits for the next second. */
+  const drain = (): void => {
+    cancelDrain = undefined;
+    while (held.length > 0) {
+      const at = now();
+      if (!room(at)) {
+        // Until the bucket holds a millisecond again.
+        cancelDrain = schedule(
+          drain,
+          Math.max(1, Math.ceil(((1 - tokens) * 1000) / (budget ?? 1))),
+        );
+        return;
+      }
+      const next = held.shift() as BridgeEvent;
+      // A message of a window that is no longer the peer (the frame reloaded) is dropped.
+      if (next.source !== options.peer()) {
+        options.onRejected?.("wrong-source", next);
+        continue;
+      }
+      try {
+        timed(next);
+      } catch (error) {
+        // One message's handler failing stops neither the line nor the messages behind it; the
+        // error is still thrown, on its own, as a listener's would be.
+        schedule(() => {
+          throw error;
+        }, 0);
+      }
+    }
+  };
+  const listener = (event: BridgeEvent): void => {
+    if (budget === undefined) {
+      handle(event);
+      return;
+    }
+    // Only the peer's own messages count: anyone else's are dropped at once, as before.
+    const peer = options.peer();
+    if (!peer || event.source !== peer) {
+      options.onRejected?.("wrong-source", event);
+      return;
+    }
+    if (held.length === 0 && room(now())) {
+      timed(event);
+      return;
+    }
+    // It waits behind what already waits, so the peer's messages are read in the order sent. A
+    // waiting message isn't looked at until it is read: a browser builds a message's data only when
+    // it is first read, and under a flood this runs for every message the budget holds back.
+    if (held.length >= BRIDGE_HELD_MAX) {
+      options.onRejected?.("over-budget", event);
+      return;
+    }
+    held.push(event);
+    if (cancelDrain === undefined) drain();
   };
   options.receiver.addEventListener("message", listener);
 
@@ -912,6 +1061,9 @@ export function connectBridge(options: BridgeOptions): Bridge {
     },
     close() {
       options.receiver.removeEventListener("message", listener);
+      cancelDrain?.();
+      cancelDrain = undefined;
+      held.length = 0;
       rpc.close();
     },
   };

@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "../..",
+    "outDir": ".tsbuild",
+    "types": ["node"],
+    "isolatedDeclarations": false,
+    "declarationMap": false,
+    "rewriteRelativeImportExtensions": false,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["*.ts"],
+  "references": [{ "path": "../../packages/runtime/tsconfig.test.json" }]
+}

@@ -88,8 +88,9 @@ the bundle's entry point (D85); it never runs artifact code (RT-02).
   (D97). A revoked token never changes again (a trigger refuses it); rotate in one transaction.
   A token works only at the shell origin it was minted for, and a link that names a version opens
   only that version, assets included (D97 items 9 and 10).
-- **Guessing is limited per artifact, at the token check (D97 item 8).** `presentToken` checks
-  the limit itself, so concurrent guesses can't slip past it; frame tickets never count.
+- **Guessing is limited per address and artifact, at the token check (D97, D189 item 10).**
+  `presentToken` checks the limit itself, so concurrent guesses can't slip past it; frame tickets
+  never count, and one address's wrong secrets never refuse a right one from elsewhere.
 - **A `requestId` replays only its own request (D100).** Record results with `recordResult` and
   replay with `recordedResult` from `ledger`, keyed by `requestKey(method, params)`, in the
   transaction of the effect; never read or write `request` by hand.
@@ -269,6 +270,24 @@ the bundle's entry point (D85); it never runs artifact code (RT-02).
   `metering.windowSeconds` (`server/metering.ts`, MT-06). Every path of the API origin a page draws
   or a form continues at passes `localPath` (`@mostra/themes`), which refuses one a browser would
   read as another origin.
+- **A chat app builds pages only where the machine's owner allowed it (D189 items 2, 3).** The
+  owner instance keeps its link's authoring mode (`remote_link.authoring`: `full`, `browser`,
+  `off`); the server only reads it (`link/manager.ts`). `browser` is checked by the publisher, the
+  dependency resolver and the builder's own registry (`publish/page-code.ts`), never by asking the
+  page, and verify and crops in that mode go through `verify/egress.ts`, whose address rules are
+  `net`'s. The server routes each authoring call by the link that holds the page
+  (`server/authoring.ts`); a new rule there keeps "a page goes back where it was made".
+- **The open server bounds what it holds, by setting (D189 item 11).** Every bound is a key of
+  `bounds` (`server/bounds.ts`, `config.ts`) with a default, read once at start, and its refusal
+  names it; a new bound joins that list, the self-hosting page and INTERFACES §18.1. Viewer input
+  that shrinks what is held (a field cleared) is never refused.
+- **A hosted home's active time is its work (D190 item 19, #251).** `home.activeSeconds` comes from
+  `ActivityClock` (`server/activity.ts`), marked by `DataDirectory.touch` and each request that
+  opens a home, and by a home serving an open page at each window; the binding's heartbeat
+  (`keepsAliveOnly`) marks nothing and isn't a relay message. Count a new kind of work by touching
+  the home where it arrives. `/health` says only that the server is up; `ServerHandle.openHomes()`
+  is the operator's count, and a limit refusal's numbers go through `limitDetails`
+  (`server/operator.ts`) into its message and `Diagnostic.limit` (D190 item 15).
 - **The shell and every artifact are separate origins (SH-01).** The shell page may be framed by
   nothing and sends `Cross-Origin-Opener-Policy: same-origin`, so no popup of a frame can navigate
   it; an artifact document may be framed only by its shell (D98 items 4 and 7).
@@ -346,7 +365,10 @@ by default), `MOSTRA_TEST_SESSION_TOUCH_MS` (how often a session's last use is w
 default, which idle expiry reads), `MOSTRA_TEST_CURSOR_MARK_MS` (how often an open home's
 high-water marks are looked at and written when they moved, 10 s by default),
 `MOSTRA_TEST_SIGNIN_SESSION_MS` (a browser's 7-day sign-in on the API origin) and
-`MOSTRA_TEST_SIGNIN_SWEEP_MS` (how often expired sign-ins are swept, hourly by default), the fault point `remove:after-purge` (`MOSTRA_TEST_FAULTS`, a removal cut off
+`MOSTRA_TEST_SIGNIN_SWEEP_MS` (how often expired sign-ins are swept, hourly by default),
+`MOSTRA_TEST_FILE_GRACE_MS` (how long a file no home names is kept, a day by default),
+`MOSTRA_TEST_PENDING_PUSH_MS` (how long a push not yet complete holds its version's output, ten
+minutes by default), the fault point `remove:after-purge` (`MOSTRA_TEST_FAULTS`, a removal cut off
 between its two databases), the relay's `MOSTRA_TEST_RELAY_*`, and `MOSTRA_TEST_BINDING_TRACE` (every binding
 message, for the secrets grep). `test/fixtures/operator.mjs` is an operator module with a control
 server (`test/operator-support.ts`), and `test/oauth-support.ts` a browser on the API origin.

@@ -57,7 +57,7 @@ mostra logout                             # sign out; hosted pages keep working,
 
 - The person answering sees "Your answer was sent." once the server has it, and nothing about this machine. You see the delivery states.
 - Only the source, its versions and its secrets stay on this machine; the server holds the built page and what people enter.
-- Several machines can sign in to one account. The one that shared a page receives its answers. `mostra login <server> --default` makes this machine the one pages created from a chat app go to.
+- Several machines can sign in to one account. The one that shared a page receives its answers. `mostra login <server> --authoring --default` lets chat apps build pages on this machine and asks to make it the one their new pages go to: the person ticks that when they approve the code. Without `--authoring`, no chat app builds anything here.
 - `mostra share stop` and `mostra share list` include hosted shares.
 - `mostra pause ./x --reason "Closed until Monday"` stops a page taking answers and running actions, here and on every server it's hosted on; it stays viewable, its links keep working, and the draft people typed is kept. `mostra resume ./x` opens it again. A pause the server's operator made can only be lifted by the operator.
 
@@ -119,6 +119,10 @@ mostra export ./x --as snapshot --out ./x-snapshot    # the page as it stands, a
 
 *Done when* the result's warnings name only what you meant the export to lose.
 
+### No tunnel at all
+
+In a sandbox that reaches no tunnel, send the page as a file and run it on the reader's machine: `mostra export <dir> --out page.tar.zst`, copy the file across, then `mostra run page.tar.zst` there. The artifact keeps its ID, so the comments and submission made there come back to `mostra results <id>` on the machine that ran it. `mostra export <dir> --as html` writes one file for a quick look, without Submit.
+
 ## Moving a version to another machine
 
 A published version can move whole to another Mostra home, where it is the same version with the same IDs, and its actions run there:
@@ -128,7 +132,7 @@ mostra export ./x --out ./x.tar.zst       # the latest version; --version 2 for 
 mostra run ./x.tar.zst                    # on the other machine: imports it and prints its link
 ```
 
-The bundle holds the version's builds, manifest, lockfile and source, never secrets: set the secrets its actions read on the other machine with `mostra secret set`. Answers stay in the home where people gave them.
+The bundle holds the version's builds, manifest, lockfile and source, never secrets: set the secrets its actions read on the other machine with `mostra secret set`. Answers stay in the home where people gave them. Its actions run on the machine that runs it, so run only bundles you trust. When that home already has the artifact, add the bundle's version to it with `mostra run ./x.tar.zst --into-existing`; without it, such a bundle is refused.
 
 ## Asking people well
 
@@ -139,3 +143,5 @@ The link arrives as a message from you, so write it like one:
 - Give a real deadline only if there is one.
 - Ask for no passwords, keys or codes on a page; collect secrets through `mostra secret set` instead.
 - Post a link somewhere public only if the page is meant for anyone.
+- A link on `127.0.0.1` opens only on this computer: before you tell someone to send it, share the page (`mostra share <dir> --cloud --respondent ada`, or a tunnel).
+- A page people answer over hours needs Mostra running for as long: run `mostra doctor`, and when it says the background process will stop, offer `mostra daemon install`.
