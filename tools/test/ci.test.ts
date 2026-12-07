@@ -136,7 +136,7 @@ describe("what runs when (D152)", () => {
     ]);
     expect(
       ciMatrix(queue, everything, github).e2e.filter((leg) => leg["os"] === "macos"),
-    ).toHaveLength(4);
+    ).toHaveLength(6);
   });
 
   it("gives a pull request at most five macOS legs, and the queue the rest", () => {
@@ -228,6 +228,9 @@ describe("what runs when (D152)", () => {
       expect(parts("windows-x64", "firefox")).toEqual(["1/2", "2/2"]);
       expect(parts("windows-x64", "chromium")).toEqual(["1/2", "2/2"]);
       expect(parts("linux", "firefox")).toEqual([undefined]);
+      // Every engine on macOS in two parts (MT-10).
+      for (const browser of ["chromium", "firefox", "webkit"])
+        expect(parts("macos", browser)).toEqual(["1/2", "2/2"]);
       expect(matrix.release?.platforms.length).toBe(6);
     }
     expect(queue.scope).toBe("affected");

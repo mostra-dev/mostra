@@ -311,14 +311,13 @@ export function ciMatrix(scope: CiScope, plan: Plan, runners: Runners): CiMatrix
         ...posix.flatMap(({ os, runner }) =>
           // A pull request runs only WebKit on macOS, the engine closest to Safari; Chromium and
           // Firefox there are the engines Linux already runs, and wait for the merge queue, since
-          // GitHub runs at most five macOS jobs at once. WebKit on macOS runs in two parts: with
-          // MT-08's isolation suites it took 28 to 36 minutes of its job's 35 and was cancelled at
-          // the limit in three merge-queue runs of 2026-12-06 and -07 (47711202242, 47741556140).
+          // GitHub runs at most five macOS jobs at once. Every engine on macOS runs in two parts:
+          // with MT-08's isolation suites WebKit took 28 to 36 minutes of its job's 35, Firefox 31
+          // to 36 and Chromium 24 to 28, and WebKit or Firefox was cancelled at the limit in four
+          // merge-queue runs of 2026-12-06 and -07 (47711202242, 47741556140, 47771970087).
           (os === "macos" && !all ? ["webkit"] : ["chromium", "firefox", "webkit"]).flatMap(
             (browser) =>
-              os === "macos" && browser === "webkit"
-                ? shards({ os, runner, browser }, 2)
-                : [{ os, runner, browser }],
+              os === "macos" ? shards({ os, runner, browser }, 2) : [{ os, runner, browser }],
           ),
         ),
         // Windows runs one test at a time, so its slowest engines are split across machines:
