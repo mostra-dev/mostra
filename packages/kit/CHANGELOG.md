@@ -1,5 +1,19 @@
 # @mostra/kit
 
+## 0.24.0
+
+### Patch Changes
+
+- The kit's source, which `mostra add` copies into a page, and `@mostra/react's` comments no longer cite internal planning references ([#309](https://github.com/mostra-dev/mostra/issues/309)).
+
+- The kit's on-demand whiteboard (Excalidraw) and 3D scene (drei) install cross-spawn 7.1.1 or later, which fixes GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f (command and argument injection on Windows) in the cross-env they bring.
+
+- Third-party minor and patch releases: ws 8.23.0 (fixes GHSA-37g9-w4hg-h9qr) under the remote server's binding, React Router 8.5.2 (fixes GHSA-2rq8-3rm6-2w8f and GHSA-qhgm-jj2j-75wj) in the warm set pages use, axe-core 4.14.1 in verify's accessibility check, and Vite 8.3.8, Rolldown 1.3.3, Tailwind CSS 4.3.5 and the kit's libraries at their latest patches. The published type declarations keep a number written in hexadecimal as written (`WAIT_MAX_MS = 0x7fffffff`, the same value).
+
+- The kit's on-demand whiteboard (Excalidraw) no longer installs Sass, which Excalidraw lists as a dependency but never uses.
+- Updated dependencies [`49ef398`, `49ef398`, `49ef398`, `49ef398`, `49ef398`]:
+  - @mostra/react@0.24.0
+
 ## 0.23.1
 
 ### Patch Changes
