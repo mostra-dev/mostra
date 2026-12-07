@@ -311,9 +311,14 @@ export function ciMatrix(scope: CiScope, plan: Plan, runners: Runners): CiMatrix
         ...posix.flatMap(({ os, runner }) =>
           // A pull request runs only WebKit on macOS, the engine closest to Safari; Chromium and
           // Firefox there are the engines Linux already runs, and wait for the merge queue, since
-          // GitHub runs at most five macOS jobs at once.
-          (os === "macos" && !all ? ["webkit"] : ["chromium", "firefox", "webkit"]).map(
-            (browser) => ({ os, runner, browser }),
+          // GitHub runs at most five macOS jobs at once. WebKit on macOS runs in two parts: with
+          // MT-08's isolation suites it took 28 to 36 minutes of its job's 35 and was cancelled at
+          // the limit in three merge-queue runs of 2026-12-06 and -07 (47711202242, 47741556140).
+          (os === "macos" && !all ? ["webkit"] : ["chromium", "firefox", "webkit"]).flatMap(
+            (browser) =>
+              os === "macos" && browser === "webkit"
+                ? shards({ os, runner, browser }, 2)
+                : [{ os, runner, browser }],
           ),
         ),
         // Windows runs one test at a time, so its slowest engines are split across machines:
@@ -338,8 +343,8 @@ export function ciMatrix(scope: CiScope, plan: Plan, runners: Runners): CiMatrix
   // The crate and the kit run on Windows too (WP-W3): x64 on pull requests, arm64 in the queue.
   const rust = has("rust") ? [...posix, ...windowsOs] : [];
   const conformance = has("conformance") ? [...posix, ...windowsOs] : [];
-  // macOS legs in the order they are kept: the suites through real processes, Safari's engine,
-  // then the remote server's suites and the plugins', packs' and dependencies' (platform-neutral
+  // macOS legs in the order they are kept: Safari's engine (both its parts, so a pull request
+  // never runs half of WebKit), the suites through real processes, then the remote server's suites and the plugins', packs' and dependencies' (platform-neutral
   // network and install code Linux and Windows still run, WP-29, WP-16, WP-17), the conformance
   // kit's TypeScript reference host (a host's view, the same on every platform, WP-18), the kit's
   // on-demand libraries (installs and pages, the same on every platform, WP-19), the Rust crate and
@@ -350,8 +355,8 @@ export function ciMatrix(scope: CiScope, plan: Plan, runners: Runners): CiMatrix
     String(leg["group"]).startsWith("conformance") ||
     leg["group"] === "kit";
   const macos: { readonly list: string; readonly leg: Leg }[] = [
-    ...integration.filter((leg) => !remoteGroup(leg)).map((leg) => ({ list: "integration", leg })),
     ...e2e.map((leg) => ({ list: "e2e", leg })),
+    ...integration.filter((leg) => !remoteGroup(leg)).map((leg) => ({ list: "integration", leg })),
     ...integration.filter(remoteGroup).map((leg) => ({ list: "integration", leg })),
     ...rust.map((leg) => ({ list: "rust", leg })),
     ...conformance.map((leg) => ({ list: "conformance", leg })),
