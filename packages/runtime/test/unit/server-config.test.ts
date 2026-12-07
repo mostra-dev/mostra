@@ -252,3 +252,62 @@ describe("the server's bounds (MT-08)", () => {
     }
   });
 });
+
+describe("how long a request waits for a machine the operator starts (MT-09, an operator's request)", () => {
+  const relay = (value: unknown) => {
+    try {
+      const config = readServerConfig(undefined, {
+        MOSTRA_SERVER_API_ORIGIN: base.apiOrigin,
+        MOSTRA_SERVER_DOMAINS: JSON.stringify(base.domains),
+        MOSTRA_SERVER_RELAY: JSON.stringify(value),
+      });
+      return { waitMs: config.relay?.authoringWaitMs };
+    } catch (error) {
+      if (!(error instanceof RpcError)) throw error;
+      return { refused: `${error.diagnostic.code}: ${error.diagnostic.message}` };
+    }
+  };
+
+  it("takes 0 to 60,000 ms, and leaves the default to the server", () => {
+    expect(relay({}).waitMs).toBeUndefined();
+    for (const value of [0, 1_000, 30_000, 60_000]) {
+      expect(relay({ authoringWaitMs: value }).waitMs).toBe(value);
+    }
+  });
+
+  it("refuses a wait it can't use, naming the key", () => {
+    for (const value of [70_000, 60_001, -1, 1.5, "30000"]) {
+      expect(relay({ authoringWaitMs: value }).refused, String(value)).toMatch(
+        /MOSTRA_REMOTE_CONFIG_INVALID: .*authoringWaitMs/,
+      );
+    }
+  });
+});
+
+describe("a provider's own words for its button (an operator's request 19)", () => {
+  it("takes 1 to 64 characters the page can show, and refuses anything else, naming the key", () => {
+    expect(read([{ ...oidc, button: "Log in with email" }])).toBeUndefined();
+    expect(read([{ ...oidc, button: "x".repeat(64) }])).toBeUndefined();
+    // Counted as characters, not UTF-16 units (the review of #357, finding 8).
+    expect(read([{ ...oidc, button: "\u{1F600}".repeat(33) }])).toBeUndefined();
+    expect(read([{ ...oidc, button: "Log in \u00e9\u0301" }])).toBeUndefined();
+    for (const button of [
+      "x".repeat(65),
+      "",
+      "  ",
+      "Log in\u202ewith",
+      "line\nbreak",
+      // Nothing visible: a Hangul filler, blank Braille cells, a grapheme joiner, marks alone
+      // (finding 3).
+      "\u3164",
+      "\u115f",
+      "\u2800\u2800",
+      "\u034f",
+      "\u0301\u0302",
+    ]) {
+      expect(read([{ ...oidc, button }])).toMatch(
+        /^MOSTRA_REMOTE_CONFIG_INVALID: .*identityProviders\.0\.button.*at least one of them visible/,
+      );
+    }
+  });
+});

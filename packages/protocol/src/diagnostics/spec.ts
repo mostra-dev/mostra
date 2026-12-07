@@ -71,6 +71,8 @@ export interface DiagnosticDetails {
   readonly count?: number;
   /** The numbers of the limit a request met (MT-09, #271). */
   readonly limit?: LimitFigures;
+  /** When the same request may be tried again, in milliseconds (MT-09). */
+  readonly retryAfterMs?: number;
 }
 
 /**
