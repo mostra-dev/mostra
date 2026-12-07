@@ -1,5 +1,23 @@
 # @mostra/react
 
+## 0.24.0
+
+### Patch Changes
+
+- The kit's source, which `mostra add` copies into a page, and `@mostra/react's` comments no longer cite internal planning references ([#309](https://github.com/mostra-dev/mostra/issues/309)).
+
+- A live page starts at once when the browser's store for unsent answers (IndexedDB) is slow to open or never does ([#222](https://github.com/mostra-dev/mostra/issues/222)). Until it opens, edits are kept in memory and saved as they go; if it hasn't opened after 8 seconds, the page says plainly that this browser isn't keeping answers on the device. When the store opens later, everything kept meanwhile moves into it, and what a closed tab left there is sent. A page inline in a chat app follows the same rule and says so in its bar. `mostra/fields` gains `journal: "memory"` for the shell.
+
+- One field ID used twice on a page is one shared value again ([#233](https://github.com/mostra-dev/mostra/issues/233)). Two `useField` calls with the same ID no longer loop the page into React's "Maximum update depth exceeded" when each gives its own label or options: the field's declaration is its first mount's. Two calls that declare the ID with another initial type, or through another hook, say so on the console, naming the ID and both declarations, beside verify's `MOSTRA_FIELD_DUPLICATE_ID`.
+
+- A comment on one option of a radio or checkbox group comes back on that option, and a comment on an element around a field comes back on that element, never a larger one (`ReviewAnchor.stable` gains `value`, `index` and `up`); a closed `details`' own summary keeps its pin. A field mounted twice goes by every mount's rules (a later mount's `required` or message now blocks a submit), and two forms that declare one answer keep their own validation. A page whose browser store opens at once replays what a closed tab left once. A hosted home's active time counts a page held open the whole time, whatever the metering window, and never the server's own errands or a request its open refused. The one-answer warning never turns a call that succeeded into an error.
+
+- Comments work inside tabs and other parts of a page that can be hidden ([#250](https://github.com/mostra-dev/mostra/issues/250)). A comment's anchor keeps the tab, `details` or named part it was made in and the field it points at, and never a path through an ID React or a component library generated. While its tab isn't shown, the comment draws no pin, and its thread says where it is ("In the tab “Round 1”"). Showing the comment chooses that tab again. Its crop is taken with that tab open, and a place the page no longer shows fails with its reason rather than picturing another place. Comments made before this release keep their anchor; one whose words are gone shows no pin instead of one where they stood.
+  
+  The Comment button beside selected words stays readable on hover and while pressed, in both themes, and stays where it first appears, so the first click opens the comment box ([#257](https://github.com/mostra-dev/mostra/issues/257)). Pressing it no longer moves it, and it appears once the selection is made rather than following the words while they are still being dragged over.
+- Updated dependencies [`49ef398`, `49ef398`, `49ef398`, `49ef398`, `49ef398`, `49ef398`, `49ef398`, `49ef398`]:
+  - @mostra/protocol@0.24.0
+
 ## 0.23.1
 
 ### Patch Changes
