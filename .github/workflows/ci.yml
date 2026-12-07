@@ -697,9 +697,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # An advisory osv-scanner.toml explains (MT-10, D191 item 3) is judged there, once, with its
+      # reason and review date, which the advisories check holds to its policy: one home for every
+      # explanation, so a lockfile that adds a package it names isn't refused again here.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      # Read with the advisories check's own parser (tools/advisories/policy.ts), so the list is
+      # exactly what the check accepts.
+      - name: The advisories osv-scanner.toml explains
+        id: explained
+        run: |
+          ghsas="$(node tools/advisories/explained.ts)"
+          echo "ghsas=$ghsas" >> "$GITHUB_OUTPUT"
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
+          allow-ghsas: ${{ steps.explained.outputs.ghsas }}
           deny-licenses: AGPL-1.0-only, AGPL-1.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later, BUSL-1.1, SSPL-1.0, Elastic-2.0
 
   # Legs GitHub never gave a runner (#210): its macOS arm64 pool sometimes waits, then cancels a

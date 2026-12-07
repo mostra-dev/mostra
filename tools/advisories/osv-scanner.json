@@ -1,0 +1,12 @@
+{
+  "$comment": "OSV-Scanner, which the `advisories` check runs against every lockfile with osv-scanner.toml (MT-10, D191). Pinned by version and by the SHA-256 of each release binary, from the release's osv-scanner_SHA256SUMS (github.com/google/osv-scanner/releases/tag/v<version>, read on 2026-12-04); tools/advisories/cli.ts downloads the binary for this machine and refuses any other bytes. A new version is a deliberate change (docs/agents/handle-an-advisory.md).",
+  "version": "2.7.1",
+  "sha256": {
+    "darwin-arm64": "b22c02877a811c8f78956e8643efa554932b7378f590d13f8e97d4e9448a29f3",
+    "darwin-x64": "b8420d5485ba792626315f1bf9a5a2046e971d38eea75bf9090c38852dbc3b1b",
+    "linux-arm64": "983d22fbad9724514e3fcc6acc83b5fa64c5ffa6b0d9f510028f22c1b223ff81",
+    "linux-x64": "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8",
+    "win32-arm64": "5f3998b55c9268f8468502bbcb60645038fd5b145ee5e685e6ae2a32e923afc7",
+    "win32-x64": "7121dcf420aefbbf89a7f0050c4d3094e079ff93afd334dfc96f16b02ec85800"
+  }
+}

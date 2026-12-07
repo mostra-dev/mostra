@@ -355,6 +355,16 @@ describe("what runs when (D152)", () => {
     expect(docs.release).toBeNull();
   });
 
+  it("checks the advisories when a lockfile or their explanations change, and every night (MT-10)", () => {
+    const explained = ciMatrix(pr, change(["osv-scanner.toml"], []), github);
+    expect(explained.static[0]?.["names"]).toBe("format-lint, boundaries, advisories, commits");
+    const locked = ciMatrix(pr, change(["Cargo.lock"], []), github);
+    expect(locked.static[0]?.["names"]).toContain("advisories");
+    const docs = ciMatrix(pr, change(["docs/design/README.md"], []), github);
+    expect(docs.static[0]?.["names"]).not.toContain("advisories");
+    expect(ciMatrix(queue, everything, github).static[0]?.["jobs"]).toContain("--job advisories");
+  });
+
   it("runs a change to the dossier's generators as the tools' change alone (#102)", () => {
     const files = ["docs/design/work-packages/WP-28.md", "tools/design/wp_specs.py"];
     const design = ciMatrix(pr, change(files, affectedPackages(listPackages(), files)), github);
