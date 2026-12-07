@@ -120,6 +120,10 @@ const PAGE_ERRORS = "test/integration/page-errors.test.ts";
 // MT-09: verify with its browser on a volume mounted without owners (#106), a disk image made and
 // filled with the browser (about a minute on macOS, skipped elsewhere), beside PAGE_ERRORS.
 const NO_OWNERS = "test/integration/noowners.test.ts";
+// MT-09: sharing (about 110 s on macOS, grown by MT-09's shared state and #319) moved out of `core`,
+// which reached its 10-minute deadline on macOS (merge-queue run 47748523256, 13 minutes; #197),
+// into `kit`, the lightest of the POSIX groups there (7 minutes in the same run).
+const SHARE = "test/integration/share.test.ts";
 export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: string[] }> = {
   core: {
     include: ["test/integration/**/*.test.ts"],
@@ -135,9 +139,10 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
       KIT_LIBRARIES,
       PAGE_ERRORS,
       NO_OWNERS,
+      SHARE,
     ],
   },
-  kit: { include: [KIT_LIBRARIES], exclude: [] },
+  kit: { include: [KIT_LIBRARIES, SHARE], exclude: [] },
   extensions: {
     include: [...EXTENSIONS, ...CORE_OVERFLOW, AUTHORING, AUTHORING_WAIT],
     exclude: [DEMOS],
