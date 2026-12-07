@@ -1,5 +1,19 @@
 # @mostra/kit
 
+## 0.24.0
+
+### Patch Changes
+
+- [#341](https://github.com/mostra-dev/mostra/pull/341) [`fc9d6fd`](https://github.com/mostra-dev/mostra/commit/fc9d6fd1d877b8e1e238bcec86dfa3fcee087eff) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The kit's source, which `mostra add` copies into a page, and `@mostra/react's` comments no longer cite internal planning references ([#309](https://github.com/mostra-dev/mostra/issues/309)).
+
+- [#352](https://github.com/mostra-dev/mostra/pull/352) [`7331c27`](https://github.com/mostra-dev/mostra/commit/7331c279b4f1385dcc9fa011fb5ecc58f5f3dea4) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The kit's on-demand whiteboard (Excalidraw) and 3D scene (drei) install cross-spawn 7.1.1 or later, which fixes GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f (command and argument injection on Windows) in the cross-env they bring.
+
+- [#348](https://github.com/mostra-dev/mostra/pull/348) [`83290ee`](https://github.com/mostra-dev/mostra/commit/83290eefe3bc655196269c26af0cfcfed5421e57) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Third-party minor and patch releases: ws 8.23.0 (fixes GHSA-37g9-w4hg-h9qr) under the remote server's binding, React Router 8.5.2 (fixes GHSA-2rq8-3rm6-2w8f and GHSA-qhgm-jj2j-75wj) in the warm set pages use, axe-core 4.14.1 in verify's accessibility check, and Vite 8.3.8, Rolldown 1.3.3, Tailwind CSS 4.3.5 and the kit's libraries at their latest patches. The published type declarations keep a number written in hexadecimal as written (`WAIT_MAX_MS = 0x7fffffff`, the same value).
+
+- [#338](https://github.com/mostra-dev/mostra/pull/338) [`0e55f13`](https://github.com/mostra-dev/mostra/commit/0e55f13c24e258f9b89ea9e41b91651970a6aa57) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The kit's on-demand whiteboard (Excalidraw) no longer installs Sass, which Excalidraw lists as a dependency but never uses.
+- Updated dependencies [[`fc9d6fd`](https://github.com/mostra-dev/mostra/commit/fc9d6fd1d877b8e1e238bcec86dfa3fcee087eff), [`2a08af5`](https://github.com/mostra-dev/mostra/commit/2a08af5953143abdf1d0063d92f2308b609a0e09), [`6abf71d`](https://github.com/mostra-dev/mostra/commit/6abf71d10f1fa1306e28b00e3c32c359ecf6f865), [`c90fc4d`](https://github.com/mostra-dev/mostra/commit/c90fc4d75587b7fec4e76ec5debcc85a00ab3d14), [`081222e`](https://github.com/mostra-dev/mostra/commit/081222e66771d2e0eea8edcf79d4f70111254f26)]:
+  - @mostra/react@0.24.0
+
 ## 0.23.1
 
 ### Patch Changes

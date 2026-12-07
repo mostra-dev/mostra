@@ -1,5 +1,15 @@
 # @mostra/mcp
 
+## 0.24.0
+
+### Patch Changes
+
+- [#341](https://github.com/mostra-dev/mostra/pull/341) [`fdddd5f`](https://github.com/mostra-dev/mostra/commit/fdddd5f0ae06c7d436f6f0d971ac35d1e4fc6ab7) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - What an agent learns without the Agent Skill: the MCP server's instructions and the `artifact_create`, `artifact_publish` descriptions, the help of `mostra new`, `verify`, `publish`, `share` and `wait` (a new "Before you run it" section, and `notes` in `--help --json`), and the `AGENTS.md` that `mostra new` writes now say who answers a page (one person, or one answer from each with `scope: "per-viewer"`, or rounds with `epochs`), how to wait for several people (`submitted:all`), to verify before publishing, and to build from the kit's parts in the page's theme. The scaffolded `AGENTS.md` names the Skill as `npx skills add mostra-dev/mostra-plugin`, as everywhere else ([#308](https://github.com/mostra-dev/mostra/issues/308)).
+
+- [#341](https://github.com/mostra-dev/mostra/pull/341) [`83cafdc`](https://github.com/mostra-dev/mostra/commit/83cafdcaa5a83c848c26002756cf1c8c0ec8dc71) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - A page that takes one answer in total says so where more than one person can reach it. When a page whose submission is `once` for the whole artifact gains a second person (the roster's second entry, a second personal link from `open --new --viewer`, `artifact_open` with `viewer` or `share --respondent`) or a public link, `roster add`, `open`, `share` and `publish` warn with `MOSTRA_SUBMIT_ONCE_SHARED`: the first answer closes it for everyone. The warning names the two fixes (`scope: "per-viewer"`, or `epochs`) and reaches the MCP tools' results too. `verify` hints `MOSTRA_SUBMIT_ONCE_UNSCOPED` for `submission: { policy: "once" }` with no scope. The default stays; `scope: "per-artifact"` says one answer in total is meant, and ends the warning. The results of `roster/add`, `view/url`, `share/start` and `artifact/publish` gain `warnings`, and the templates for one person (`questionnaire`, `proposal`, `review`, `demo`) name their scope.
+- Updated dependencies [[`a6c1d61`](https://github.com/mostra-dev/mostra/commit/a6c1d6102c973b4f71c1a64f2db211fc80cc0c44), [`4faac78`](https://github.com/mostra-dev/mostra/commit/4faac786c088cf9c60bf680199bbe4053e8a71cc), [`2a08af5`](https://github.com/mostra-dev/mostra/commit/2a08af5953143abdf1d0063d92f2308b609a0e09), [`83cafdc`](https://github.com/mostra-dev/mostra/commit/83cafdcaa5a83c848c26002756cf1c8c0ec8dc71), [`c90fc4d`](https://github.com/mostra-dev/mostra/commit/c90fc4d75587b7fec4e76ec5debcc85a00ab3d14), [`081222e`](https://github.com/mostra-dev/mostra/commit/081222e66771d2e0eea8edcf79d4f70111254f26), [`5a6a7ea`](https://github.com/mostra-dev/mostra/commit/5a6a7ea305a88f6fc58f636e6e57e78e87c677aa), [`83290ee`](https://github.com/mostra-dev/mostra/commit/83290eefe3bc655196269c26af0cfcfed5421e57)]:
+  - @mostra/protocol@0.24.0
+
 ## 0.23.1
 
 ### Patch Changes
