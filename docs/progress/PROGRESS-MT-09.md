@@ -19,7 +19,7 @@
 
 - **M119** (2026-12-03T14:05:49Z): Mirza started the unit with the assignment prompt and its specification.
 - **M120** (2026-12-03T14:43:01Z): Mirza's answers to the session's questions: two pull requests (the launch blockers first: #318, #183, #232, #287, #288, #289); the yanked crate bumped first; the issues added to the milestone after the specification taken in as he set out; #232's shape with four conditions; #222's 8 s that never delays the first paint; #270, #271 and `MOSTRA_SUBMIT_ONCE_SHARED` as proposed; the prose in one batch, the MCP instructions and `artifact_open`'s and `artifact_wait`'s descriptions first; D190 for this unit.
-- **M122** (2026-12-04T23:35:05Z): an operator's three requests for the remote server became the unit's third part, after the second pull request.
+- **M124** (2026-12-04T23:35:05Z): an operator's three requests for the remote server became the unit's third part, after the second pull request.
 - **D190** (items 1 to 4 so far): the scope and order, a link for one person naming them on the roster (#183), one person's link inline as a card (#318), and shared state across a share (#232).
 
 ## What was built
@@ -92,7 +92,7 @@ MT-09 owns no requirement (D152): one row per item of its scope, each checked th
 
 ### The fourth pull request (#361)
 
-One review (D172 item 0) on `e18ef89d`, Claude Code's `ultrareview` run by the session at Mirza's word (M124) and posted on #361: four findings (two marked important, two lesser), each fixed with a test red on the old code and a seed planted where the fix holds (`node packages/runtime/scripts/prove-seeds.ts --only MT-09 --name "review of #361"`: red when planted, green restored).
+One review (D172 item 0) on `e18ef89d`, Claude Code's `ultrareview` run by the session at Mirza's word (M126) and posted on #361: four findings (two marked important, two lesser), each fixed with a test red on the old code and a seed planted where the fix holds (`node packages/runtime/scripts/prove-seeds.ts --only MT-09 --name "review of #361"`: red when planted, green restored).
 
 | # | Finding | What was done | Check, and its seed |
 |---|---|---|---|

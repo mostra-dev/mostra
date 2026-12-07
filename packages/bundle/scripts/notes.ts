@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * The GitHub release's notes (EN-05): each fixed-group package's `CHANGELOG.md` section for the
- * release's version (written by `changeset version`), then how to install and check the bundles.
+ * release's version (written by `changeset version`), then how to install and check the bundles,
+ * their provenance and the signed tag (D191).
  *
  *   node packages/bundle/scripts/notes.ts > notes.md
  */
@@ -53,10 +54,11 @@ parts.push(
   "",
   "```sh",
   "sha256sum -c SHA256SUMS --ignore-missing   # shasum -a 256 -c on macOS",
-  "gh attestation verify mostra-<version>-<platform>.tar.gz --repo mostra-dev/mostra",
+  `gh attestation verify mostra-${version}-<platform>.tar.gz --repo mostra-dev/mostra \\`,
+  "  --cert-identity https://github.com/mostra-dev/mostra/.github/workflows/release.yml@refs/heads/main",
   "```",
   "",
-  "then extract it and run its `bin/mostra-setup` once.",
+  `then extract it and run its \`bin/mostra-setup\` once. Add \`--bundle mostra-${version}.intoto.jsonl\`, this release's provenance, to verify offline. The tag \`v${version}\` is signed with gitsign by the release workflow: [SECURITY.md](https://github.com/mostra-dev/mostra/blob/main/SECURITY.md#verifying-a-release) says how to verify it.`,
   "",
 );
 process.stdout.write(parts.join("\n"));

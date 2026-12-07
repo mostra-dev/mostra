@@ -1,0 +1,13 @@
+{
+  "name": "mostra-harness-check",
+  "private": true,
+  "description": "The harness CLIs and the loopback registry harness-plugins.yml runs (D162 item 5), pinned with their whole tree by package-lock.json and installed with npm ci (MT-10, OpenSSF Scorecard's Pinned-Dependencies). Never published, never in the workspace.",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.316",
+    "@github/copilot": "1.0.105",
+    "@google/gemini-cli": "0.66.0",
+    "@openai/codex": "0.162.1",
+    "verdaccio": "6.11.1"
+  }
+}
