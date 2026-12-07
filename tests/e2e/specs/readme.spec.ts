@@ -193,6 +193,9 @@ test.describe("the README's `await` a human (MT-10)", () => {
     await gotoShell(page, first.event.verificationUriComplete ?? first.event.verificationUri);
     await page.locator("input[name=user_code]").fill(first.event.userCode);
     await page.locator("input[name=name]").fill("Ada");
+    // The second step names the machine before it is approved (MT-08).
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Link this machine?" })).toBeVisible();
     await page.getByRole("button", { name: "Approve this machine" }).click();
     await expect(page.getByText("The machine is linked to your account.")).toBeVisible();
     expect((await signing.done).code).toBe(0);
