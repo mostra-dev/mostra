@@ -1,13 +1,5 @@
 # @mostra/sdk
 
-## 0.24.0
-
-### Patch Changes
-
-- [#347](https://github.com/mostra-dev/mostra/pull/347) [`a51ef71`](https://github.com/mostra-dev/mostra/commit/a51ef71334f409ffca0ee1c3d66ac216045178eb) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The runtime bundle's archive is unpacked with tar 8 (twenty node-tar advisories fixed upstream). A bundle path with a backslash is now refused on every platform, as it already was outside Windows.
-- Updated dependencies [[`a6c1d61`](https://github.com/mostra-dev/mostra/commit/a6c1d6102c973b4f71c1a64f2db211fc80cc0c44), [`4faac78`](https://github.com/mostra-dev/mostra/commit/4faac786c088cf9c60bf680199bbe4053e8a71cc), [`2a08af5`](https://github.com/mostra-dev/mostra/commit/2a08af5953143abdf1d0063d92f2308b609a0e09), [`83cafdc`](https://github.com/mostra-dev/mostra/commit/83cafdcaa5a83c848c26002756cf1c8c0ec8dc71), [`c90fc4d`](https://github.com/mostra-dev/mostra/commit/c90fc4d75587b7fec4e76ec5debcc85a00ab3d14), [`081222e`](https://github.com/mostra-dev/mostra/commit/081222e66771d2e0eea8edcf79d4f70111254f26), [`5a6a7ea`](https://github.com/mostra-dev/mostra/commit/5a6a7ea305a88f6fc58f636e6e57e78e87c677aa), [`83290ee`](https://github.com/mostra-dev/mostra/commit/83290eefe3bc655196269c26af0cfcfed5421e57)]:
-  - @mostra/protocol@0.24.0
-
 ## 0.23.1
 
 ### Patch Changes
