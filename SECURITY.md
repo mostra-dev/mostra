@@ -84,3 +84,51 @@ details are also in https://mostradev.com/.well-known/security.txt.
 ## Supported versions
 
 Mostra is pre-1.0. Security fixes land on the latest release of each package.
+
+## Verifying a release
+
+Every release is built and published by one workflow, `.github/workflows/release.yml` on `main`,
+and you can check what you downloaded came from it. Nothing here needs a key from us: the
+signatures are keyless (Sigstore), and their certificates name that workflow. In the commands
+below, `<version>` is the release's version, such as `0.24.0`.
+
+**The release tag.** Each tag `v<version>` is an annotated tag signed with
+[gitsign](https://github.com/sigstore/gitsign), its signature recorded in Sigstore's public
+transparency log, Rekor. With gitsign installed, in a clone of this repository:
+
+```sh
+git fetch origin tag v<version>
+gitsign verify-tag v<version> \
+  --certificate-identity https://github.com/mostra-dev/mostra/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+It ends with `Validated Certificate claims: true`. `git verify-tag` (with `gpg.format` set to
+`x509` and `gpg.x509.program` to `gitsign`) checks the signature and its log entry too, but not who
+signed it.
+
+**The runtime bundles.** Each GitHub release carries the six bundle archives, `SHA256SUMS` and
+`mostra-<version>.intoto.jsonl`, the archives' SLSA build provenance. With the
+[GitHub CLI](https://cli.github.com), in the directory you downloaded them to:
+
+```sh
+sha256sum -c SHA256SUMS --ignore-missing   # shasum -a 256 -c on macOS
+gh attestation verify mostra-<version>-<platform>.tar.gz --repo mostra-dev/mostra \
+  --cert-identity https://github.com/mostra-dev/mostra/.github/workflows/release.yml@refs/heads/main \
+  --bundle mostra-<version>.intoto.jsonl
+```
+
+`--cert-identity` accepts only an attestation `release.yml` made on `main`; without it,
+`gh attestation verify` accepts one from any workflow of the repository. Without `--bundle`, it
+reads the same attestation from GitHub. The CLI, the
+SDK and the Rust crate check every archive they download against the SHA-256 their own release
+pins.
+
+**The npm packages.** Each `@mostra/*` package and `create-mostra` is published by the same
+workflow through npm's trusted publishing, with provenance and no token. In a project that installed
+them, `npm audit signatures` verifies their signatures and provenance, and
+`npm view @mostra/cli@<version> dist.attestations` shows the provenance, which names this
+repository and `release.yml`.
+
+Releases before the first one carrying this section have no signed tag or provenance asset; their
+bundles and npm packages carry the same attestations and provenance.

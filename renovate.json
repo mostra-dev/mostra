@@ -86,6 +86,18 @@
       "groupName": "Rust crates",
       "description": "Crates update Cargo.lock within their ranges; a range is never pinned with `=`, which would force those exact versions on every host that depends on the published mostra-host (#81).",
       "rangeStrategy": "update-lockfile"
+    },
+    {
+      "description": "The crate's code generator writes mostra-host's public wire types (D143): typify and schemars move together, in a pull request of their own, since typify 0.10 and schemars 0.9 changed the APIs it uses (#343) and the other crates' updates mustn't wait for that port (MT-10).",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["typify", "schemars"],
+      "groupName": "Rust code generator"
+    },
+    {
+      "description": "Biome gets a pull request of its own: its minor releases add lint rules and formatters (2.6 formats Markdown and YAML) that change code and prose across the repository, which the npm group would hold back (MT-10, #349).",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["@biomejs/biome"],
+      "groupName": "Biome"
     }
   ]
 }
