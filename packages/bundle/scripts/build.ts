@@ -23,21 +23,12 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import {
-  chmod,
-  copyFile,
-  mkdir,
-  readdir,
-  readFile,
-  rename,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { c } from "tar";
+import { DownloadFailed, installPinned, PinMismatch } from "./pinned-download.ts";
 import { packageDir, workspacePackages } from "./workspace.ts";
 
 /** Whether this build is for Windows, whose bundle differs in its launchers, Node.js and links. */
@@ -190,38 +181,17 @@ async function nodeArchive(platform: string): Promise<{ file: string; version: s
   if (cached !== undefined && digest(cached) === expected) return { file, version: pins.version };
   if (values["node-archive"]) fail([`${file} isn't the pinned ${name} (${expected}).`], "bundle");
   step(`downloading ${name}`);
-  const bytes = await download(`https://nodejs.org/dist/v${pins.version}/${name}`, name);
   // Checked before anything is written: only the pinned bytes ever reach the disk.
-  const actual = digest(bytes);
-  if (actual !== expected)
-    fail([`${name} has SHA-256 ${actual}, not the pinned ${expected}.`], "bundle");
-  await mkdir(dirname(file), { recursive: true });
-  const partial = `${file}.${process.pid}.partial`;
-  await writeFile(partial, bytes);
-  await rename(partial, file);
-  return { file, version: pins.version };
-}
-
-/**
- * The bytes at `url`, in at most three attempts, as the SDK's installer makes them (D142 item 4):
- * a failed connection, a server error, 408 or 429 is tried again after 2 s, then 8 s; any other
- * answer fails at once. A release runner that couldn't reach nodejs.org once failed its bundle.
- */
-async function download(url: string, name: string): Promise<Buffer> {
-  const problems: string[] = [];
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    if (attempt > 1) await new Promise((done) => setTimeout(done, attempt === 2 ? 2000 : 8000));
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(5 * 60_000) });
-      if (response.ok) return Buffer.from(await response.arrayBuffer());
-      problems.push(`attempt ${attempt}: nodejs.org answered ${response.status} for ${name}`);
-      if (response.status < 500 && response.status !== 408 && response.status !== 429) break;
-    } catch (error) {
-      const cause = (error as { cause?: { message?: string } }).cause?.message;
-      problems.push(`attempt ${attempt}: ${(error as Error).message}${cause ? ` (${cause})` : ""}`);
-    }
+  try {
+    await installPinned(`https://nodejs.org/dist/v${pins.version}/${name}`, expected, file);
+  } catch (error) {
+    if (error instanceof DownloadFailed)
+      fail([...error.problems], `bundle: ${name} couldn't be downloaded`);
+    if (error instanceof PinMismatch)
+      fail([`${name} has SHA-256 ${error.actual}, not the pinned ${expected}.`], "bundle");
+    throw error;
   }
-  fail(problems, `bundle: ${name} couldn't be downloaded`);
+  return { file, version: pins.version };
 }
 
 /** The SHA-256 of `bytes`, lowercase hex. */
