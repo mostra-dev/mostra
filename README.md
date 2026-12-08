@@ -22,7 +22,7 @@ publishes it behind a private link, and gives each person their own. People answ
 browser, with no account. Their answers come back to the agent as data, and the agent carries on.
 
 <p align="center">
-  <img src="docs/assets/readme-answer.webp" alt="Three people answer a sign-off page on their own links; the agent waiting on it carries on with their answers." width="720">
+  <img src="docs/assets/readme-answer.webp" alt="An agent is asked to plan a job service as a Mostra page. It drafts the architecture and three dashboard prototypes; Theo comments on the diagram, chooses a prototype and sends his answers, and the agent carries on with them." width="720">
 </p>
 <p align="center"><sub>Recorded on the release build. Nothing in the result was edited.</sub></p>
 
@@ -120,9 +120,6 @@ export default function Signoff() {
 However your agent runs, it hears the same way: the `mostra` CLI, a local MCP server, the
 TypeScript SDK or the Rust crate, all on one versioned protocol. In ChatGPT and Claude the page can
 show inline, as an MCP App: [Mostra in chat apps](https://docs.mostradev.com/guide/mcp).
-
-Mostra's MCP server is also listed on [Glama](https://glama.ai/mcp/servers/mostra-dev/mostra), with
-its tools, what each one does and its quality score.
 
 ## Where it runs
 
