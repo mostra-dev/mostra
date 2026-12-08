@@ -1,5 +1,13 @@
 # @mostra/shell
 
+## 0.24.1
+
+### Patch Changes
+
+- Updated dependencies [[`3612cb5`](https://github.com/mostra-dev/mostra/commit/3612cb52f6aa4fdbf0f2e0fd99680f4a326b514e), [`73f085c`](https://github.com/mostra-dev/mostra/commit/73f085cb732e098d013a195c1d08614f6a82e2c7), [`404f401`](https://github.com/mostra-dev/mostra/commit/404f401e0d4ef0a0ad38d08fd50c3d80325e0d2e)]:
+  - @mostra/protocol@0.24.1
+  - @mostra/themes@0.24.1
+
 ## 0.24.0
 
 ### Minor Changes

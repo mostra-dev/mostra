@@ -75,6 +75,11 @@ export interface RemoteMcpOptions {
   readonly render?: (clientId: string) => Promise<"app" | "link">;
   /** The server's bounds (MT-08): how many requests one account has open at once. */
   readonly bounds: Pick<ServerBounds, "mcpRequestsPerAccount">;
+  /**
+   * How long an authoring request waits for a machine the operator says is starting
+   * (`relay.authoringWaitMs`, MT-09); its request stays counted against the account's bound.
+   */
+  readonly authoringWaitMs: number;
 }
 
 /** The remote MCP endpoint. */
@@ -111,8 +116,20 @@ export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
         readonly account: string;
         readonly root: string;
         readonly render: "app" | "link";
+        readonly signal: AbortSignal;
       };
-      const author = authoringCaller(subject.home);
+      // The MCP client's name, once its request carries it (`onClient`), for the operator's question.
+      let clientName: string | undefined;
+      const author = authoringCaller(subject.home, {
+        account: subject.account,
+        prepare: options.operator.has.authoring
+          ? (query) => options.operator.prepareAuthoring(query)
+          : undefined,
+        waitMs: options.authoringWaitMs,
+        signal: subject.signal,
+        client: () => clientName,
+        log,
+      });
       const call = (method: RelayAuthorMethod, params: unknown, timeoutMs: number) =>
         author.call(method, params, timeoutMs);
       // A directory names an artifact on the owner's machine: the owner says which it is.
@@ -230,6 +247,7 @@ export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
           return Buffer.from(answer.png, "base64");
         },
         onClient: (client) => {
+          clientName = client.name;
           options.meter?.add("mcp.calls", {
             account: subject.account,
             home: subject.home.id,
@@ -370,6 +388,7 @@ export function createRemoteMcp(options: RemoteMcpOptions): RemoteMcp {
               account: who.accountId,
               root,
               render: (await options.render?.(who.clientId).catch(() => "app" as const)) ?? "app",
+              signal: abort.signal,
             },
           });
           const out: Record<string, string> = {};

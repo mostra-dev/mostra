@@ -1,5 +1,15 @@
 # @mostra/protocol
 
+## 0.24.1
+
+### Patch Changes
+
+- [#361](https://github.com/mostra-dev/mostra/pull/361) [`3612cb5`](https://github.com/mostra-dev/mostra/commit/3612cb52f6aa4fdbf0f2e0fd99680f4a326b514e) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - A remote server's operator can tell a chat app's request to build a page that a machine for it is starting: a new optional operator port, `authoring.prepare`, is asked when a request finds no machine connected, and its answer makes the request wait for the machine (at most `relay.authoringWaitMs`, 30 seconds by default) or refuses it as busy. A request that gets no machine that way is refused with the new `MOSTRA_REMOTE_AUTHORING_BUSY`, which carries how long to wait (`retryAfterMs`) instead of advice to link a computer. A server whose operator implements nothing behaves as before.
+
+- [#361](https://github.com/mostra-dev/mostra/pull/361) [`73f085c`](https://github.com/mostra-dev/mostra/commit/73f085cb732e098d013a195c1d08614f6a82e2c7) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - An identity provider can name its own sign-in button: `IdentityProvider.button` (from an operator module) and `button` on an `identityProviders` entry (1 to 64 characters, at least one of them visible, with no control, format or line separator characters, else the server stops with `MOSTRA_REMOTE_CONFIG_INVALID` naming the key; an operator module's button the page can't show is logged and left out) make the button read exactly those words ("Log in with your Acme account") in place of "Continue with" and the provider's label, which stays its name everywhere else. The sign-in page no longer says that the server never sees your password.
+
+- [#361](https://github.com/mostra-dev/mostra/pull/361) [`404f401`](https://github.com/mostra-dev/mostra/commit/404f401e0d4ef0a0ad38d08fd50c3d80325e0d2e) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - `verify`'s smoke test ends when the page is still: a control its own interaction removed (a questionnaire's "Add a comment" button, which becomes the box it opens) no longer holds the smoke test for a minute, so a questionnaire's smoke test takes seconds, and the box it reveals is used too. The verdict's `smoke.settleTimeouts` counts interactions whose wait for the page reached its limit, and a page that never settles after any of them gets the hint `MOSTRA_SMOKE_SLOW_SETTLE`, naming what held it.
+
 ## 0.24.0
 
 ### Minor Changes

@@ -125,12 +125,18 @@ describe("what runs when (D152)", () => {
     // unit, hygiene and twelve integration groups (WP-18 gave the conformance kit its own, #225,
     // WP-20 its other modes theirs, and WP-19 the kit's on-demand libraries theirs).
     expect(matrix.windows.length).toBe(14);
-    expect(matrix.e2e.filter((leg) => leg["os"] === "macos").map((leg) => leg["browser"])).toEqual([
-      "webkit",
+    // WebKit on macOS in two parts (MT-10: one took up to 36 of its job's 35 minutes).
+    expect(
+      matrix.e2e
+        .filter((leg) => leg["os"] === "macos")
+        .map((leg) => [leg["browser"], leg["shard"]]),
+    ).toEqual([
+      ["webkit", "1/2"],
+      ["webkit", "2/2"],
     ]);
     expect(
       ciMatrix(queue, everything, github).e2e.filter((leg) => leg["os"] === "macos"),
-    ).toHaveLength(3);
+    ).toHaveLength(6);
   });
 
   it("gives a pull request at most five macOS legs, and the queue the rest", () => {
@@ -138,13 +144,15 @@ describe("what runs when (D152)", () => {
       [matrix.integration, matrix.e2e, matrix.rust, matrix.conformance]
         .flat()
         .filter((leg) => leg["os"] === "macos");
-    // A runtime change: five integration groups, WebKit, the crate and the kit would be eight.
+    // A runtime change: WebKit's two parts first, then the suites through real processes; the
+    // rest wait for the queue.
     const runtime = change(["packages/runtime/src/a.ts"], ["@mostra/runtime"]);
     const ordinary = ciMatrix(pr, runtime, github);
     expect(onMacos(ordinary)).toHaveLength(MACOS_PULL_REQUEST_LEGS);
-    expect(ordinary.integration.filter((leg) => leg["os"] === "macos")).toHaveLength(4);
-    expect(ordinary.e2e.filter((leg) => leg["os"] === "macos")).toHaveLength(1);
+    expect(ordinary.integration.filter((leg) => leg["os"] === "macos")).toHaveLength(3);
+    expect(ordinary.e2e.filter((leg) => leg["os"] === "macos")).toHaveLength(2);
     expect(ordinary.deferred).toEqual([
+      "integration (macos, clients)",
       "integration (macos, remote)",
       "integration (macos, remote-access)",
       "integration (macos, extensions)",
@@ -220,6 +228,9 @@ describe("what runs when (D152)", () => {
       expect(parts("windows-x64", "firefox")).toEqual(["1/2", "2/2"]);
       expect(parts("windows-x64", "chromium")).toEqual(["1/2", "2/2"]);
       expect(parts("linux", "firefox")).toEqual([undefined]);
+      // Every engine on macOS in two parts (MT-10).
+      for (const browser of ["chromium", "firefox", "webkit"])
+        expect(parts("macos", browser)).toEqual(["1/2", "2/2"]);
       expect(matrix.release?.platforms.length).toBe(6);
     }
     expect(queue.scope).toBe("affected");

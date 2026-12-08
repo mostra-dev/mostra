@@ -202,6 +202,13 @@ export interface HostedHome {
   authoringLinks(): readonly AuthoringLink[];
   /** The owner session of an instance link while it is connected; the newest is its own. */
   ownerSession(linkId: string): number | undefined;
+  /**
+   * Hears every session of this home opening or closing, an owner's binding among them (MT-09: a
+   * chat app's request waiting for a machine routes again then); returns the function that stops.
+   */
+  onLinksChanged(listener: () => void): () => void;
+  /** How many listeners {@link HostedHome.onLinksChanged} holds now. */
+  linkListeners(): number;
   /** The owner link of an artifact this home hosts, as its route names it now. */
   routeOwner(artifactId: string): string | undefined;
   /**
@@ -338,6 +345,18 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
           artifactId,
         )?.owner_link_id,
     );
+
+  /** Who waits for this home's links to change (MT-09). */
+  const linkListeners = new Set<() => void>();
+  const linksChanged = (): void => {
+    for (const listener of [...linkListeners]) {
+      try {
+        listener();
+      } catch (error) {
+        log.warn("authoring.listener_failed", { home: id, message: (error as Error).message });
+      }
+    }
+  };
 
   /** An instance link's owner session while it is connected: the newest is its own. */
   const ownerSessionOf = (linkId: string): number | undefined =>
@@ -1559,10 +1578,12 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       relay.connected(session);
       // An owner back: the crops that waited for it are taken now.
       cropper.kick();
+      linksChanged();
     },
     onClosed: (session) => {
       interaction.disconnected(session);
       relay.disconnected(session);
+      linksChanged();
     },
     handlers: [
       ...interaction.methods(),
@@ -1848,6 +1869,13 @@ export async function openHostedHome(options: HostedHomeOptions): Promise<Hosted
       }));
     },
     ownerSession: (linkId) => ownerSessionOf(linkId),
+    onLinksChanged(listener) {
+      linkListeners.add(listener);
+      return () => {
+        linkListeners.delete(listener);
+      };
+    },
+    linkListeners: () => linkListeners.size,
     routeOwner: (artifactId) => ownerLinkOf(artifactId),
     authoringDir(dir) {
       return ledger.read(

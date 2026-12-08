@@ -3079,6 +3079,11 @@
             "used",
             "requested"
           ]
+        },
+        "retryAfterMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000
         }
       },
       "required": [
@@ -10965,6 +10970,11 @@
               }
             },
             "stateChanges": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "settleTimeouts": {
               "type": "integer",
               "minimum": 0,
               "maximum": 9007199254740991

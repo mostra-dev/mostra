@@ -23,11 +23,11 @@
 ## Decisions
 
 - **M122** (2026-12-04T18:57Z): Mirza's answers to the session's questions: the candidate and the next releases stay below 1.0 (0.24.0, then 0.24.x or 0.25.0), and 1.0 comes at the very end with the release notes, which wait in a scratch folder until then; two pull requests (the supply chain first, the README and the release notes after MT-08 and MT-09); the dependency updates as the session judges most robust; the README's picture and clip come from him at the end; `mostradev.com/use` will be live before the launch; he runs the review of the first pull request.
-- The IDs: MT-09 took M121 on `main` first, so MT-10's answers are M122 and M123.
+- The IDs: MT-09 took M121 on `main` first, so MT-10's answers are M122 and M123; it took M124 to M126 too, so MT-10's later ones are M127 to M129.
 - **M123** (2026-12-05T13:53Z): the merge queue's check timeout rises to 360 minutes rather than paid Blacksmith runners ("I can't afford paid Blacksmith"); applied with `tools/github/settings.ts apply` and committed in `.github/rulesets/main.json`.
-- **M124** (2026-12-07T18:40Z): the README's opening line and a link to the Glama listing.
-- **M125** (2026-12-07T23:21Z): the merge queue off until the launch.
-- **M126** (2026-12-08T00:40Z): "you have my acceptance", the package carried to its end while he is away.
+- **M127** (2026-12-07T18:40Z): the README's opening line and a link to the Glama listing.
+- **M128** (2026-12-07T23:21Z): the merge queue off until the launch.
+- **M129** (2026-12-08T00:40Z): "you have my acceptance", the package carried to its end while he is away.
 - **D191** (items 1 to 10): the scope and order, each dependency update on its own, the advisories check and `osv-scanner.toml`'s policy, keyless signed tags, the provenance on the release, and how anyone checks a release.
 
 ## What was built
@@ -71,7 +71,7 @@
 - **Released** from #367 (the version pull request, `3cfeae3f`), finished by #369 (`4a2e5ffc`): [release run 47955928032](https://github.com/mostra-dev/mostra/actions/runs/47955928032), green in every job, published 2026-12-08T01:15:49Z. The first run (47943781230) stopped at its draft step before anything was published (#369), and the next push to `main` finished it as `docs/agents/release.md` says for a draft: the bundles rebuilt from the new commit replaced the draft's.
 - The GitHub release [`v0.24.0`](https://github.com/mostra-dev/mostra/releases/tag/v0.24.0): immutable, 14 assets (six bundles, their records, `SHA256SUMS`, `mostra-0.24.0.intoto.jsonl`), on the annotated tag signed by `release.yml` on `main` (Evidence). npm: the 15 packages of the group at 0.24.0 with provenance; crates.io: `mostra-host` 0.24.0; the plugin's repository tagged `v0.24.0`; `docs.mostradev.com` serves 0.24.0 (`cli.md` as `text/markdown`, `gallery.json` names 0.24.0); the server image pushed and attested.
 - **MT-08's five advisories published** (2026-12-08T01:22Z), each confirmed to name 0.24.0 as its patched version and with its internal record removed first: [GHSA-qw9w-vphm-j6mh](https://github.com/mostra-dev/mostra/security/advisories/GHSA-qw9w-vphm-j6mh) (critical), [GHSA-89cc-wqg4-rr6q](https://github.com/mostra-dev/mostra/security/advisories/GHSA-89cc-wqg4-rr6q), [GHSA-fqr2-hqcj-8hhh](https://github.com/mostra-dev/mostra/security/advisories/GHSA-fqr2-hqcj-8hhh), [GHSA-3w94-v9xg-3fp3](https://github.com/mostra-dev/mostra/security/advisories/GHSA-3w94-v9xg-3fp3), [GHSA-wgr5-3488-7gc3](https://github.com/mostra-dev/mostra/security/advisories/GHSA-wgr5-3488-7gc3). The internal records are kept outside the repository with the session's scratch files. What MT-08 kept private is filed: #371, #372 (Issues filed). mostra-cloud#62 is commented with the release and labelled `mostra-ready`.
-- **The merge queue is off on `main` until the launch** (M124, below): only that rule; required `ci-ok`, code scanning, pull requests, review threads and the protection against force-pushes and deletion stay. The committed `.github/rulesets/main.json` keeps the queue, so `node tools/github/settings.ts apply` restores it.
+- **The merge queue is off on `main` until the launch** (M128, below): only that rule; required `ci-ok`, code scanning, pull requests, review threads and the protection against force-pushes and deletion stay. The committed `.github/rulesets/main.json` keeps the queue, so `node tools/github/settings.ts apply` restores it.
 
 ## Scorecard
 

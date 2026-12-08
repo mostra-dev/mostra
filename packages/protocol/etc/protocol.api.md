@@ -1238,6 +1238,7 @@ export interface Diagnostic {
     readonly location?: DiagnosticLocation;
     readonly message: string;
     readonly phase: DiagnosticPhase;
+    readonly retryAfterMs?: number;
     readonly severity: DiagnosticSeverity;
 }
 
@@ -1264,6 +1265,7 @@ export interface DiagnosticDetails {
     readonly limit?: LimitFigures;
     readonly location?: DiagnosticLocation;
     readonly message: string;
+    readonly retryAfterMs?: number;
 }
 
 // @public
@@ -3423,7 +3425,7 @@ export const RelayViewer: z.ZodType<RelayViewer>;
 export type RemoteDiagnosticCode = (typeof remoteDiagnosticCodes)[number];
 
 // @public
-export const remoteDiagnosticCodes: readonly ["MOSTRA_REMOTE_CONFIG_INVALID", "MOSTRA_REMOTE_LOGIN_FAILED", "MOSTRA_REMOTE_UNREACHABLE", "MOSTRA_REMOTE_OWNER_OFFLINE", "MOSTRA_REMOTE_QUEUE_FULL", "MOSTRA_REMOTE_NOT_OWNER_INSTANCE", "MOSTRA_REMOTE_SIGN_IN_REQUIRED", "MOSTRA_REMOTE_RATE_LIMITED", "MOSTRA_REMOTE_PAUSED_BY_OPERATOR", "MOSTRA_REMOTE_LIMIT_REACHED", "MOSTRA_REMOTE_OPERATOR_UNAVAILABLE", "MOSTRA_REMOTE_NO_INSTANCE", "MOSTRA_REMOTE_UNDER_REVIEW", "MOSTRA_REMOTE_HOME_SUSPENDED", "MOSTRA_REMOTE_HOME_MOVING", "MOSTRA_REMOTE_AUTHORING_OFF", "MOSTRA_REMOTE_PAGE_RUNS_CODE", "MOSTRA_REMOTE_STORAGE_FULL", "MOSTRA_REMOTE_STATE_ELSEWHERE", "MOSTRA_REMOTE_STATE_NOT_CARRIED"];
+export const remoteDiagnosticCodes: readonly ["MOSTRA_REMOTE_CONFIG_INVALID", "MOSTRA_REMOTE_LOGIN_FAILED", "MOSTRA_REMOTE_UNREACHABLE", "MOSTRA_REMOTE_OWNER_OFFLINE", "MOSTRA_REMOTE_QUEUE_FULL", "MOSTRA_REMOTE_NOT_OWNER_INSTANCE", "MOSTRA_REMOTE_SIGN_IN_REQUIRED", "MOSTRA_REMOTE_RATE_LIMITED", "MOSTRA_REMOTE_PAUSED_BY_OPERATOR", "MOSTRA_REMOTE_LIMIT_REACHED", "MOSTRA_REMOTE_OPERATOR_UNAVAILABLE", "MOSTRA_REMOTE_NO_INSTANCE", "MOSTRA_REMOTE_UNDER_REVIEW", "MOSTRA_REMOTE_HOME_SUSPENDED", "MOSTRA_REMOTE_HOME_MOVING", "MOSTRA_REMOTE_AUTHORING_OFF", "MOSTRA_REMOTE_PAGE_RUNS_CODE", "MOSTRA_REMOTE_STORAGE_FULL", "MOSTRA_REMOTE_STATE_ELSEWHERE", "MOSTRA_REMOTE_STATE_NOT_CARRIED", "MOSTRA_REMOTE_AUTHORING_BUSY"];
 
 // @public
 export class RemoteError extends Error {
@@ -3598,6 +3600,7 @@ export interface RenderResult {
         readonly stateChanges: number;
         readonly skipped: readonly string[];
         readonly budget: boolean;
+        readonly settleTimeouts?: number;
     };
     readonly timedOut: boolean;
     readonly timingsMs: Readonly<Record<string, number>>;
@@ -4696,7 +4699,7 @@ export const SignalRequest: z.ZodType<SignalRequest>;
 export type SmokeDiagnosticCode = (typeof smokeDiagnosticCodes)[number];
 
 // @public
-export const smokeDiagnosticCodes: readonly ["MOSTRA_SMOKE_NO_EFFECT", "MOSTRA_SMOKE_BUDGET"];
+export const smokeDiagnosticCodes: readonly ["MOSTRA_SMOKE_NO_EFFECT", "MOSTRA_SMOKE_BUDGET", "MOSTRA_SMOKE_SLOW_SETTLE"];
 
 // @public
 export type SourceRef = {
@@ -5199,6 +5202,7 @@ export interface VerifyVerdict {
         readonly interactions: number;
         readonly skippedActions: readonly string[];
         readonly stateChanges: number;
+        readonly settleTimeouts?: number;
     };
     readonly status: "pass" | "fail";
     readonly theme?: VerdictTheme;
