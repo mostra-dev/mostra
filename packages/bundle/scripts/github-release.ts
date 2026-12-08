@@ -77,12 +77,20 @@ function fail(message: string): never {
   process.exit(1);
 }
 
+/**
+ * The most a command's output may hold. Node.js's default, 1 MiB, ends a command whose output is
+ * longer with ENOBUFS and no exit status: the release listing passed it at 0.24.0 (every release's
+ * full notes), which stopped that release's publish job before anything was published.
+ */
+const OUTPUT_LIMIT = 256 * 1024 * 1024;
+
 /** Runs a command; its stdout, or `undefined` when it fails and `allowFailure` is set. */
 function run(cmd: string, args: readonly string[], allowFailure = false): string | undefined {
-  const result = spawnSync(cmd, args, { cwd: ROOT, encoding: "utf8" });
-  if (result.status === 0) return result.stdout;
+  const result = spawnSync(cmd, args, { cwd: ROOT, encoding: "utf8", maxBuffer: OUTPUT_LIMIT });
+  if (result.status === 0 && !result.error) return result.stdout;
   if (allowFailure) return undefined;
-  fail(`${cmd} ${args.join(" ")} failed: ${(result.stderr || result.stdout).trim()}`);
+  const why = result.error ? result.error.message : (result.stderr || result.stdout).trim();
+  fail(`${cmd} ${args.join(" ")} failed: ${why.slice(0, 2_000)}`);
 }
 
 const version = (
@@ -111,9 +119,20 @@ interface Release {
  * published).
  */
 function release(): Release | undefined {
-  const out = run("gh", ["api", "--paginate", "--slurp", `repos/${REPO}/releases?per_page=100`]);
-  const pages = JSON.parse(out as string) as Release[][];
-  return pages.flat().find((candidate) => candidate.tag_name === tag);
+  // Only what this script reads of each release, one per line: the full listing carries every
+  // release's notes and grows with each release.
+  const out = run("gh", [
+    "api",
+    "--paginate",
+    `repos/${REPO}/releases?per_page=100`,
+    "--jq",
+    ".[] | {id, draft, tag_name, assets: [.assets[] | {id, name, digest, size}]}",
+  ]);
+  const releases = (out as string)
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line) as Release);
+  return releases.find((candidate) => candidate.tag_name === tag);
 }
 
 /** The commit `origin`'s tag points at, annotated (peeled) or lightweight; none when it has none. */
