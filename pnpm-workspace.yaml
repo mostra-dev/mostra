@@ -47,7 +47,9 @@ permissions:
 # which the v1 MCP SDK the conformance suites run on resolved before the runtime's own moved to it,
 # and cross-spawn below 7.1.1 (Windows command and argument injection, both fixes), which ESLint, the
 # MCP SDK's clients and cross-env use: cross-env is a dependency of Excalidraw and drei, so the kit's
-# on-demand installs take it too.
+# on-demand installs take it too. Likewise minimatch from 11.0.6 to 11.0.9 (ESLint's and
+# typescript-eslint's: a __proto__ key bypassed its matcher cache's weighting, #360) takes 11.0.10
+# or later of its line; API Extractor's exact 10.2.3 is explained in osv-scanner.toml.
 #
 # Excalidraw lists Sass, a stylesheet compiler its published files never import, as a dependency;
 # a fresh resolution binds it to Vite and Next.js everywhere as their optional peer, which would put it in
@@ -62,6 +64,7 @@ overrides:
   zod@<4.6.6: ^4.6.6
   hono@<4.13.16: ^4.13.16
   cross-spawn@<7.1.1: ^7.1.1
+  minimatch@>=11.0.6 <11.0.10: ^11.0.10
   '@excalidraw/excalidraw>sass': '-'
 
 # dependency-cruiser loads TypeScript's compiler API but doesn't declare it, so pnpm would hand it
