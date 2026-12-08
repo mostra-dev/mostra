@@ -6771,8 +6771,8 @@ const SEEDS: readonly Seed[] = [
       ["a hook @mostra/react lacks", "(`useRespondents`)", "(`useRespondent`)", "names only"],
       [
         "a docs topic the reference lacks",
-        "or `mostra docs guide`.",
-        "or `mostra docs guides`.",
+        "read Mostra's guide once: `mostra docs guide`,",
+        "read Mostra's guide once: `mostra docs guides`,",
         "names only",
       ],
     ] as const

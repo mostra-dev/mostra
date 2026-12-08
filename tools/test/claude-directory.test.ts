@@ -219,8 +219,15 @@ describe("Claude's directory's folder (MT-07)", () => {
       expect(undone, path).toBe(original);
       if (folder !== bytes.toString("utf8")) rewritten += 1;
     }
-    // SKILL.md, design.md and walkthrough.md point at the examples.
-    expect(rewritten).toBe(3);
+    // Exactly the files that point into the examples are rewritten (SKILL.md and design.md since
+    // the walkthrough became the site's /use.md, #379), and at least SKILL.md.
+    const linking = [...skill].filter(
+      ([path, bytes]) =>
+        !path.startsWith("assets/examples/") &&
+        names.some((name) => bytes.toString("utf8").includes(`assets/examples/${name}/`)),
+    ).length;
+    expect(linking).toBeGreaterThanOrEqual(1);
+    expect(rewritten).toBe(linking);
     expect(copy.get("SKILL.md")?.toString("utf8")).toContain(
       "[assets/examples/decision.md](assets/examples/decision.md)",
     );

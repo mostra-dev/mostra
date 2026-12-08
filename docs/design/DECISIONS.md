@@ -134,6 +134,8 @@
 | M127 | 2026-12-07T18:40:34Z | Two README changes before the release: "replace the opening line with \"**Give your agent a frontend.** From any agent, to anyone with a link.\"" and "add a link to our Glama listing (awesome-mcp-servers now requires it)". Recorded under D191. |
 | M128 | 2026-12-07T23:21:27Z | After a day of merge-queue runs lost to macOS runners ("No, this absolutely doesn't mean that we should change _anything_ in terms of reducing robustness"): "I approve you to disable the merge queue." Recorded under D191. |
 | M129 | 2026-12-08T00:40:39Z | Accepted MT-10 to its end while away: "don't stop until everything is done -- you have my acceptance." |
+| M130 | 2026-12-08T12:13:19Z | "You can release 1.0 now, with the notes." Recorded as D192. |
+| M131 | 2026-12-08T12:14:26Z | Mostra's Glama listing is approved (https://glama.ai/mcp/servers/mostra-dev/mostra): the README's link to it goes in with 1.0's pull request. Recorded under D192. |
 | M38 | 2026-10-24T18:18:49Z | Accepted WP-W2 after its release, and delegated the three open points of its closeout ("I trust you to make the most robust, high-quality, well-thought decisions on all the points you mentioned"): Firefox on Windows arm64, the slow-flush hypothesis of #66, and the Mostra HQ roadmap update. Recorded under D151. |
 | M37 | 2026-10-24T09:53:18Z | Accepted the WP-W2 candidate and D151 ("Approved!"), and started its Claude Opus review; the review's ten findings were fixed under D151 before the merge (D149, D151). Recorded as D151. |
 | M36 | 2026-10-23T17:08:27Z | Accepted WP-W1 after its Claude Opus review: "100% approved", D150 and the package's agent-facing prose with it (D149), and allowed the matching Mostra HQ update. Recorded as D150. |
@@ -2024,6 +2026,15 @@ Where two units touch one file, the later one rebases on the earlier merge. All 
 10. **The README's opening and Glama** (M127). The first line is the maintainer's: "**Give your agent a frontend.** From any agent, to anyone with a link."; `glama.json` names the maintainer so the organization's listing can be claimed, and the README links the listing in a one-line follow-up once it answers (the maintainer's call of 2026-12-08, as the listing didn't exist yet).
 
 *Source:* M122, M123, M127, M128.
+
+### D192. Mostra 1.0 (M130, M131)
+*Approved decision* (M130): the first public release is 1.0.0.
+1. **The release group moves to 1.0.0** with one major changeset: every published package of the fixed group, the host crate and the Skill's pins, as one version (D142 item 7). The six extension contracts keep their own 0.x versions (D172 item 1).
+2. **What 1.0 promises.** From 1.0.0 a breaking change to the public surface STANDARDS lists (API reports, diagnostic codes, CLI flags and JSON output, configuration keys, extension contract versions) takes a new major version, with a migration note. The host protocol keeps its dated revisions and their 12-month deprecation window (D59), and interfaces still evolve additively within a revision (D32). This amends STANDARDS' "stay at 0.x until the host protocol freezes": the release, not a protocol freeze, is what fixes the surface.
+3. **Its notes are written for people meeting Mostra** (D188): `docs/releases/1.0.0.md`, which `notes.ts` puts before each package's changelog in the GitHub release; any later release may carry its own the same way. They were drafted after MT-08 and MT-09 merged and kept outside the repository until 1.0 (M122).
+4. **The README links Mostra's Glama listing** (M131), as awesome-mcp-servers asks of a server it lists.
+
+*Source:* M130, M131.
 
 ## Research consensus adopted
 

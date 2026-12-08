@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * The GitHub release's notes (EN-05): each fixed-group package's `CHANGELOG.md` section for the
- * release's version (written by `changeset version`), then how to install and check the bundles,
- * their provenance and the signed tag (D191).
+ * The GitHub release's notes (EN-05): the release's own notes when `docs/releases/<version>.md`
+ * holds them (written for people meeting Mostra, as 1.0.0's are, D192), then each fixed-group
+ * package's `CHANGELOG.md` section for the release's version (written by `changeset version`), then
+ * how to install and check the bundles, their provenance and the signed tag (D191).
  *
  *   node packages/bundle/scripts/notes.ts > notes.md
  */
@@ -37,7 +38,11 @@ function section(text: string): string | undefined {
     .trim();
 }
 
-const parts: string[] = [`# Mostra ${version}`, ""];
+/** The release's own notes, written by hand for a release that needs more than its changelogs. */
+const written = join(ROOT, "docs", "releases", `${version}.md`);
+const parts: string[] = existsSync(written)
+  ? [readFileSync(written, "utf8").trimEnd(), "", "---", "", "The changes in each package:", ""]
+  : [`# Mostra ${version}`, ""];
 for (const name of names) {
   const file = join(dirOf(name), "CHANGELOG.md");
   const body = existsSync(file) ? section(readFileSync(file, "utf8")) : undefined;

@@ -132,7 +132,7 @@ These are pinned through pnpm catalogs, and versions are re-verified when a WP t
 
 - **Branches.** One branch per WP (`wp/NN-short-name`), based on the accepted predecessor. Mostra never rewrites history, resets, cleans or force-pushes (STANDARDS).
 - **Commits.** Conventional Commits with the package as scope (`feat(runtime): …`, `fix(react): …`, `docs(design): …`). The subject is factual and imperative. Each commit is one coherent change and carries `Signed-off-by` (DCO, checked in CI).
-- **Changesets.** Every user-visible change to a published package carries a changeset. Packages stay at 0.x until the host protocol freezes (STANDARDS versioning).
+- **Changesets.** Every user-visible change to a published package carries a changeset. A breaking change to a published package's public surface takes a new major version, since 1.0.0 (STANDARDS versioning, D192).
 - **The pull request template** lists:
   - the WP and the requirement IDs touched;
   - the evidence: checks run and their results, what was not run and why;

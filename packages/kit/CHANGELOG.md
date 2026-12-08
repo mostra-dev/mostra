@@ -1,5 +1,12 @@
 # @mostra/kit
 
+## 1.0.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/react@1.0.0
+
 ## 0.24.1
 
 ### Patch Changes
