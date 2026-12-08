@@ -190,7 +190,7 @@ function published(): boolean {
 async function onNpm(): Promise<string[]> {
   const have: string[] = [];
   for (const name of group) {
-    const url = `https://registry.npmjs.org/${name.replace("/", "%2f")}?nocache=${Date.now()}`;
+    const url = `https://registry.npmjs.org/${name.replaceAll("/", "%2f")}?nocache=${Date.now()}`;
     let found: boolean | undefined;
     for (let attempt = 1; attempt <= 3 && found === undefined; attempt++) {
       const response = await fetch(url, {
