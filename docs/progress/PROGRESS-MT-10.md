@@ -1,6 +1,6 @@
 # MT-10 progress: the supply chain and the release
 
-**Status:** In progress. A maintenance unit beside MT-08 and MT-09 (D188), from the `main` that includes WP-26 (Mostra 0.23.0) ([specification](../design/work-packages/MT-10.md)). It owns no requirement of its own (D152): its evidence table has one row per item of its scope, and the checks it adds extend their owners' rows. Its scope is the GitHub milestone `MT-10` (Renovate's #145, #146, #121, #122, #179, #180 and #241) and the specification's items.
+**Status:** Done. Accepted by Mirza (M129, 2026-12-08T00:40Z: "you have my acceptance"), with his picture and his call on the Glama link (2026-12-08T08:52Z); part 1 merged as `0bc1c072` (#334), part 2 as `6bf0d43c` (#377); released as the candidates 0.24.0 and 0.24.1 (below). A maintenance unit beside MT-08 and MT-09 (D188), from the `main` that includes WP-26 (Mostra 0.23.0) ([specification](../design/work-packages/MT-10.md)). It owns no requirement of its own (D152): its evidence table has one row per item of its scope, and the checks it adds extend their owners' rows. Its scope is the GitHub milestone `MT-10` (Renovate's #145, #146, #121, #122, #179, #180 and #241) and the specification's items.
 
 ## Baseline
 
@@ -129,4 +129,24 @@ MT-10 owns no requirement (D152): one row per item of its scope, each checked th
 
 - **Copilot** reviewed nothing on #334: its quota is used up, as on earlier packages.
 - **CodeQL** flagged "file data in outbound network request" at `release-tag.ts` and `tools/advisories/cli.ts` (the pinned version from a committed JSON file in a URL to a fixed host): the same false positive WP-11 dismissed for the bundle's Node.js download; both now go through `pinned-download.ts`.
+
+## Commits and publication
+
+- **Range:** `8d9ebcd8..6bf0d43c` on `main`: part 1 (#334, `0bc1c072`), the dependency pull requests (#241, #121, #338, #340, #145, #347, #345, #146, #344, #348, #352, #368, #370), the release scripts' fixes (#369, #375), the macOS legs in parts (#365), the version pull requests (#367 for 0.24.0, #373 for 0.24.1) and part 2 (#377, `6bf0d43c`). This closeout lands through its own pull request.
+- **Published:** [`v0.24.0`](https://github.com/mostra-dev/mostra/releases/tag/v0.24.0) and [`v0.24.1`](https://github.com/mostra-dev/mostra/releases/tag/v0.24.1), each on a signed annotated tag with its provenance asset; npm, crates.io, the plugin's repository and `docs.mostradev.com` at 0.24.1; MT-08's five advisories (above). Part 2's merge published nothing new (release run 48054142310: `none`, released in full).
+- **The 1.0 release notes** wait outside the repository, in this checkout's `temp/mt10/release-notes-1.0.md`, for 1.0 (M122).
+- **Remaining dirty paths:** none in the repository. Outside it: scratch files, the advisories' internal records and the candidates' downloads in the session's scratch folder.
+
+## Untested boundaries
+
+- **A tag signed under the merge queue:** both candidates were released while the queue was off (M128); nothing in the signing depends on it.
+- **Glama:** the README's link to the listing waits for the listing (a one-line follow-up); `glama.json` is in place for claiming it.
+- **AJ-49 on WebKit:** the private draft GHSA-86mp-3wc8-hr7j (Issues filed) stays open for the package that next touches the shell's chrome.
+- **Scorecard's Vulnerabilities (8):** the harness lockfile's minimatch, explained in the root `osv-scanner.toml` but not read there by Scorecard; it clears when Verdaccio takes minimatch 11.
+
+## Open issues and the next unit
+
+- **#378:** turn the merge queue back on after the launch (`node tools/github/settings.ts apply`).
+- After the first release: #343 (the code generator's typify and schemars), #346 (the Best Practices badge), #349 (Biome 2.6), #353 (Playwright 1.65), #371 and #372 (MT-08's held-back findings); flakes #342, #350, #354, #355, #358, #366 and #376 for the packages that touch their code.
+- **Next:** WP-25 (first-party plugins, without the Remotion and GSAP adapters), then the phase closeout (D184); 1.0 with its release notes when the maintainer calls it (M122).
 
