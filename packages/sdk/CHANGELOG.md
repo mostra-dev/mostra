@@ -1,5 +1,13 @@
 # @mostra/sdk
 
+## 0.24.0
+
+### Patch Changes
+
+- The runtime bundle's archive is unpacked with tar 8 (twenty node-tar advisories fixed upstream). A bundle path with a backslash is now refused on every platform, as it already was outside Windows.
+- Updated dependencies [`49ef398`, `49ef398`, `49ef398`, `49ef398`, `49ef398`, `49ef398`, `49ef398`, `49ef398`]:
+  - @mostra/protocol@0.24.0
+
 ## 0.23.1
 
 ### Patch Changes
