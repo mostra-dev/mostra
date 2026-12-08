@@ -15,6 +15,8 @@ import type { Frame, Page, Request, Response } from "playwright-core";
 export interface NetworkWatch {
   /** Requests in flight, the page's event stream aside. */
   inflight(): number;
+  /** The paths of the requests in flight, for saying what held a wait (never a query string). */
+  inflightPaths(): string[];
   /** Server functions the sandbox refused since mark `from` (see {@link NetworkWatch.mark}). */
   skippedSince(from: number): string[];
   /** A mark for {@link NetworkWatch.skippedSince} and {@link NetworkWatch.writesSince}. */
@@ -181,6 +183,33 @@ export function watchNetwork(
 
   return {
     inflight: () => open.size + reading,
+    inflightPaths: () => {
+      let artifactOrigin: string | undefined;
+      try {
+        artifactOrigin = new URL(frame()?.url() ?? "").origin;
+      } catch {
+        artifactOrigin = undefined;
+      }
+      const shown = new Set<string>();
+      for (const request of open) {
+        // The page's own requests only: the shell's, and Mostra's own protocol (server work is
+        // named by the probe's `pending`), aren't what the author can end (the review of #357,
+        // findings 2 and 7).
+        if (!fromArtifact(request)) continue;
+        let url: URL;
+        try {
+          url = new URL(request.url());
+        } catch {
+          continue;
+        }
+        const own = url.origin === artifactOrigin;
+        if (own && url.pathname.startsWith("/_mostra/")) continue;
+        // A path of the page's own origin says what it asked for; another origin's path can carry
+        // a secret (a webhook's, a signed file's), so it is named by its host alone. Never a query.
+        shown.add(own ? url.pathname : url.host);
+      }
+      return [...shown];
+    },
     mark: () => log.length,
     skippedSince: (from) => [
       ...new Set(log.slice(from).flatMap((entry) => (entry.kind === "skip" ? [entry.fn] : []))),

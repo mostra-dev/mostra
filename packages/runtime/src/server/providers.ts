@@ -457,6 +457,6 @@ export function builtInProviders(
           ? githubProvider(config, options.env, options.log)
           : developmentProvider(config, options.apiOrigin);
     options.log.info("signin.provider", { id: config.id, kind: config.kind });
-    return provider;
+    return config.button === undefined ? provider : { ...provider, button: config.button };
   });
 }

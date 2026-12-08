@@ -25,6 +25,7 @@ export const remoteDiagnosticCodes = [
   "MOSTRA_REMOTE_STORAGE_FULL",
   "MOSTRA_REMOTE_STATE_ELSEWHERE",
   "MOSTRA_REMOTE_STATE_NOT_CARRIED",
+  "MOSTRA_REMOTE_AUTHORING_BUSY",
   // gen:codes
 ] as const;
 
@@ -251,6 +252,17 @@ export const remoteDiagnostics: AreaCatalog<RemoteDiagnosticCode> = {
       explanation:
         "`mostra share <artifact> --cloud` takes the artifact's shared state (its fields with `scope: \"artifact\"` and their revision) to the hosted copy, so every viewer and `mostra state get` see the same values before and after. When that can't happen, the share is refused and nothing changes: no empty copy starts, and the values in this home stay as they are. It happens when the server is older than this release and can't take the state, or when the hosted copy already holds newer shared state than this home, which it never handed back (a home restored from an older backup, for example).",
       fix: "Update the Mostra server, then share again. To keep the hosted copy's own state instead of this home's, share with `mostra share <artifact> --cloud --keep-hosted-state`; the hosted copy's state then comes back here when the share stops, in place of this home's.",
+    },
+  },
+  MOSTRA_REMOTE_AUTHORING_BUSY: {
+    severity: "error",
+    phase: "host",
+    title: "Building pages is busy right now",
+    hint: "Try the same request again in a little while; nothing was lost. The server's machines for chat apps' pages are starting or busy.",
+    docs: {
+      explanation:
+        "The server's operator runs the machines that build chat apps' pages for accounts with no computer of their own. One was starting, or all of them were busy, so the request wasn't run. Retrying is safe: authoring requests are idempotent by their page and inputs.",
+      fix: "Send the same request again after the wait the diagnostic's `retryAfterMs` names (15 seconds when a machine was starting).",
     },
   },
   // gen:entries

@@ -1495,6 +1495,15 @@
       "fix": "If the change is one you made on purpose, nothing needs to change. To see where it is, read the ARIA snapshots, or look at the diff image the message names if you can view images."
     },
     {
+      "code": "MOSTRA_REMOTE_AUTHORING_BUSY",
+      "severity": "error",
+      "phase": "host",
+      "title": "Building pages is busy right now",
+      "hint": "Try the same request again in a little while; nothing was lost. The server's machines for chat apps' pages are starting or busy.",
+      "explanation": "The server's operator runs the machines that build chat apps' pages for accounts with no computer of their own. One was starting, or all of them were busy, so the request wasn't run. Retrying is safe: authoring requests are idempotent by their page and inputs.",
+      "fix": "Send the same request again after the wait the diagnostic's `retryAfterMs` names (15 seconds when a machine was starting)."
+    },
+    {
       "code": "MOSTRA_REMOTE_AUTHORING_OFF",
       "severity": "error",
       "phase": "host",
@@ -1880,6 +1889,15 @@
       "hint": "Observed only: using this control twice changed nothing verify could see; a control that acts on something verify can't observe needs no change.",
       "explanation": "Verify's smoke test clicked or hovered the control the message names, once among the other controls and again after them, and saw no change either time: no change to the page, no request, no saved field, no navigation and no error. Controls that are disabled or already active (the selected tab) are skipped, and those that open on hover are hovered. A control can still be fine: it may act on something verify can't observe, such as the clipboard or a sound.",
       "fix": "Read the control's handler. If it does what it should, nothing needs to change; if it is meant to change the page, look at why it doesn't."
+    },
+    {
+      "code": "MOSTRA_SMOKE_SLOW_SETTLE",
+      "severity": "hint",
+      "phase": "smoke",
+      "title": "The page didn't settle after its interactions",
+      "hint": "Observed only: after every interaction the page was still busy when verify stopped waiting; a page that keeps changing, a request it leaves open, or server work it waits on makes each check wait its longest.",
+      "explanation": "After each control the smoke test uses, verify waits for the page to be still: no change to the page for 200 ms, no request of its own in flight, and no server work it waits on, at most 2 s (5 s while server work is pending). Every interaction of this page reached that limit instead, and the message names what held it: the page kept changing (an animation or a timer that writes to the page), a request stayed open (named by its path), or server work stayed pending. The verdict counts these interactions in `smoke.settleTimeouts`. Nothing is wrong unless the page shouldn't be doing that: a live view rightly keeps changing.",
+      "fix": "Nothing, when the page is meant to keep working (a clock, a live chart, a long poll of its own). Otherwise stop the timer or animation once it has done its work, or end the request the message names."
     },
     {
       "code": "MOSTRA_SUBMIT_ALREADY",

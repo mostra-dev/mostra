@@ -18,6 +18,8 @@ import { createDiagnostic, describeLimit, type LimitFigures, RpcError } from "@m
 import {
   AccountResolution,
   AuthenticatedCredential,
+  AuthoringPrepareAnswer,
+  type AuthoringPrepareQuery,
   type ChatHostPolicy,
   ChatHostPolicy as ChatHostPolicySchema,
   type CredentialResource,
@@ -90,6 +92,7 @@ export interface Operator {
     readonly events: boolean;
     readonly identity: boolean;
     readonly invitations: boolean;
+    readonly authoring: boolean;
   };
   limit(q: LimitQuery): Promise<LimitVerdict>;
   linkPolicy(q: LinkQuery): Promise<LinkPolicy>;
@@ -98,6 +101,11 @@ export interface Operator {
   route(host: string): Promise<RoutingAnswer | "unavailable">;
   /** The shell host a new link of a route is minted on; `null` for the active domain. */
   linkHost(q: { account: string; home: string; routeId: string }): Promise<string | null>;
+  /**
+   * `authoring.prepare`'s answer for a chat app's request that found no machine (MT-09), or
+   * `undefined`: no port, no answer within its 2 s, an answer its schema refuses, or `null`.
+   */
+  prepareAuthoring(q: AuthoringPrepareQuery): Promise<AuthoringPrepareAnswer | undefined>;
   /** The identity providers the module supplies now (none on failure). */
   providers(): Promise<readonly IdentityProvider[]>;
   resolve(identity: SignInIdentity, steps: number): Promise<ResolveVerdict>;
@@ -433,6 +441,7 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
     events: typeof ports.events?.deliver === "function",
     identity: typeof ports.identity?.providers === "function",
     invitations: typeof ports.invitations?.send === "function",
+    authoring: typeof ports.authoring?.prepare === "function",
   };
 
   return {
@@ -505,6 +514,17 @@ export async function loadOperator(options: OperatorOptions): Promise<Operator> 
         ports.routing?.linkHost?.(q),
       );
       return answer?.value ?? null;
+    },
+
+    async prepareAuthoring(q) {
+      if (!has.authoring) return undefined;
+      const answer = await ask(
+        "authoring",
+        OPERATOR_TIME_LIMITS.authoring,
+        AuthoringPrepareAnswer,
+        () => ports.authoring?.prepare(q),
+      );
+      return answer?.value ?? undefined;
     },
 
     async providers() {
