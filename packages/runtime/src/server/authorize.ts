@@ -37,7 +37,7 @@ import { type ServerPages, themePageCsp } from "../gateway/index.ts";
 import type { Ledger } from "../ledger/index.ts";
 import type { Log } from "../log.ts";
 import { type Authorization, canonicalResource, hashSecret } from "./auth.ts";
-import { verifierLabel } from "./config.ts";
+import { buttonWords, verifierLabel } from "./config.ts";
 import { type Clients, type OAuthClient, redirectAllowed } from "./oauth-clients.ts";
 import type { Operator } from "./operator.ts";
 import {
@@ -379,7 +379,23 @@ export function createAuthorize(options: AuthorizeOptions): Authorize {
       200,
       pages.signIn(
         at(response),
-        list.map((provider) => ({ id: provider.id, label: provider.label })),
+        list.map((provider) => {
+          // An operator's words for its button, when the page can show them (MT-09); refused ones
+          // are logged by the provider's ID, never their text (the review of #357, finding 6).
+          const button = buttonWords(provider.button);
+          if (button === undefined && provider.button !== undefined) {
+            log.warn("signin.button_refused", { provider: provider.id });
+          }
+          // A label is held to the same rule, since "Continue with" and it are the fallback: one the
+          // page can't show is the provider's ID (finding 4).
+          const label = verifierLabel(provider.label);
+          if (label === undefined) log.warn("signin.label_refused", { provider: provider.id });
+          return {
+            id: provider.id,
+            label: label ?? provider.id,
+            ...(button !== undefined ? { button } : {}),
+          };
+        }),
         next,
         message,
         signed,

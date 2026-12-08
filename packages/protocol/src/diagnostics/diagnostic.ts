@@ -164,6 +164,8 @@ export interface Diagnostic {
   readonly count?: number;
   /** The numbers of the limit a request met, on a limit's refusal (MT-09, #271). */
   readonly limit?: LimitFigures;
+  /** When the same request may be tried again, in milliseconds, on a refusal that says so (MT-09). */
+  readonly retryAfterMs?: number;
 }
 
 const positiveInt = z.int().min(1);
@@ -251,6 +253,7 @@ export const Diagnostic: z.ZodType<Diagnostic> = z
     docs: z.url(),
     count: positiveInt.exactOptional(),
     limit: LimitFigures.exactOptional(),
+    retryAfterMs: z.int().min(0).max(86_400_000).exactOptional(),
   })
   .register(wireRegistry, {
     id: "Diagnostic",

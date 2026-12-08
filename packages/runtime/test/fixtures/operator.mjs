@@ -14,10 +14,15 @@
  * - `credentials`: per bearer, `{ account, scope }`.
  * - `statuses`: per account, `"active"` (the default) or `"suspended"` (`accounts.status`).
  * - `pushed`: `"quarantine"` to quarantine every pushed version.
- * - `providers`: identity providers it supplies, `{ id, label, behaviour, who?, verifies? }`
+ * - `providers`: identity providers it supplies, `{ id, label, button?, behaviour, who?, verifies? }`
  *   (`"ok"`, `"hang"` or `"bad"`, an answer naming nobody; `verifies` passed on as the port's own);
  *   each "signs in" by sending the browser straight back to the server's callback, and names the
  *   subject the callback's `who` gives.
+ *
+ * - `authoring` (MT-09): absent unless the first state names it (`MOSTRA_TEST_OPERATOR_STATE`), the
+ *   port's presence being fixed at load; then `authoring.prepare`'s answer: an answer to give
+ *   (`{ readyWithinMs }`, `{ busy }`, `null`), `"hang"`, `"fail"` (throws) or `"bad"` (an answer its
+ *   schema refuses).
  *
  * The control server takes `POST /state` (merged into the behaviours), `GET /calls` and
  * `POST /handle { method, args }`, which calls the server handle and answers its result.
@@ -102,6 +107,7 @@ export default function operator(server) {
         return state.providers.map((supplied) => ({
           id: supplied.id,
           label: supplied.label,
+          ...(supplied.button !== undefined ? { button: supplied.button } : {}),
           ...(supplied.verifies !== undefined ? { verifies: supplied.verifies } : {}),
           async authorize(signinState, _pkce, context) {
             if (supplied.behaviour === "hang") return never();
@@ -176,6 +182,19 @@ export default function operator(server) {
         record("events", event);
       },
     },
+    ...("authoring" in state
+      ? {
+          authoring: {
+            async prepare(query) {
+              record("authoring.prepare", query);
+              const answer = state.authoring;
+              if (answer === "hang" || answer === "fail") return behave(answer);
+              if (answer === "bad") return { readyWithinMs: -1 };
+              return answer ?? null;
+            },
+          },
+        }
+      : {}),
     invitations: {
       async send(invitation) {
         record("invitations.attempt", { invitationId: invitation.invitationId });

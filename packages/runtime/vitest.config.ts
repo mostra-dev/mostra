@@ -54,6 +54,9 @@ const OPERATOR_RELAY = "test/integration/operator-relay.test.ts";
 // On macOS and Linux they run in `extensions` (277 s on Linux) and `conformance` (262 s), on
 // Windows in `windows-gateway` and `windows-workers`, the lightest groups there.
 const AUTHORING = "test/integration/authoring.test.ts";
+// MT-09: a chat app's request waiting for a machine the operator starts (about a minute and a half,
+// three server starts), beside MT-08's authoring suite wherever it runs.
+const AUTHORING_WAIT = "test/integration/authoring-wait.test.ts";
 const STORAGE_BOUNDS = "test/integration/storage-bounds.test.ts";
 const REMOTE_ACCESS = [
   "test/integration/operator.test.ts",
@@ -69,6 +72,7 @@ const REMOTE_ACCESS = [
   SIGNIN_FACTS,
   OPERATOR_RELAY,
   AUTHORING,
+  AUTHORING_WAIT,
   // MT-08: sign-in, device codes and OAuth against an adversary.
   "test/integration/signin-guards.test.ts",
   // MT-08: page access against an adversary.
@@ -116,6 +120,10 @@ const PAGE_ERRORS = "test/integration/page-errors.test.ts";
 // MT-09: verify with its browser on a volume mounted without owners (#106), a disk image made and
 // filled with the browser (about a minute on macOS, skipped elsewhere), beside PAGE_ERRORS.
 const NO_OWNERS = "test/integration/noowners.test.ts";
+// MT-09: sharing (about 110 s on macOS, grown by MT-09's shared state and #319) moved out of `core`,
+// which reached its 10-minute deadline on macOS (merge-queue run 47748523256, 13 minutes; #197),
+// into `kit`, the lightest of the POSIX groups there (7 minutes in the same run).
+const SHARE = "test/integration/share.test.ts";
 export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: string[] }> = {
   core: {
     include: ["test/integration/**/*.test.ts"],
@@ -131,15 +139,22 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
       KIT_LIBRARIES,
       PAGE_ERRORS,
       NO_OWNERS,
+      SHARE,
     ],
   },
-  kit: { include: [KIT_LIBRARIES], exclude: [] },
-  extensions: { include: [...EXTENSIONS, ...CORE_OVERFLOW, AUTHORING], exclude: [DEMOS] },
+  kit: { include: [KIT_LIBRARIES, SHARE], exclude: [] },
+  extensions: {
+    include: [...EXTENSIONS, ...CORE_OVERFLOW, AUTHORING, AUTHORING_WAIT],
+    exclude: [DEMOS],
+  },
   remote: { include: [...REMOTE_HOSTING, HEARTBEAT, DEMOS], exclude: [] },
   // `mostra dev`'s suite (66 to 106 s) runs beside remote-access's, the lightest group (350 s):
   // macOS `verify` took 508 and 562 of its 600 s with it once every build carried its theme, and
   // passed its deadline once (WP-18, CI run 44947318007).
-  "remote-access": { include: [...REMOTE_ACCESS, DEV], exclude: [AUTHORING, STORAGE_BOUNDS] },
+  "remote-access": {
+    include: [...REMOTE_ACCESS, DEV],
+    exclude: [AUTHORING, AUTHORING_WAIT, STORAGE_BOUNDS],
+  },
   verify: { include: [VERIFY_SUITES], exclude: [VERIFY_FAILURES] },
   "verify-failures": { include: [VERIFY_FAILURES, ...FAULTS], exclude: [] },
   clients: { include: [], exclude: [] },
@@ -174,6 +189,7 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
         file !== OPERATOR_RELAY &&
         file !== ANONYMOUS_VOLUME &&
         file !== AUTHORING &&
+        file !== AUTHORING_WAIT &&
         file !== STORAGE_BOUNDS,
     ),
     exclude: [],
@@ -207,6 +223,7 @@ export const INTEGRATION_GROUPS: Record<string, { include: string[]; exclude: st
       // WP-20: comments through the shell's routes and the review ports.
       "test/integration/review.test.ts",
       AUTHORING,
+      AUTHORING_WAIT,
     ],
     exclude: [],
   },

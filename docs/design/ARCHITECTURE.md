@@ -475,6 +475,7 @@ The tools and their schemas are the local server's (D32). How a page renders and
 | `routing` | Resolves an exact `Host` to the shell, a home and an artifact | the server's own labels |
 | `events` | Receives submission accepted, version pushed, run ended, roster completed (D168), at least once with stable IDs | discard |
 | `invitations` | Receives one invitation per expected respondent with an email, with their personal link, to send as the operator chooses (D168) | nothing sent |
+| `authoring` | Asked when a chat app's authoring request finds no machine: one is starting (the request waits for it, bounded) or the operator is busy (D190 item 24) | no answer: the request is refused as before |
 
 When `limits` doesn't answer in time, operations that create fail closed and viewer input proceeds, so nothing a person typed is lost.
 
