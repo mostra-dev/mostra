@@ -1,5 +1,13 @@
 # @mostra/kit
 
+## 0.24.1
+
+### Patch Changes
+
+- [#361](https://github.com/mostra-dev/mostra/pull/361) [`44252b4`](https://github.com/mostra-dev/mostra/commit/44252b4a21b8732b564c1759b57d5df608990294) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The whiteboard offers Excalidraw's image export once it holds a drawing: exporting an empty board made Excalidraw log an error, which `verify`'s smoke test, now reaching that dialog, judged the page's.
+- Updated dependencies []:
+  - @mostra/react@0.24.1
+
 ## 0.24.0
 
 ### Patch Changes
