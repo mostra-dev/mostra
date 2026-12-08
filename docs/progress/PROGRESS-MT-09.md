@@ -1,6 +1,6 @@
 # MT-09 progress: the defects before the first release
 
-**Status:** In progress. A maintenance unit beside MT-08 and MT-10 (D188), from the `main` that includes WP-26 (Mostra 0.23.0) ([specification](../design/work-packages/MT-09.md)). It owns no requirement of its own (D152): its evidence table has one row per item of its scope, and the checks it adds extend their owners' rows. Its scope is the GitHub milestone `MT-09`.
+**Status:** Done. Accepted by Mirza piece by piece: the launch blockers' wording with the first part, the second part's wording and #251's deviation at M121 ("For the wording, you have my acceptance"), the third part's at M125, and everything still to come at M126 ("You absolutely have my acceptance, for everything, so feel free to merge it"). A maintenance unit beside MT-08 and MT-10 (D188), from the `main` that includes WP-26 (Mostra 0.23.0) ([specification](../design/work-packages/MT-09.md)), merged in four pull requests: #321 (the launch blockers, `8d9ebcd8`), #341 (the rest, `08fca54d`), and #357 and #361 (an operator's requests, `e845373c`, #361 carrying #357's commits). It owns no requirement of its own (D152): its evidence table has one row per item of its scope, and the checks it adds extend their owners' rows. Its scope was the GitHub milestone `MT-09`.
 
 ## Baseline
 
@@ -18,9 +18,12 @@
 ## Decisions
 
 - **M119** (2026-12-03T14:05:49Z): Mirza started the unit with the assignment prompt and its specification.
-- **M120** (2026-12-03T14:43:01Z): Mirza's answers to the session's questions: two pull requests (the launch blockers first: #318, #183, #232, #287, #288, #289); the yanked crate bumped first; the issues added to the milestone after the specification taken in as he set out; #232's shape with four conditions; #222's 8 s that never delays the first paint; #270, #271 and `MOSTRA_SUBMIT_ONCE_SHARED` as proposed; the prose in one batch, the MCP instructions and `artifact_open`'s and `artifact_wait`'s descriptions first; D190 for this unit.
+- **M120** (2026-12-03T14:43:01Z): Mirza's answers to the session's questions: two pull requests (the launch blockers first: #318, #183, #232, #287, #288, #289); the yanked crate bumped first; the issues the milestone gained taken in, their feature halves after the first release; #232's shape with its four points; #222's bound at 8 s, never delaying the first paint; `/health` and `ServerHandle.openHomes()`; #271's numbers; the one-answer guardrail's trigger; one prose batch; D190.
+- **M121** (2026-12-05T14:27:33Z): Mirza accepted the second part's wording and delegated #251's deviation; the session decided it (D190 item 19): the meter honest now, a home that closes while its owner stays connected after the release (#351).
 - **M124** (2026-12-04T23:35:05Z): an operator's three requests for the remote server became the unit's third part, after the second pull request.
-- **D190** (items 1 to 4 so far): the scope and order, a link for one person naming them on the roster (#183), one person's link inline as a card (#318), and shared state across a share (#232).
+- **M125** (2026-12-06T09:48:09Z): Mirza accepted the third part's wording and delegated how request 17 lands beside MT-08's merge: a pull request of its own on the routing MT-08 built (#361).
+- **M126** (2026-12-06T22:37:15Z): away from the keyboard, Mirza accepted everything still to come and gave the go to merge it; for this session, the session ran the independent review itself (`claude ultrareview`).
+- **D190**, items 1 to 24: the scope and order (1), #183 (2), #318 (3), #232 (4), #287 and #297 (5), #288 (6), #289 (7), part 1's review (8), #250 (9), #257 (10), #233 (11), #260 (12), #222 (13), #106 (14), #269 to #271 (15), #319 (16), the one-answer guardrail (17), what an agent learns without the Skill (18), #251 (19), size budgets (20), part 2's review (21), and an operator's requests 18 (22), 19 (23) and 17 (24), each with its review. The message numbers M122 and M123 are MT-10's, which reached `main` first.
 
 ## What was built
 
@@ -44,6 +47,12 @@
 | The one-answer guardrail | `packages/runtime/src/interaction/audience.ts`, `publish/manifest.ts`, the CLI's commands, `packages/mcp/src/tools.ts`, four templates and the Skill's decision example | `MOSTRA_SUBMIT_ONCE_SHARED` where a second person or a public link can reach a one-answer page; `MOSTRA_SUBMIT_ONCE_UNSCOPED` at verify |
 | What an agent learns without the Skill, and the prose round | `packages/mcp/src/{server,tools}.ts`, `packages/cli/src/{command,help}.ts` and five commands, `packages/runtime/src/publish/scaffold.ts`, `skills/mostra/`, `templates/*/AGENTS.md`, `packages/kit/src`, `packages/react/src` | The instructions, descriptions, help notes and scaffold; #254, #300, #308, #309, #317, #320 and the docs halves of #295, #301, #310, #315 |
 | An idle owner (#251) | `packages/runtime/src/server/{activity,data,api,metering,index,hosted}.ts` | `home.activeSeconds` from `ActivityClock`: work and open pages, never the heartbeat |
+| The smoke test (an operator's request 18) | `packages/verify/src/{smoke,observe,network,runner}.ts`, `packages/protocol/src/verify.ts` | The control an interaction used read through its element handle; `smoke.settleTimeouts`; the hint `MOSTRA_SMOKE_SLOW_SETTLE` |
+| The sign-in button (request 19) | `packages/protocol/src/operator.ts`, `packages/runtime/src/server/{config,providers,pages,authorize}.ts` | `IdentityProvider.button`, a configured provider's `button`, checked by one rule; no line about passwords |
+| The whiteboard's export (found by request 18's faster smoke test) | `packages/kit/src/whiteboard.tsx` and its registry copies | "Export to PNG" offered once the canvas holds a drawing |
+| Waiting for a machine the operator starts (request 17) | `packages/protocol/src/{operator.ts,diagnostics}`, `packages/runtime/src/server/{authoring,operator,hosted,mcp,config,index}.ts` | `authoring.prepare`, `relay.authoringWaitMs`, `MOSTRA_REMOTE_AUTHORING_BUSY`, `Diagnostic.retryAfterMs`; one question and one wait per request, a start shared by a home's requests |
+| CI's groups | `packages/runtime/vitest.config.ts` | The sharing suite out of macOS's `core`, which reached its deadline, into `kit` |
+| Dossier, parts 3 and 4 | D190 items 22 to 24, M124 to M126; INTERFACES §13, §18.1, §18.5, §18.6; ARCHITECTURE §15.10; VERIFIED_FACTS (MT-09); REPO_STANDARDS §6; the self-hosting page; four changesets | |
 | Dossier, part 2 | D190 items 9 to 19; INTERFACES §2.3, §5, §6, §9, §13, §18.1, §18.6; DATA_MODEL §3; FAILURE_MODEL §5, §11.3, §14; REQUIREMENTS IN-02; the runtime's and the shell's `AGENTS.md`; the Skill's `review.md`; ten changesets | |
 
 ## Evidence
@@ -155,3 +164,45 @@ Claude Code's review of `9f51d983`, posted on #341 by Mirza (2026-12-05): ten fi
 
 - **Copilot** posted no review on #321 (a draft pull request).
 - **CI after the review's fixes.** Run 47220266772 (`59aef356`) failed one Windows leg: the new suite waited 60 s for the binding to redial after the server came back, and the binding's backoff had grown past it while the server was down; the server now comes back as the earlier suite ends, and the wait covers the longest backoff (`e83394e3`). Run 47226995962 then passed every leg but macOS `verify`, which reached its 10-minute deadline with #288's two renders inside `verify.test.ts`: they moved to a suite of their own, `page-errors.test.ts`, in the light `kit` group (`windows-kit` on Windows), its seeds re-pointed (`0a9ca7c1`). Run 47232719758 on `0a9ca7c1`: green on every leg.
+
+## Deviations
+
+- **#251** (D190 item 19, decided under M121's delegation): `home.activeSeconds` counts only a home's work, but a home whose owner stays connected while idle still stays open: closing it ends the binding's session, and the owner's redial would open it again at once. A binding whose session outlives its home follows the release (#351). An open idle home writes nothing (D176).
+- **#106** (D190 item 14): the cause was macOS's privacy control for removable volumes, not `noowners`. The fix (`--in-process-gpu`) is proven red, then green, on this Mac's real external disk; CI's disk image can't go red, since it isn't a removable volume.
+- **#232's refusals**: a share to a server older than this release that has state to carry is refused (`MOSTRA_REMOTE_STATE_NOT_CARRIED`), as M120 asked only when there is something to carry; a share with no shared state goes ahead as before.
+- **`authoring.warm`** (request 17's optional part) was left out and filed (#359).
+- **Four pull requests, not two**: M120 planned two; an operator's requests became a third part (M124), and request 17, which changes MT-08's routing, a fourth (M125).
+- **The release**: MT-10 owns it (D188, D191). A version pull request this unit cut for 0.23.2 (#356) was closed when MT-10's changesets kept reaching `main`; the release that carries MT-09 is MT-10's.
+
+## Untested boundaries
+
+- **A real hosted deployment** for #232, #251, #270, #271 and request 17: each is checked against a real `mostra-runtime server` with the fixture operator module on this machine, not the operator's deployment, which takes the release when it pins it.
+- **A real chat host** for #183, #318 and request 17's waiting: checked through the MCP server's tools and its loader in a test DOM, and through real MCP requests to the remote server; not in claude.ai or ChatGPT.
+- **Real Safari**: WebKit only, as in every package.
+- **#222 on a real stalled disk**: the store's open is held forever by a stub in all three engines; a disk that really stalls isn't reproduced.
+- **#106 on Linux and Windows**: the cause is macOS's; elsewhere the flag isn't set.
+
+## Issues at the closeout
+
+| Issue | State | What was done |
+|---|---|---|
+| #106, #148, #183, #222, #232, #233, #250, #251, #254, #257, #260, #269, #270, #271, #287, #288, #289, #300, #308, #309, #317, #318, #319, #320 | Closed | Fixed in #321, #341 or #361, each with its checks and seeds (Evidence) |
+| #295, #297, #301, #310 | Closed | Their docs halves (and #297's line in the same output) done here; their feature halves follow the first release as #323, #324, #325 and #326 |
+| #315 | Open, "After the first release" | Its third point done in #341; its two missing tools wait for after the release |
+| #322 | Open, "After the first release" | An artifact shared to two servers has two homes for its state (#321's review, finding 10) |
+| #351 | Open, "After the first release" | A home that closes while its idle owner stays connected (#251's deviation) |
+| #359 | Open, "After the first release" | Request 17's optional `authoring.warm` |
+| #363, #364 | Open, no milestone (D155 item 7) | Flakes met in #357's merge-queue runs, in code MT-09 doesn't change: MT-08's `owner-guard.test.ts` timing out once; `surfaces.spec.ts` on Windows Chromium |
+| #280, #239, #275, #214 | Open, no milestone | One more sighting each, recorded on the issue |
+
+The `MT-09` milestone is empty and closed.
+
+## Commits and publication
+
+- **Range:** `3484bc2e..e845373c` on `main`: #321 (`8d9ebcd8`, from `mt/09-defects`), #341 (`08fca54d`, from `mt/09-defects-2`) and #361 (`e845373c`, from `mt/09-defects-4`, carrying `mt/09-defects-3`, #357); every commit signed off. #321 and #341 merged through the merge queue; #361 merged with the queue's requirement off (Mirza, 2026-12-07, for MT-09 and MT-10 until the launch, after a day of queue runs failing only on macOS runners GitHub didn't give and slow legs), on its own run 47959340727 over the up-to-date tree, every leg green (macOS WebKit on its rerun).
+- **Publication:** Mostra 0.24.0, MT-10's release (#367, `3cfeae3f`), carries MT-09's first and second parts with MT-08 and MT-10's first part; MT-09's third and fourth parts (#357, #361) are on `main` for 0.24.1, which MT-10 cuts next (D191). The docs site deploys with each release.
+- **Remaining dirty paths:** none in the repository. Outside it: the git-ignored `temp/mt09/` (review prompts and replies, pull request bodies, the operator's requests), the seed-proof worktree `/Volumes/Active/mt09-seeds` (detached), #106's reproduction home and cache in `/Volumes/Active/mt09-106`, and the session's scripts in `~/.jcode/scratch/mt09/`. Mostra HQ was not written to (D127).
+
+## Next
+
+MT-10's release (D191) carries MT-08 and MT-09, with its README and release notes; then WP-25 (first-party plugins), then the phase closeout (D184).
