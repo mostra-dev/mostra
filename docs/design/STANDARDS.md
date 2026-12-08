@@ -215,7 +215,7 @@ A requirement with plausible or unverified evidence is incomplete unless Mirza a
 
 ## Versioning
 
-- **Libraries** follow semver through Changesets and stay at 0.x until the host protocol freezes. The public surface is:
+- **Libraries** follow semver through Changesets, at 1.0 and later since the first public release (D192); the extension contracts keep their own 0.x versions. The public surface is:
   - API reports;
   - diagnostic codes;
   - CLI flags and JSON output schemas;
