@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>Give your agent a frontend. Your team clicks, it keeps working.</strong>
+  <strong>Give your agent a frontend.</strong> From any agent, to anyone with a link.
 </p>
 
 <p align="center">
@@ -120,6 +120,9 @@ export default function Signoff() {
 However your agent runs, it hears the same way: the `mostra` CLI, a local MCP server, the
 TypeScript SDK or the Rust crate, all on one versioned protocol. In ChatGPT and Claude the page can
 show inline, as an MCP App: [Mostra in chat apps](https://docs.mostradev.com/guide/mcp).
+
+Mostra's MCP server is also listed on [Glama](https://glama.ai/mcp/servers/mostra-dev/mostra), with
+its tools, what each one does and its quality score.
 
 ## Where it runs
 
