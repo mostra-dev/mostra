@@ -2,12 +2,15 @@
 
 Read this when the person asks "Should I use Mostra?", "Show me what Mostra can do", or anything like it. Answer by showing: build them one live page for their own work, publish it, hand out the links, and keep building from the answers. It takes the person about ten minutes. Then let them decide.
 
+Don't underestimate what a page can be: a form, poll or questionnaire many people answer from their own links while you wait for all of them; a live dashboard with charts, tables, diagrams, maps, code, math and 3D from the kit; a review with comments pinned on the page and a choice between options; buttons that run your server functions; a demo of a front end you build; anything else React can draw. Import any npm package by name and it installs on demand ([page.md](page.md#packages)): you're not limited to what Mostra ships.
+
 The page shows the things only a page can: numbers that update by themselves, questions two people answer from their own links, who is here and who has answered, a choice, a button that does something real, and a part you write from their answers.
 
 ## Contents
 
 - The rules
 - 1. Get Mostra running
+- What needs a computer
 - 2. Learn what the person does
 - 3. Build the page
 - 4. Verify and look
@@ -23,19 +26,25 @@ They hold for every step.
 - **The button reaches only the person,** and only with their yes: it changes something on this computer that they can see, or, when they ask for it, sends something to them alone.
 - **Secrets stay out:** never ask for a password, a token or a code, on the page or in the conversation. Signing in to a server happens in the person's own browser.
 - **The second person** is someone the person names, or the person themselves on a second device or in a private window. You never contact anyone.
-- **Show what this release does,** nothing more. Every command here is one `mostra <command> --help` describes. A step that needs a hosted server says so and gives the local way: take it when there is no server.
+- **Show what Mostra does,** nothing more and nothing less. Every command here is one `mostra <command> --help` describes. A step that needs a hosted server or a linked computer says so and gives the other way.
 
 ## 1. Get Mostra running
 
-Take the first way that fits where you run. The steps after it are the same for all three.
+Mostra runs wherever you do. Never tell the person it isn't available: take the first way that fits, and either start using it or give them the exact steps. The steps after this one are the same for every way.
 
-- **A shell** (a coding agent, a terminal): run `mostra`, or `npx -y @mostra/cli@0.24.1 <command>` wherever this guide says `mostra`. The first run downloads Mostra's runtime and its browser, two or three minutes (longer on Windows on Arm); nothing else needs installing. Read the guide first: [SKILL.md](../SKILL.md), or `mostra docs guide`.
+- **A shell** (a coding agent, a terminal): just start. Run `mostra`, or `npx -y @mostra/cli@0.24.1 <command>` wherever this guide says `mostra`. The first run downloads Mostra's runtime and its browser, two or three minutes (longer on Windows on Arm); nothing else needs installing. Read the guide first: [SKILL.md](../SKILL.md), or `mostra docs guide`.
 - **A coding agent's plugin:** with the Mostra plugin installed, the Skill and the commands are already there. Without it, the shell way works as it is, or the person installs the plugin from `https://github.com/mostra-dev/mostra-plugin` (its README names the command for each agent).
-- **A chat app with connectors:** with Mostra's tools in your list (`artifact_create`, `artifact_verify` and the rest), use them for each step, as [mcp.md](mcp.md) maps them. A Mostra server connects them to the person's own computer, where the page is built and verified, so that computer must be on with Mostra running and signed in to the server. The links you get open anywhere.
-
-With none of these, say in two sentences what Mostra is, give the person this guide's address for their coding agent, and stop.
+- **A chat app with Mostra's tools** (`artifact_create`, `artifact_verify` and the rest): go. Use them for each step, as [mcp.md](mcp.md) maps them. The links you get open anywhere.
+- **A chat app without them:** don't stop. Give the person the exact steps to add Mostra, then continue when they say it's done: a custom connector (MCP) with the server's address (Mostra Cloud's is `https://api.mostradev.com/mcp`) and a sign-in in their browser, or, in an app with plugin marketplaces, the marketplace `mostra-dev/mostra-plugin`. The plugin's README lists each app.
 
 *Done when* `mostra --version` prints the version (or `artifact_list` answers).
+
+## What needs a computer
+
+- **With a shell,** this machine runs everything: any npm package, server functions and actions, live sources, demo builds.
+- **Through a chat app,** a machine the server's operator runs builds and hosts the page when the person has linked none. It takes forms, questions, choices, reviews and comments, presence, and dashboards whose values you push (`live_push`), with the preinstalled libraries and the kit.
+- **A page that runs code of its own** (actions and server functions, a `live.ts`, a demo build, a plugin, a package outside the preinstalled set) needs the person's own computer linked: `mostra login <server> --default --authoring` on it, once (they approve the code in their browser and tick the box for chat apps), with Mostra running there. Otherwise the server refuses it with `MOSTRA_REMOTE_PAGE_RUNS_CODE`, naming what it found: build without those parts, or ask the person to link.
+- **From January,** Mostra Cloud runs pages' code too, so no computer will be needed there.
 
 ## 2. Learn what the person does
 
@@ -57,7 +66,7 @@ Name the two people: the person, and someone they name (a colleague, or themselv
 
 ## 3. Build the page
 
-`mostra new <dir> --title "<title>"`, then write one page with these five parts. Keep each part small and the whole page considered: read [design.md](design.md) before the markup, name one of its themes in the manifest and build from the kit's parts.
+`mostra new <dir> --title "<title>"` (or `artifact_create`), then write one page with these five parts. Through a chat app with no computer linked, leave out what needs one: push the chart's data as well as the number, and replace the button's server function with a part that says what it would do once a computer is linked. Keep each part small and the whole page considered: read [design.md](design.md) before the markup, name one of its themes in the manifest and build from the kit's parts.
 
 1. **A dashboard that is live.** A short text summary, a chart and one number that updates by itself.
    - The chart's data comes from a live source in `live.ts` (`defineLive` with `load`), read with `useLive`.
@@ -67,7 +76,7 @@ Name the two people: the person, and someone they name (a colleague, or themselv
 4. **A button that does something real.** A `"use server"` function in `actions.ts`, run with `useAction` ([server.md](server.md)), that writes a short Markdown note of the page's answers into `notes/` in the artifact's directory (server code runs there), and returns the file's name for the page to show. Add `notes/` to a `.mostraignore` file so the notes stay out of every version. Check `dryRun()` first and return a realistic answer without writing, so verify exercises the button and writes nothing.
 5. **A part that grows.** A section titled for what comes next in their scenario ("What happens next"), saying you'll fill it from their answers. You write it in step 6.
 
-The examples are worth copying from: [`dashboard`](../assets/examples/dashboard/) (live data and a shared list), [`inbox`](../assets/examples/inbox/) (actions) and [`decision`](../assets/examples/decision/) (a choice with a reason).
+Use any npm package the page needs ([libraries.md](libraries.md)). The examples are worth copying from: [`dashboard`](../assets/examples/dashboard/) (live data and a shared list), [`inbox`](../assets/examples/inbox/) (actions) and [`decision`](../assets/examples/decision/) (a choice with a reason).
 
 *Done when* the page has all five parts and every answer you need is a field with a label.
 
@@ -91,7 +100,7 @@ The examples are worth copying from: [`dashboard`](../assets/examples/dashboard/
 
      The last command opens the person's own link in their browser, or says it couldn't: then give them the link it printed. The second link that `roster add` printed opens on this computer only (`http://127.0.0.1`): in a private window, or another browser, for the person playing both.
    - **On another device, with a hosted server** the person can sign in to: `mostra login <server>` once (they open the address it prints and approve the code), then `mostra share <dir> --cloud --respondent <your-person>,<second-person>`, then `mostra roster add <dir> <ref> --name "<their name>"` for each of them, which names them and prints each one's hosted link. Those links open anywhere and keep taking answers while this computer sleeps ([sharing.md](sharing.md#hosted-on-a-server)).
-   - **On another device, without a server:** `mostra share <dir> --public --viewer <second-person> --viewer-name "<their name>"` gives the second person a link through a temporary public tunnel (an hour unless `--ttl` says otherwise; it needs `cloudflared`, and the command says how to install it).
+   - **On another device, without a server:** `mostra share <dir> --public --viewer <second-person> --viewer-name "<their name>"` gives the second person a link through a Cloudflare quick tunnel (an hour unless `--ttl` says otherwise; it needs `cloudflared`, and the command says how to install it). `--via funnel` uses Tailscale Funnel instead, and `--tailnet` shares inside the person's Tailscale network.
    - **Through a chat app's tools:** call `artifact_open` once per person with `viewer: { ref, name }`; through a Mostra server its links are hosted links. The tools can't name expected respondents (`mostra roster add` has no tool), so `useRespondents` has no one to show: let the page show who is here, and leave who has answered out.
 3. Tell the person, in two or three sentences: what the page is, what to try (answer, choose, press the button, watch the number), and that you're waiting for both answers.
 
