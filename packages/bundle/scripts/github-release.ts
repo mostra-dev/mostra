@@ -180,11 +180,33 @@ function published(): boolean {
 }
 
 /** The group's packages npm already has at this version. */
-function onNpm(): string[] {
-  return group.filter((name) => {
-    const out = run("npm", ["view", `${name}@${version}`, "version", "--json"], true);
-    return out !== undefined && out.trim() !== "" && JSON.parse(out) === version;
-  });
+/**
+ * The group's packages npm already has at this version, read from the registry itself. `npm view`
+ * reads a copy npm's CDN may keep for minutes after a publish (VERIFIED_FACTS, WP-15), so a push to
+ * `main` just after a release saw two of 0.24.1's packages missing and planned to finish a release
+ * that was whole; the query string bypasses that copy. A registry that can't be read fails the
+ * plan, never counts as "not on npm".
+ */
+async function onNpm(): Promise<string[]> {
+  const have: string[] = [];
+  for (const name of group) {
+    const url = `https://registry.npmjs.org/${name.replace("/", "%2f")}?nocache=${Date.now()}`;
+    let found: boolean | undefined;
+    for (let attempt = 1; attempt <= 3 && found === undefined; attempt++) {
+      const response = await fetch(url, {
+        headers: { accept: "application/vnd.npm.install-v1+json" },
+        signal: AbortSignal.timeout(30_000),
+      }).catch(() => undefined);
+      if (response?.status === 404) found = false;
+      else if (response?.ok) {
+        const packument = (await response.json()) as { versions?: Record<string, unknown> };
+        found = packument.versions?.[version] !== undefined;
+      } else await new Promise((done) => setTimeout(done, attempt * 2000));
+    }
+    if (found === undefined) fail(`npm's registry didn't answer for ${name}; nothing is decided.`);
+    if (found) have.push(name);
+  }
+  return have;
 }
 
 const sha256 = (file: string): string =>
@@ -243,7 +265,7 @@ function hasGenerator(fresh: boolean): boolean {
   return run("git", ["cat-file", "-e", `FETCH_HEAD:${generator}`], true) !== undefined;
 }
 
-function state(): void {
+async function state(): Promise<void> {
   const pending = readdirSync(join(ROOT, ".changeset")).filter(
     (name) => name.endsWith(".md") && name !== "README.md",
   ).length;
@@ -266,13 +288,13 @@ function state(): void {
     console.log(`plugin=${plugin ? "true" : "false"}`);
     console.error(`release state of ${version}: ${mode} (${why}); plugin: ${pluginState}`);
   };
-  const mode = ((): [string, string] => {
+  const mode = await (async (): Promise<[string, string]> => {
     if (values.event !== "push" || values.ref !== "refs/heads/main")
       return ["none", "only a push to main publishes"];
     if (version === "0.0.0") return ["none", "0.0.0 is the unreleased version"];
     if (pending > 0) return ["none", `${pending} changesets pending`];
     const done = published();
-    const have = onNpm();
+    const have = await onNpm();
     if (done && have.length === group.length) return ["none", RELEASED];
     if (done)
       return ["finish", `npm lacks ${group.filter((name) => !have.includes(name)).join(", ")}`];
@@ -474,7 +496,7 @@ async function verify(): Promise<void> {
   console.log(`✓ ${tag} is published with exactly this run's ${local.size} assets`);
 }
 
-if (command === "state") state();
+if (command === "state") await state();
 else if (command === "fetch") fetchAssets();
 else if (command === "draft") draft();
 else if (command === "publish") publish();
