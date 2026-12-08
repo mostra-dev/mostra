@@ -1,5 +1,12 @@
 # @mostra/server
 
+## 0.24.0
+
+### Patch Changes
+
+- Updated dependencies [`49ef398`, `49ef398`, `49ef398`, `49ef398`, `49ef398`, `49ef398`, `49ef398`, `49ef398`]:
+  - @mostra/protocol@0.24.0
+
 ## 0.23.1
 
 ### Patch Changes
