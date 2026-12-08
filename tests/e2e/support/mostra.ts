@@ -27,6 +27,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const BIN = join(ROOT, "packages", "runtime", "dist", "bin.js");
 /** The built `mostra` CLI. */
 export const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
+/** The built `npm create mostra` (`create-mostra`), which runs the CLI beside it. */
+export const CREATE = join(ROOT, "packages", "create-mostra", "dist", "bin.js");
+/** The repository's root, for the files a suite reads as people do (the README, MT-10). */
+export const REPO = ROOT;
 /** The shell's built files, which the gateway serves. */
 export const SHELL = join(ROOT, "packages", "shell", "dist", "index.html");
 /** Whether the suites run on Windows (D146). */
@@ -40,6 +44,37 @@ export const WIN_HELPER: string =
  * own temporary folder on Windows, in its long spelling.
  */
 export const SCRATCH: string = WINDOWS ? realpathSync.native(tmpdir()) : realpathSync("/tmp");
+
+/**
+ * The environment an agent's shell gives the CLI against a run's home: only the run's home, a
+ * scratch `HOME`, configuration and temporary directory, and on Windows what a process needs and
+ * the helper that opens the daemon's pipe; nothing of the harness's own environment (`npm_*`,
+ * `MOSTRA_*`) leaks in.
+ */
+export function cliEnv(home: string, scratch: string): NodeJS.ProcessEnv {
+  const windows: NodeJS.ProcessEnv = WINDOWS
+    ? {
+        ...Object.fromEntries(
+          ["SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "LOCALAPPDATA", "APPDATA"]
+            .filter((name) => process.env[name] !== undefined)
+            .map((name) => [name, process.env[name] as string]),
+        ),
+        MOSTRA_WIN_HELPER: WIN_HELPER,
+        USERPROFILE: scratch,
+        TEMP: scratch,
+        TMP: scratch,
+      }
+    : {};
+  return {
+    PATH: process.env["PATH"] ?? "",
+    HOME: scratch,
+    MOSTRA_HOME: home,
+    MOSTRA_CONFIG_DIR: join(scratch, "config"),
+    TMPDIR: scratch,
+    DO_NOT_TRACK: "1",
+    ...windows,
+  };
+}
 /** The artifacts WP-03 rendered from a test server; here they go through the gateway. */
 export const FIXTURES = join(ROOT, "packages", "runtime", "test", "fixtures", "artifacts");
 /**

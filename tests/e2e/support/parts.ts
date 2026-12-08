@@ -41,6 +41,8 @@ export const SPEC_SECONDS: Readonly<Record<string, number>> = {
   "actions.spec.ts": 35,
   "worker-mode.spec.ts": 18,
   "team.spec.ts": 18,
+  // MT-10: the README's commands through the CLI, `verify` among them, and three people answering.
+  "readme.spec.ts": 40,
   "pages.spec.ts": 14,
   "signout.spec.ts": 4,
   "interaction.spec.ts": 2,

@@ -1,80 +1,177 @@
-# Mostra
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="packages/themes/marks/wordmark-on-dark.svg">
+    <img src="packages/themes/marks/wordmark-colour.svg" alt="Mostra" width="200">
+  </picture>
+</p>
 
-**Mostra is the agent artifact runtime.** Agents write ordinary React. Mostra turns it into
-stateful, interactive web artifacts: questionnaires, design reviews, dashboards, decks, terminal
-and web demos, pages with buttons that do real things. People view them, answer, comment and
-choose, and the answers flow back to the agent through whatever host it runs in.
+<p align="center">
+  <strong>Give your agent a frontend.</strong> From any agent, to anyone with a link.
+</p>
 
-- **Ordinary React.** No custom language and no closed component list. A single `page.tsx` is a
-  complete artifact.
-- **Answers that survive.** Drafts save on the server as people work; submissions are immutable
-  and durable before any delivery, so a closed tab or a host outage loses nothing.
-- **Real actions.** Buttons run agent-written server functions with full capability, as durable,
-  idempotent runs.
-- **Verification for agents that can't see.** `mostra verify` builds, renders and smoke-tests an
-  artifact headlessly and returns one JSON verdict with stable diagnostic codes.
-- **Any host.** A CLI, a local MCP server, a TypeScript SDK and a Rust crate all speak one
-  versioned protocol. The same artifact runs locally, on a self-hostable remote server, inline in
-  chat hosts as an MCP App, or as a static page.
+<p align="center">
+  <a href="https://github.com/mostra-dev/mostra/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI" src="https://github.com/mostra-dev/mostra/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://www.npmjs.com/package/@mostra/cli"><img alt="npm" src="https://img.shields.io/npm/v/@mostra/cli"></a>
+  <a href="LICENSE"><img alt="Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/mostra-dev/mostra"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/mostra-dev/mostra/badge"></a>
+</p>
 
-## Status
+Your agent writes an ordinary React page: a few questions, a choice between options, a plan to
+approve, a dashboard with buttons that do real things. Mostra checks it in a headless browser,
+publishes it behind a private link, and gives each person their own. People answer from any
+browser, with no account. Their answers come back to the agent as data, and the agent carries on.
 
-The v1 design is accepted, and implementation is under way, one work package at a time. Each
-release is published to npm: start with `npm create mostra`, or give your coding agent the
-[plugin](https://github.com/mostra-dev/mostra-plugin). Mostra runs on macOS, glibc-based Linux and
-Windows, each on x64 and arm64.
+<p align="center">
+  <img src="docs/assets/readme-answer.webp" alt="An agent is asked to plan a job service as a Mostra page. It drafts the architecture and three dashboard prototypes; Theo comments on the diagram, chooses a prototype and sends his answers, and the agent carries on with them." width="720">
+</p>
+<p align="center"><sub>Recorded on the release build. Nothing in the result was edited.</sub></p>
 
-| Package | What it is |
-|---|---|
-| [`@mostra/cli`](packages/cli) | The `mostra` command: author, verify, publish, share and wait on artifacts |
-| [`create-mostra`](packages/create-mostra) | `npm create mostra`: create an artifact, installing the runtime on first use |
-| [`@mostra/react`](packages/react) | What artifact pages import: fields, submit, signals, choices, storage, routing |
-| [`@mostra/server`](packages/server) | What server code imports: request context, progress, secrets, signals, state, live sources |
-| [`@mostra/sdk`](packages/sdk) | Embed Mostra in a JavaScript host |
-| [`@mostra/conformance`](packages/conformance) | Prove a host's Mostra integration with conformance scenarios |
-| [`@mostra/protocol`](packages/protocol) | IDs, protocol revisions, diagnostics, JSON Schema |
-| [`@mostra/runtime`](packages/runtime) | The supervisor that owns a home, its ledger, its child processes and the host protocol server |
-| [`@mostra/shell`](packages/shell) | The trusted page that hosts an artifact's frame |
-| [`@mostra/verify`](packages/verify) | The runner that renders pages in headless Chromium for `mostra verify` |
-| [`@mostra/worker`](packages/worker) | The process that runs one version's server code |
+## Try it
 
-## Repository
+Paste this to your agent (Claude Code, Codex, Cursor, or any agent that can run commands):
 
-```text
-docs/design/     the design: decisions, architecture, interfaces, data model, work packages
-docs/progress/   evidence for each finished work package
-docs/agents/     playbooks for recurring tasks
-docs/reference/  generated references (the diagnostic catalog)
-packages/        npm packages
-crates/          Rust crates
-tools/           the check runner, generators, license audit and CI helpers
-tests/           cross-package end-to-end suites
-```
+> Read https://mostradev.com/use, set up Mostra, and show me what it can do.
 
-Start with [docs/design/README.md](docs/design/README.md). The research behind the design is in
-[docs/research/](docs/research/INDEX.md).
+That page tells your agent how to install Mostra where it runs, then shows you a short demo built
+around your own work.
 
-## Developing
-
-Node.js 24 and pnpm (pinned by `packageManager`) on macOS or Linux; Rust for the crates.
+To install it yourself, with Claude Code:
 
 ```sh
-pnpm install
-pnpm check            # every CI gate, locally
-pnpm check --affected # just what your change affects
+claude plugin marketplace add mostra-dev/mostra-plugin
+claude plugin install mostra@mostra
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for commits (Conventional Commits with a DCO sign-off),
-changesets and pull requests. Agents working on the repository read [AGENTS.md](AGENTS.md).
+Any agent that reads Agent Skills (Codex, OpenCode, Gemini CLI and others):
 
-## Community
+```sh
+npx skills add mostra-dev/mostra-plugin
+```
 
-- [Code of Conduct](CODE_OF_CONDUCT.md)
-- [Governance](GOVERNANCE.md)
-- [Security policy](SECURITY.md): report vulnerabilities privately.
+Every harness, and the MCP server for chat apps: [the plugin's install table](https://github.com/mostra-dev/mostra-plugin#install).
+
+## `await` a human
+
+What the agent does:
+
+```sh
+npm create mostra@latest launch-signoff          # a page, ready to edit
+mostra verify launch-signoff                     # builds it, renders it on a desktop and a phone, tries every control
+mostra publish launch-signoff                    # a version people can open
+mostra login https://api.mostradev.com           # once: links that work while your laptop sleeps
+mostra share launch-signoff --cloud --respondent ana,ben,you   # one link each
+mostra wait launch-signoff --until submitted:all                # returns when everyone has answered
+```
+
+```sh
+$ mostra results launch-signoff --all --format json
+[
+  { "submission": { "viewer": { "ref": "ana" } }, "answers": { "cover": "block" } },
+  { "submission": { "viewer": { "ref": "ben" } }, "answers": { "cover": "sun" } },
+  { "submission": { "viewer": { "ref": "you" } }, "answers": { "cover": "block" } }
+]
+```
+
+(Trimmed: each result also names the version, the view, the time and the field labels.)
+
+The page is ordinary React. A field is one hook:
+
+```tsx
+import { defineArtifact, useField } from "@mostra/react";
+
+export const artifact = defineArtifact({
+  title: "Launch sign-off",
+  submission: { policy: "once", scope: "per-viewer" }, // one answer from each person
+});
+
+export default function Signoff() {
+  const [cover, setCover] = useField("cover", "", { label: "Cover for the launch post" });
+  return (
+    <fieldset>
+      <legend>Cover for the launch post</legend>
+      {["sun", "block", "lines"].map((c) => (
+        <label key={c}>
+          <input type="radio" name="cover" checked={cover === c} onChange={() => setCover(c)} /> {c}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+```
+
+## What a page can do
+
+- **Answers that survive.** Drafts save as people type, even offline. A submission is stored
+  before anyone is told, so a closed tab or a host outage loses nothing. Each answer records the
+  version it was given on.
+- **Many people, one page.** Each person gets their own link and their own draft. The agent can
+  wait for one answer, for five, or for everyone it asked.
+- **Buttons that do things.** A button runs a server function your agent wrote, once per press,
+  with its secrets kept on the server.
+- **Live data.** Charts and tables that update while people look.
+- **Verified before anyone sees it.** `mostra verify` is made for agents that can't see: it
+  builds the page, renders it headlessly and returns one verdict with stable diagnostic codes.
+- **Anything React can render.** Ready-made kit components for questions, layouts, charts, maps,
+  code and diagrams, and anything else from npm. An agent can already build a deck or a motion
+  piece itself; this release doesn't ship ready-made ones.
+
+## How answers come back
+
+However your agent runs, it hears the same way: the `mostra` CLI, a local MCP server, the
+TypeScript SDK or the Rust crate, all on one versioned protocol. In ChatGPT and Claude the page can
+show inline, as an MCP App: [Mostra in chat apps](https://docs.mostradev.com/guide/mcp).
+
+## Where it runs
+
+- **Your machine.** Everything runs locally, free, under Apache-2.0. Pages are served on
+  127.0.0.1 behind private links; `mostra share <page> --tailnet` or `--public` reaches others
+  through your own Tailscale or Cloudflare tunnel.
+- **Your server.** The same runtime runs as a remote server you host:
+  [self-hosting](https://docs.mostradev.com/self-hosting).
+- **Mostra Cloud.** Hosted links on `mostrausercontent.com` that keep working while your laptop is
+  closed. Optional: [mostradev.com](https://mostradev.com).
+
+macOS, glibc-based Linux and Windows, on x64 and arm64.
+
+## Documentation
+
+[docs.mostradev.com](https://docs.mostradev.com): the [quickstart](https://docs.mostradev.com/quickstart),
+guides for [approvals](https://docs.mostradev.com/how-to/approval),
+[several people](https://docs.mostradev.com/how-to/several-people) and
+[dashboards](https://docs.mostradev.com/how-to/dashboard), the
+[security model](https://docs.mostradev.com/security), and
+[every diagnostic code](https://docs.mostradev.com/errors).
+
+## Security
+
+Links can't be guessed, can be revoked, and can be made for one person. Each page runs in its own
+origin, apart from the trusted shell around it. Releases are signed and carry their build
+provenance: [how to check one](SECURITY.md#verifying-a-release). How it's built, and what's out of
+scope: [the security model](https://docs.mostradev.com/security). Report a vulnerability
+privately: [SECURITY.md](SECURITY.md).
+
+## The repository
+
+```text
+packages/   the npm packages: cli, react, server, sdk, runtime, shell, verify, worker, kit, …
+crates/     the Rust crate
+docs/       the design (decisions, architecture, interfaces), progress evidence, playbooks
+skills/     the Agent Skill the plugin carries
+tests/      cross-package end-to-end suites
+```
+
+Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) (Conventional Commits with a DCO sign-off).
+Agents working on the repository read [AGENTS.md](AGENTS.md). The design starts at
+[docs/design/README.md](docs/design/README.md).
+
+## Who makes it
+
+Made by [Mostra](https://mostradev.com/#about).
+Questions and ideas: [issues](https://github.com/mostra-dev/mostra/issues). [Code of Conduct](CODE_OF_CONDUCT.md) ·
+[Governance](GOVERNANCE.md).
+
+*Mostra* is Italian for "exhibition", and for "show!".
 
 ## License
 
-Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Contributions are made under the
-[Developer Certificate of Origin](https://developercertificate.org/): sign off each commit with
-`git commit -s`.
+Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)).

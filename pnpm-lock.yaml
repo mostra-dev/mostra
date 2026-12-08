@@ -1761,6 +1761,9 @@ importers:
       axe-core:
         specifier: 'catalog:'
         version: 4.14.1
+      create-mostra:
+        specifier: workspace:*
+        version: link:../../packages/create-mostra
       next:
         specifier: 'catalog:'
         version: 16.4.6(@babel/core@7.29.7(supports-color@8.1.1))(@playwright/test@1.64.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

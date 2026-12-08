@@ -8,7 +8,7 @@
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { APP, GENERATED, MARKDOWN } from "./content.ts";
+import { APP, GENERATED, MARKDOWN, ROOT } from "./content.ts";
 
 const DIST = join(APP, "dist");
 const CONTENT = join(APP, "src", "content", "docs");
@@ -72,6 +72,22 @@ export function brokenLinks(dist: string): string[] {
   return [...broken].sort();
 }
 
+/**
+ * The site's addresses a Markdown text links to (`https://docs.mostradev.com/self-hosting` is
+ * `/self-hosting`, the site's root is `/`), anchors and queries left off: the repository's README
+ * links people meeting Mostra to them, so each must have its page (MT-10).
+ */
+export function siteAddresses(markdown: string): string[] {
+  const found = new Set<string>();
+  for (const match of markdown.matchAll(
+    /https:\/\/docs\.mostradev\.com(?=[/\s)"'<>#?]|$)(\/[^\s)"'<>#?]*)?/g,
+  )) {
+    const path = (match[1] ?? "/").replace(/\/+$/, "");
+    found.add(path === "" ? "/" : path);
+  }
+  return [...found].sort();
+}
+
 /** The address a content file is served at: `how-to/approval.md` is `/how-to/approval`. */
 function addressOf(file: string): string {
   const path = file.replace(/\.mdx?$/, "").replace(/(^|\/)index$/, "");
@@ -98,9 +114,11 @@ if (import.meta.main) {
     written++;
   }
   // Every address a released diagnostic or `mostra docs` topic links to has its page and its copy.
-  const topics = JSON.parse(
-    readFileSync(join(APP, ".generated", "topics.json"), "utf8"),
-  ) as string[];
+  // And every address the repository's README links people to (MT-10).
+  const topics = [
+    ...(JSON.parse(readFileSync(join(APP, ".generated", "topics.json"), "utf8")) as string[]),
+    ...siteAddresses(readFileSync(join(ROOT, "README.md"), "utf8")).filter((path) => path !== "/"),
+  ];
   const missing = topics.filter((path) => {
     const address = path.replace(/^\//, "");
     return !existsSync(join(DIST, `${address}.html`)) || !existsSync(join(DIST, `${address}.md`));

@@ -38,6 +38,10 @@ export const RECORDED_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
     "1756aa44159876777959b00c14d5b466d03d576a",
     "MT-08's work-in-progress commit, pushed with the hooks skipped before a context compaction; its subject's type is `wip`",
   ],
+  [
+    "197be4617b25a84d98d93f9871d8e9bd1c3c9ee1",
+    "MT-10's progress note, pushed with the hooks skipped while the merge queue was off for the launch; its subject is 103 characters",
+  ],
 ]);
 
 /** One commit to check. */

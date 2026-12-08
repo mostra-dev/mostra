@@ -41,6 +41,7 @@
         "@mostra/runtime",
         "@mostra/server",
         "@mostra/shell",
+        "create-mostra",
         "@modelcontextprotocol/core",
         "zod"
       ],

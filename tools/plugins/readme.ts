@@ -40,9 +40,28 @@ export function readme(
 /** Where Mostra's source and issues are. */
 const SOURCE = "https://github.com/mostra-dev/mostra";
 
+/**
+ * The install table of the plugin's README, under its "Install" heading: each harness and the
+ * commands that install the plugin there. Mostra's own README shows two of its rows, held to this
+ * one by `tools/test/readme.test.ts` (MT-10).
+ */
+export function installTable(definition: PluginDefinition): string[] {
+  const slug = definition.repositorySlug;
+  return [
+    "| Harness | Install |",
+    "|---|---|",
+    `| Claude Code | \`claude plugin marketplace add ${slug}\`, then \`claude plugin install ${definition.name}@${definition.name}\` |`,
+    `| Codex, and the ChatGPT desktop app | \`codex plugin marketplace add ${slug}\`, then install **${definition.displayName}** from the Plugins directory |`,
+    `| GitHub Copilot CLI | \`copilot plugin marketplace add ${slug}\`, then \`copilot plugin install ${definition.name}@${definition.name}\` |`,
+    `| Gemini CLI | \`gemini extensions install https://github.com/${slug}\` |`,
+    `| Cursor | from the Cursor Marketplace; or copy this repository to \`~/.cursor/plugins/local/${definition.name}\` and reload Cursor |`,
+    `| VS Code and other Agent Plugins clients | point the client's plugin installer at \`https://github.com/${slug}\` |`,
+    `| Any agent that reads Agent Skills | \`npx skills add ${slug}\` |`,
+  ];
+}
+
 /** The full plugin's title, introduction and install table. */
 function pluginHead(definition: PluginDefinition, version: string, servers: Servers): string[] {
-  const slug = definition.repositorySlug;
   const cli = `npx -y @mostra/cli@${version}`;
   return [
     `# ${definition.displayName} for coding agents`,
@@ -53,15 +72,7 @@ function pluginHead(definition: PluginDefinition, version: string, servers: Serv
     "",
     "## Install",
     "",
-    "| Harness | Install |",
-    "|---|---|",
-    `| Claude Code | \`claude plugin marketplace add ${slug}\`, then \`claude plugin install ${definition.name}@${definition.name}\` |`,
-    `| Codex, and the ChatGPT desktop app | \`codex plugin marketplace add ${slug}\`, then install **${definition.displayName}** from the Plugins directory |`,
-    `| GitHub Copilot CLI | \`copilot plugin marketplace add ${slug}\`, then \`copilot plugin install ${definition.name}@${definition.name}\` |`,
-    `| Gemini CLI | \`gemini extensions install https://github.com/${slug}\` |`,
-    `| Cursor | from the Cursor Marketplace; or copy this repository to \`~/.cursor/plugins/local/${definition.name}\` and reload Cursor |`,
-    `| VS Code and other Agent Plugins clients | point the client's plugin installer at \`https://github.com/${slug}\` |`,
-    `| Any agent that reads Agent Skills | \`npx skills add ${slug}\` |`,
+    ...installTable(definition),
     "",
     `Each release of Mostra publishes this repository again at the tag \`v<version>\`; pin a tag to stay on one release.`,
     "",
