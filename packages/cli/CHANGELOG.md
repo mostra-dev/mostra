@@ -1,5 +1,18 @@
 # @mostra/cli
 
+## 1.0.0
+
+### Major Changes
+
+- Mostra 1.0, the first public release. Nothing in the packages changes from 0.24.1: 1.0.0 marks the public surface (API reports, diagnostic codes, CLI flags and JSON output, configuration keys) as stable, so a breaking change to it now takes a new major version (D192). The host protocol keeps its dated revisions. The release's notes for people meeting Mostra are on the GitHub release.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/mcp@1.0.0
+  - @mostra/protocol@1.0.0
+  - @mostra/sdk@1.0.0
+
 ## 0.24.1
 
 ### Patch Changes

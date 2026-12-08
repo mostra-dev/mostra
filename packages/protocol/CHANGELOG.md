@@ -1,5 +1,9 @@
 # @mostra/protocol
 
+## 1.0.0
+
+No changes in this release.
+
 ## 0.24.1
 
 ### Patch Changes
