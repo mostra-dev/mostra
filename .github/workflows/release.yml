@@ -89,6 +89,21 @@ jobs:
             echo "### Release plan"
             sed 's/^/    /' "$RUNNER_TEMP/state"
           } >> "$GITHUB_STEP_SUMMARY"
+      # A release the CLI's telemetry can't send from is refused before anything builds: through
+      # 1.0.0 the variable was unset, and every release went out with telemetry off for everyone
+      # (#383, D193 item 1). The CLI takes only an https: endpoint (or loopback http:, for tests).
+      - name: A release carries the telemetry endpoint
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          TELEMETRY_ENDPOINT: ${{ steps.plan.outputs.telemetry-endpoint }}
+        run: |
+          case "$TELEMETRY_ENDPOINT" in
+            https://?*) echo "The release's telemetry endpoint: $TELEMETRY_ENDPOINT" ;;
+            *)
+              echo "::error::The repository variable MOSTRA_RELEASE_TELEMETRY_ENDPOINT is empty or not an https: address, so this release would send no telemetry (D193, #383). Set it (docs/agents/release.md), then run this workflow again."
+              exit 1
+              ;;
+          esac
 
   # The release's bundles build where a published release's always have: on GitHub's runners, one
   # per platform (D142 item 1), never on Blacksmith (npm's trusted publishing and the provenance

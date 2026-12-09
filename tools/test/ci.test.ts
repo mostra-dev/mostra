@@ -834,6 +834,41 @@ describe("the release's harness plugin (D162, WP-14's Opus review)", () => {
     expect(cli.tasks.build.env).toContain("MOSTRA_RELEASE_TELEMETRY_ENDPOINT");
   });
 
+  it("refuses to publish a release without the telemetry endpoint (#383, D193 item 1)", () => {
+    const plan = release["plan"] as ReleaseJob & {
+      steps: (Step & { id?: string; if?: string })[];
+    };
+    const at = plan.steps.findIndex(
+      (step) => step.name === "A release carries the telemetry endpoint",
+    );
+    const guard = plan.steps[at];
+    // After the plan, on the value the builds take, and only in a run that publishes: a run
+    // with nothing to publish (a docs redeploy by hand) still passes with no variable.
+    expect(at).toBeGreaterThan(plan.steps.findIndex((step) => step.id === "plan"));
+    expect(guard?.if).toBe("steps.plan.outputs.publish == 'true'");
+    expect(guard?.env?.["TELEMETRY_ENDPOINT"]).toBe(
+      expression("steps.plan.outputs.telemetry-endpoint"),
+    );
+    expect(plan.outputs?.["telemetry-endpoint"]).toBe(
+      expression("steps.plan.outputs.telemetry-endpoint"),
+    );
+    // The step as the release runs it.
+    const run = (endpoint: string | undefined) => {
+      const env: Record<string, string> = { ...process.env } as Record<string, string>;
+      delete env["TELEMETRY_ENDPOINT"];
+      if (endpoint !== undefined) env["TELEMETRY_ENDPOINT"] = endpoint;
+      return spawnSync("bash", ["-e", "-c", guard?.run as string], { env, encoding: "utf8" });
+    };
+    expect(run("https://telemetry.mostradev.com/v1/events").status).toBe(0);
+    for (const bad of [undefined, "", "http://telemetry.example/v1/events", "https://", "none"]) {
+      const refused = run(bad);
+      expect(refused.status, String(bad)).not.toBe(0);
+      expect(refused.stdout).toContain(
+        "::error::The repository variable MOSTRA_RELEASE_TELEMETRY_ENDPOINT",
+      );
+    }
+  });
+
   it("accepts exactly the release versions the tools accept", () => {
     const guard = (release["plugin-build"]?.steps ?? [])
       .map((step) => step.run ?? "")

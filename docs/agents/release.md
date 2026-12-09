@@ -70,8 +70,12 @@ bundles, their `SHA256SUMS`, their provenance (an attestation, also attached as
    never moves. The plan asks for the plugin while its repository lacks this version's tag and
    the tag's source has the generator, so a plugin job that failed after npm finished runs again
    on the next run, whatever npm holds. **The telemetry endpoint** is the repository variable
-   `MOSTRA_RELEASE_TELEMETRY_ENDPOINT` (empty, no collector, until the managed service's exists:
-   D142 item 11); the plan reads it once and every build of the release takes that value.
+   `MOSTRA_RELEASE_TELEMETRY_ENDPOINT` (`https://telemetry.mostradev.com/v1/events`, set since
+   1.0.1, D193); the plan reads it once, refuses to publish when it is empty or not an `https:`
+   address (through 1.0.0 it was unset, and no release sent anything, #383), and every build of
+   the release takes that value: the bundles' CLI, the npm packages and the plugin's README. To
+   change it: `gh variable set MOSTRA_RELEASE_TELEMETRY_ENDPOINT --repo mostra-dev/mostra --body
+   <https address>`; the next release carries it.
 5. **A crate's first release only: Mirza's token.** crates.io configures a trusted publisher only
    for a crate that exists, so a crate's first version waits: the `publish` job's summary says
    "First release of mostra-host". Mirza runs `tools/release/crates-setup.sh <version>` in a
@@ -172,6 +176,11 @@ bundles, their `SHA256SUMS`, their provenance (an attestation, also attached as
      says `Validated Certificate claims: true` (SECURITY.md);
    - on a clean machine, `npm create mostra@latest my-artifact`, then
      `npx @mostra/cli verify my-artifact` and `npx @mostra/cli publish my-artifact`;
+   - on a clean home (a fresh `HOME`, nothing in `MOSTRA_CONFIG_DIR`),
+     `TZ=America/New_York npx -y @mostra/cli@<version> telemetry status --json` answers
+     `"enabled":true` with the release's `"endpoint"`, and `"enabled":false` with
+     `DO_NOT_TRACK=1` (`do-not-track`) and with `MOSTRA_TELEMETRY=0` (`variable`); in an ask-first
+     zone (`TZ=Europe/Berlin`) it answers `"enabled":false` with `"askFirst":true` (#383, D193);
    - a fresh Rust program depending on `mostra-host = "<version>"` spawns an instance on a fresh
      `MOSTRA_CACHE_DIR`: it downloads, checks and caches the pinned bundle;
    - `git ls-remote https://github.com/mostra-dev/mostra-plugin v<version>` names the tag, and

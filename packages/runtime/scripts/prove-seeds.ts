@@ -1186,6 +1186,15 @@ const SEEDS: readonly Seed[] = [
   // enforced (`--only MT-11`).
   {
     requirement: "MT-11",
+    name: "release: a release is published without the telemetry endpoint",
+    file: "../../.github/workflows/release.yml",
+    from: '            https://?*) echo "The release\'s telemetry endpoint: $TELEMETRY_ENDPOINT" ;;',
+    to: '            *) echo "The release\'s telemetry endpoint: $TELEMETRY_ENDPOINT" ;;',
+    check: ["test/ci.test.ts", "-t", "refuses to publish a release without the telemetry endpoint"],
+    cwd: "../../tools",
+  },
+  {
+    requirement: "MT-11",
     name: "registry: server.json names no icon, or another than the plugin's",
     file: "../../tools/registry/check.ts",
     from: "  } else if (JSON.stringify(server.icons) !== JSON.stringify([icon]))",

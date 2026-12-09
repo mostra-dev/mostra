@@ -55,8 +55,9 @@ on:
         default: ubuntu-24.04
       telemetry-endpoint:
         description: >-
-          The release's telemetry endpoint, baked into the CLI (D140 item 7); empty (no collector)
-          in rehearsals and until the managed service's collector exists (D142 item 11)
+          The release's telemetry endpoint, baked into the CLI (D140 item 7): the repository
+          variable MOSTRA_RELEASE_TELEMETRY_ENDPOINT, which release.yml refuses to publish without
+          (D193); empty in rehearsals, whose builds are never published
         type: string
         default: ""
       rehearsal:
