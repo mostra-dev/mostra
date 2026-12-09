@@ -47,21 +47,30 @@ export interface RegistryIcon {
   readonly sizes: readonly string[];
 }
 
+/** The icon `server.json` must name, or why none can be named. */
+export type ExpectedIcon =
+  | { readonly icon: RegistryIcon | undefined }
+  | { readonly problem: string };
+
 /**
  * The icon `server.json` names (D193 item 2): the plugin's own (`PLUGIN.icon`), at the address its
  * repository serves it from `main`, which each release moves forward (D162), with its real size;
- * none when the plugin has no icon. A problem when the plugin's icon can't be named so.
+ * none when the plugin has no icon.
  */
-export function registryIcon(root: string = ROOT): RegistryIcon | undefined | string {
-  if (PLUGIN.icon === undefined) return undefined;
+export function registryIcon(root: string = ROOT): ExpectedIcon {
+  if (PLUGIN.icon === undefined) return { icon: undefined };
   if (!(ICON_PATHS as readonly string[]).includes(PLUGIN_ICON_PATH))
-    return `the plugin no longer places its icon at ${PLUGIN_ICON_PATH}, which server.json's icon names`;
+    return {
+      problem: `the plugin no longer places its icon at ${PLUGIN_ICON_PATH}, which server.json's icon names`,
+    };
   const size = pngSize(readFileSync(join(root, PLUGIN.icon)));
-  if (size === undefined) return `${PLUGIN.icon} isn't a PNG`;
+  if (size === undefined) return { problem: `${PLUGIN.icon} isn't a PNG` };
   return {
-    src: `https://raw.githubusercontent.com/${PLUGIN.repositorySlug}/main/${PLUGIN_ICON_PATH}`,
-    mimeType: "image/png",
-    sizes: [`${size.width}x${size.height}`],
+    icon: {
+      src: `https://raw.githubusercontent.com/${PLUGIN.repositorySlug}/main/${PLUGIN_ICON_PATH}`,
+      mimeType: "image/png",
+      sizes: [`${size.width}x${size.height}`],
+    },
   };
 }
 
@@ -113,14 +122,14 @@ export function registryProblems(root: string = ROOT): string[] {
   } else if (remotes.length > 0)
     problems.push("server.json lists a remote the plugin has turned off");
   // The registry shows the icon the entry names, so the entry names the plugin's (D193 item 2).
-  const icon = registryIcon(root);
-  if (typeof icon === "string") problems.push(icon);
-  else if (icon === undefined) {
+  const expected = registryIcon(root);
+  if ("problem" in expected) problems.push(expected.problem);
+  else if (expected.icon === undefined) {
     if (server.icons !== undefined)
       problems.push("server.json names an icon the plugin doesn't have");
-  } else if (JSON.stringify(server.icons) !== JSON.stringify([icon]))
+  } else if (JSON.stringify(server.icons) !== JSON.stringify([expected.icon]))
     problems.push(
-      `server.json's icons must be exactly the plugin's icon, [${JSON.stringify(icon)}], so the registry shows it`,
+      `server.json's icons must be exactly the plugin's icon, [${JSON.stringify(expected.icon)}], so the registry shows it`,
     );
   // The hosted service is labelled beta until its paid plans are generally available (WP-26):
   // the listing says so exactly while the plugin's definition does.

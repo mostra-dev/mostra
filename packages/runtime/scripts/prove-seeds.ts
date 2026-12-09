@@ -1197,7 +1197,7 @@ const SEEDS: readonly Seed[] = [
     requirement: "MT-11",
     name: "registry: server.json names no icon, or another than the plugin's",
     file: "../../tools/registry/check.ts",
-    from: "  } else if (JSON.stringify(server.icons) !== JSON.stringify([icon]))",
+    from: "  } else if (JSON.stringify(server.icons) !== JSON.stringify([expected.icon]))",
     to: "  } else if (false)",
     check: ["test/registry.test.ts", "-t", "names the plugin's icon"],
     cwd: "../../tools",

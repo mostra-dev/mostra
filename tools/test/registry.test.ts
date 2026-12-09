@@ -78,7 +78,8 @@ describe("server.json, the MCP Registry's entry", () => {
   });
 
   it("names the plugin's icon, as the plugin's repository serves it (D193 item 2)", () => {
-    const icon = registryIcon();
+    const expected = registryIcon();
+    const icon = "icon" in expected ? expected.icon : undefined;
     expect(icon).toEqual({
       src: "https://raw.githubusercontent.com/mostra-dev/mostra-plugin/main/assets/icon.png",
       mimeType: "image/png",

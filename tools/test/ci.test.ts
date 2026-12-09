@@ -764,7 +764,9 @@ describe("the CI workflow's shape (D152)", () => {
 
 describe("the release's harness plugin (D162, WP-14's Opus review)", () => {
   interface Step {
+    id?: string;
     name?: string;
+    if?: string;
     uses?: string;
     run?: string;
     env?: Record<string, string>;
@@ -835,21 +837,18 @@ describe("the release's harness plugin (D162, WP-14's Opus review)", () => {
   });
 
   it("refuses to publish a release without the telemetry endpoint (#383, D193 item 1)", () => {
-    const plan = release["plan"] as ReleaseJob & {
-      steps: (Step & { id?: string; if?: string })[];
-    };
-    const at = plan.steps.findIndex(
-      (step) => step.name === "A release carries the telemetry endpoint",
-    );
-    const guard = plan.steps[at];
+    const plan = release["plan"];
+    const steps = plan?.steps ?? [];
+    const at = steps.findIndex((step) => step.name === "A release carries the telemetry endpoint");
+    const guard = steps[at];
     // After the plan, on the value the builds take, and only in a run that publishes: a run
     // with nothing to publish (a docs redeploy by hand) still passes with no variable.
-    expect(at).toBeGreaterThan(plan.steps.findIndex((step) => step.id === "plan"));
+    expect(at).toBeGreaterThan(steps.findIndex((step) => step.id === "plan"));
     expect(guard?.if).toBe("steps.plan.outputs.publish == 'true'");
     expect(guard?.env?.["TELEMETRY_ENDPOINT"]).toBe(
       expression("steps.plan.outputs.telemetry-endpoint"),
     );
-    expect(plan.outputs?.["telemetry-endpoint"]).toBe(
+    expect(plan?.outputs?.["telemetry-endpoint"]).toBe(
       expression("steps.plan.outputs.telemetry-endpoint"),
     );
     // The step as the release runs it.
