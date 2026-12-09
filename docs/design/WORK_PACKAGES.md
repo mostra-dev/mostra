@@ -595,9 +595,10 @@ Each entry lists the requirements the package owns, then what it builds, what it
 - **Builds:**
   - Mostra 1.0.1, the first release whose builds carry the telemetry endpoint (#383, D193 item 1), with a release note of one line on the CLI's anonymous telemetry and how to turn it off (`mostra telemetry off`, `MOSTRA_TELEMETRY=0` or `DO_NOT_TRACK=1`);
   - the `icons` entry in `server.json` (D193 item 2);
+  - the Glama badge in the README's badge row (D193 item 4);
   - after the release, a proposal for the maintainer (not a change): CI's path filter, so a change to Markdown under `skills/**/references/` runs the documentation checks only, and the Rust job's tool-install step that failed without a code change (#385).
 - **Depends on:** the `main` that includes 1.0.0 (D192). It changes `server.json`, a changeset and the release's notes; no product code.
-- **Evidence:** 1.0.1 on npm; `npx -y @mostra/cli@1.0.1 telemetry status` on a clean home reporting telemetry on with the endpoint, and off with `DO_NOT_TRACK=1`; the GitHub release with its note; `server.json` valid against its schema, with the icon.
+- **Evidence:** 1.0.1 on npm; `npx -y @mostra/cli@1.0.1 telemetry status` on a clean home reporting telemetry on with the endpoint, and off with `DO_NOT_TRACK=1`; the GitHub release with its note; `server.json` valid against its schema, with the icon; the README's badge row showing the Glama badge, its image and link answering.
 
 ## After the first release
 
