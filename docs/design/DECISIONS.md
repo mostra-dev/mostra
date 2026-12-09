@@ -137,6 +137,7 @@
 | M130 | 2026-12-08T12:13:19Z | "You can release 1.0 now, with the notes." Recorded as D192. |
 | M131 | 2026-12-08T12:14:26Z | Mostra's Glama listing is approved (https://glama.ai/mcp/servers/mostra-dev/mostra): the README's link to it goes in with 1.0's pull request. Recorded under D192. |
 | M132 | 2026-12-09T11:10:00Z | Asked for a new maintenance session for 1.0.1 ("how about we start these tasks with a fresh session? MT-11?"), after approving the telemetry endpoint's repository variable ("Yes please", 2026-12-08). Recorded as D193 and MT-11. |
+| M133 | 2026-12-09T11:44:00Z | Asked to add the Glama badge to MT-11 ("how about the glama badge? do you think we can add that to mt11's spec as well?"), the listing being live. Recorded as D193 item 4. |
 | M38 | 2026-10-24T18:18:49Z | Accepted WP-W2 after its release, and delegated the three open points of its closeout ("I trust you to make the most robust, high-quality, well-thought decisions on all the points you mentioned"): Firefox on Windows arm64, the slow-flush hypothesis of #66, and the Mostra HQ roadmap update. Recorded under D151. |
 | M37 | 2026-10-24T09:53:18Z | Accepted the WP-W2 candidate and D151 ("Approved!"), and started its Claude Opus review; the review's ten findings were fixed under D151 before the merge (D149, D151). Recorded as D151. |
 | M36 | 2026-10-23T17:08:27Z | Accepted WP-W1 after its Claude Opus review: "100% approved", D150 and the package's agent-facing prose with it (D149), and allowed the matching Mostra HQ update. Recorded as D150. |
@@ -2042,8 +2043,9 @@ Where two units touch one file, the later one rebases on the earlier merge. All 
 1. **Release builds carry the telemetry endpoint.** A release fills the CLI's telemetry endpoint from the repository variable `MOSTRA_RELEASE_TELEMETRY_ENDPOINT`. It was unset through 1.0.0, so no release has sent the anonymous telemetry D119 describes (#383); a published build reports "Telemetry is off: this build has no telemetry endpoint." The variable is now set, and 1.0.1 is the first release that carries it. Nothing else about telemetry changes (D119): the first-run notice, the public event list, opt-out by `mostra telemetry off`, `MOSTRA_TELEMETRY=0` or `DO_NOT_TRACK=1`, and nothing sent in embedded use.
 2. **`server.json` names Mostra's icon** (`icons`: the plugin's 512 × 512 PNG, `https://raw.githubusercontent.com/mostra-dev/mostra-plugin/main/assets/icon.png`), so each MCP Registry publish shows it.
 3. **1.0.1 is a patch:** no change to the public surface D192 item 2 lists. Its notes say what changed in one line each.
+4. **The README shows the Glama badge** (M133): the listing approved at M131 is live, so the README's badge row adds Glama's score badge linking to it, beside the text link 1.0's README already carries.
 
-*Source:* M132.
+*Source:* M132, M133.
 
 ## Research consensus adopted
 
