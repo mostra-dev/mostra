@@ -138,6 +138,7 @@
 | M131 | 2026-12-08T12:14:26Z | Mostra's Glama listing is approved (https://glama.ai/mcp/servers/mostra-dev/mostra): the README's link to it goes in with 1.0's pull request. Recorded under D192. |
 | M132 | 2026-12-09T11:10:00Z | Asked for a new maintenance session for 1.0.1 ("how about we start these tasks with a fresh session? MT-11?"), after approving the telemetry endpoint's repository variable ("Yes please", 2026-12-08). Recorded as D193 and MT-11. |
 | M133 | 2026-12-09T11:44:00Z | Asked to add the Glama badge to MT-11 ("how about the glama badge? do you think we can add that to mt11's spec as well?"), the listing being live. Recorded as D193 item 4. |
+| M134 | 2026-12-10T00:10:00Z | Asked whether two review-layer bugs were fixed: a comment's marker showing on other tabs, and the Comment button unreadable on hover and moving away from the click ("If they didn't let's prioritize them for 1.0.2"), then approved a release for them and for long pages freezing with comments: "Yes, unless 0.24.0+ fixed it already. … the fork should spec it." 0.24.0 had fixed the first two for new comments (#250, #257); the freeze was still there in 1.0.0 (#392). Recorded as D194 and MT-12. |
 | M38 | 2026-10-24T18:18:49Z | Accepted WP-W2 after its release, and delegated the three open points of its closeout ("I trust you to make the most robust, high-quality, well-thought decisions on all the points you mentioned"): Firefox on Windows arm64, the slow-flush hypothesis of #66, and the Mostra HQ roadmap update. Recorded under D151. |
 | M37 | 2026-10-24T09:53:18Z | Accepted the WP-W2 candidate and D151 ("Approved!"), and started its Claude Opus review; the review's ten findings were fixed under D151 before the merge (D149, D151). Recorded as D151. |
 | M36 | 2026-10-23T17:08:27Z | Accepted WP-W1 after its Claude Opus review: "100% approved", D150 and the package's agent-facing prose with it (D149), and allowed the matching Mostra HQ update. Recorded as D150. |
@@ -2046,6 +2047,15 @@ Where two units touch one file, the later one rebases on the earlier merge. All 
 4. **The README shows the Glama badge** (M133): the listing approved at M131 is live, so the README's badge row adds Glama's score badge linking to it, beside the text link 1.0's README already carries.
 
 *Source:* M132, M133.
+
+### D194. Mostra 1.0.2: comments cost nothing at rest on long pages, and older comments don't land elsewhere (M134)
+*Approved decision* (M134):
+1. **The review layer does no work at rest** (#392). Anchor tracking folds a page's text at most once per change of that text and shares the fold across anchors, in a compact map (one entry per text node, not per character); an anchor whose words aren't found isn't searched for again until the text changes; scrolling and resizing re-read only the boxes of anchors already placed; the fixed one-second re-measure goes; selecting text folds only the text around the selection. The budget, checked by a test: on a page of about 300,000 characters with 20 comments, 8 of them on words no longer on the page, the page's renderer stays under 2% CPU at rest over 10 seconds, and the Comment button appears within 100 ms of a selection on a CPU slowed four times.
+2. **Comments made before 0.24.0 don't land on other places.** Their anchors record no container (`context`) and may name their element through an ID React or a component library generated. When such an anchor is read, path segments through generated IDs are ignored, and it is placed only where its quote matches once with its surrounding text; otherwise it draws no pin, and the thread list says its place wasn't found. 0.24.0 already fixed this for new comments (#250, #257): a comment in a tab that isn't shown draws no pin, and the Comment button keeps its contrast and stays still.
+3. **Those fixes keep their tests, plus one:** adding a tab or a component before an anchored element and publishing again leaves the existing pins where they were.
+4. **1.0.2 is a patch:** no change to the public surface D192 item 2 lists; the anchor format gains optional fields at most. Its notes say what changed in one line each.
+
+*Source:* M134.
 
 ## Research consensus adopted
 
