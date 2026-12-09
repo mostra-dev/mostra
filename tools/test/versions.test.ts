@@ -174,5 +174,8 @@ describe("release versions (D143)", () => {
     expect(after.version).toBe("0.3.0");
     expect(after.packages.map((pkg) => pkg.version)).toEqual(["0.3.0", "9.9.9"]);
     expect(after.icons).toHaveLength(1);
+    // Written out whole, it is in the formatter's layout, so format-lint passes (the review of
+    // #389): the icon's short array on one line, not spread over three.
+    expect(readFileSync(join(root, "server.json"), "utf8")).toContain('"sizes": ["512x512"]');
   });
 });

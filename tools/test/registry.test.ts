@@ -4,7 +4,7 @@
  * (`remoteMcp.beta`), so the label comes off in one change and these tests name every place that
  * change touches; and the registry check refuses each way `server.json` can drift.
  */
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -98,6 +98,15 @@ describe("server.json, the MCP Registry's entry", () => {
         registryProblems(root((s) => (s["icons"] = [{ ...(icon as object), ...edit }]))),
       ).toEqual(iconProblem);
     expect(registryProblems(root((s) => (s["icons"] = [icon, icon])))).toEqual(iconProblem);
+    // The same icon with its keys in another order is the same icon (the review of #389).
+    const { src, mimeType, sizes } = icon as { src: string; mimeType: string; sizes: string[] };
+    expect(registryProblems(root((s) => (s["icons"] = [{ sizes, mimeType, src }])))).toEqual([]);
+    // A plugin icon that can't be read is a problem the check names, never a crash.
+    const missing = root(() => {});
+    rmSync(join(missing, PLUGIN.icon as string));
+    expect(registryProblems(missing)).toEqual(
+      expect.arrayContaining([expect.stringContaining("the plugin's icon, can't be read")]),
+    );
     // A size the registry's schema refuses is refused by the schema too.
     expect(
       registryProblems(root((s) => (s["icons"] = [{ ...(icon as object), sizes: ["big"] }]))),

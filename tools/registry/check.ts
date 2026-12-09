@@ -13,6 +13,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { Ajv } from "ajv";
 import { ROOT } from "../lib/repo.ts";
 import { ICON_PATHS } from "../plugins/build.ts";
@@ -63,7 +64,13 @@ export function registryIcon(root: string = ROOT): ExpectedIcon {
     return {
       problem: `the plugin no longer places its icon at ${PLUGIN_ICON_PATH}, which server.json's icon names`,
     };
-  const size = pngSize(readFileSync(join(root, PLUGIN.icon)));
+  let png: Buffer;
+  try {
+    png = readFileSync(join(root, PLUGIN.icon));
+  } catch {
+    return { problem: `${PLUGIN.icon}, the plugin's icon, can't be read` };
+  }
+  const size = pngSize(png);
   if (size === undefined) return { problem: `${PLUGIN.icon} isn't a PNG` };
   return {
     icon: {
@@ -127,7 +134,7 @@ export function registryProblems(root: string = ROOT): string[] {
   else if (expected.icon === undefined) {
     if (server.icons !== undefined)
       problems.push("server.json names an icon the plugin doesn't have");
-  } else if (JSON.stringify(server.icons) !== JSON.stringify([expected.icon]))
+  } else if (!isDeepStrictEqual(server.icons, [expected.icon]))
     problems.push(
       `server.json's icons must be exactly the plugin's icon, [${JSON.stringify(expected.icon)}], so the registry shows it`,
     );
