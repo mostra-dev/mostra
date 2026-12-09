@@ -6,7 +6,10 @@
 </p>
 
 <p align="center">
-  <strong>Give your agent a frontend.</strong> From any agent, to anyone with a link.
+  <strong>Your AI agent shows you pages instead of walls of text, and gets your answers back.</strong>
+</p>
+<p align="center">
+  Prototypes to choose from, questions to answer, comments on designs, live dashboards: for you, or for your whole team.
 </p>
 
 <p align="center">
@@ -16,15 +19,28 @@
   <a href="https://scorecard.dev/viewer/?uri=github.com/mostra-dev/mostra"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/mostra-dev/mostra/badge"></a>
 </p>
 
-Your agent writes an ordinary React page: a few questions, a choice between options, a plan to
-approve, a dashboard with buttons that do real things. Mostra checks it in a headless browser,
-publishes it behind a private link, and gives each person their own. People answer from any
-browser, with no account. Their answers come back to the agent as data, and the agent carries on.
+When your agent needs you (a choice between two designs, a few answers, a plan to approve), today it
+writes a wall of text into a chat that only you can see. With Mostra it builds a page in seconds and
+sends you a link instead. A better alternative to text-based communication with agents.
+
+**An example: a feature request.**
+
+1. **You ask your coding agent for a feature.**
+2. **It sends you a page:** two clickable prototypes and the three questions it needs answered.
+3. **You and your team open the link** (any device, no account), answer, comment right on the
+   prototypes, and press Submit. **The agent wakes up knowing everything it needs** and builds it.
 
 <p align="center">
   <img src="docs/assets/readme-answer.webp" alt="An agent is asked to plan a job service as a Mostra page. It drafts the architecture and three dashboard prototypes; Theo comments on the diagram, chooses a prototype and sends his answers, and the agent carries on with them." width="720">
 </p>
 <p align="center"><sub>Recorded on the release build. Nothing in the result was edited.</sub></p>
+
+Works with Claude Code, Codex, Cursor, OpenCode and any agent that can run commands, and in ChatGPT
+and Claude as a connector. Open source (Apache-2.0).
+
+<sub>How it works, for developers: the page is ordinary React. Mostra checks it in a headless browser,
+publishes it behind a private link, and gives each person their own. Answers come back to the agent
+as typed data; it can wait until everyone has answered. Details under [`await` a human](#await-a-human).</sub>
 
 ## Try it
 
