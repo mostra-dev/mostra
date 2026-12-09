@@ -17,6 +17,7 @@
   <a href="https://www.npmjs.com/package/@mostra/cli"><img alt="npm" src="https://img.shields.io/npm/v/@mostra/cli"></a>
   <a href="LICENSE"><img alt="Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/mostra-dev/mostra"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/mostra-dev/mostra/badge"></a>
+  <a href="https://glama.ai/mcp/servers/mostra-dev/mostra"><img alt="Glama MCP server" src="https://glama.ai/mcp/servers/mostra-dev/mostra/badges/score.svg"></a>
 </p>
 
 When your agent needs you (a choice between two designs, a few answers, a plan to approve), today it
