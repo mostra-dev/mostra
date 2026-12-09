@@ -1222,6 +1222,15 @@ const SEEDS: readonly Seed[] = [
   },
   {
     requirement: "MT-11",
+    name: "ci: the starved job gives up when GitHub keeps answering a page of 100 with 502",
+    file: "../../tools/check/starved.ts",
+    from: "export const PAGE_SIZES: readonly number[] = [100, 50, 25];",
+    to: "export const PAGE_SIZES: readonly number[] = [100];",
+    check: ["test/starved.test.ts", "-t", "smaller pages"],
+    cwd: "../../tools",
+  },
+  {
+    requirement: "MT-11",
     name: "registry: server.json names no icon, or another than the plugin's",
     file: "../../tools/registry/check.ts",
     from: "  } else if (!isDeepStrictEqual(server.icons, [expected.icon]))",

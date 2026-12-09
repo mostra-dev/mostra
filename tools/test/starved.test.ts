@@ -7,10 +7,12 @@ import {
   type ApiJob,
   isStarved,
   legName,
+  listAll,
   type Need,
   NOT_ACQUIRED,
   RELEASE_NAMES,
   RETRIED,
+  ServerError,
   select,
   summaryText,
   verdict,
@@ -228,6 +230,32 @@ describe("the legs GitHub gave no runner (#210)", () => {
       .flat()
       .map((note) => note.message ?? "");
     expect(messages.filter((message) => message.includes(NOT_ACQUIRED))).toHaveLength(5);
+  });
+});
+
+describe("reading GitHub's lists", () => {
+  const jobs = Array.from({ length: 130 }, (_, i) => i);
+  /** GitHub as on #389's run 48385394697: every page of 100 answers 502, a page of 50 answers. */
+  const github =
+    (failsAt: number) =>
+    async (size: number, page: number): Promise<number[]> => {
+      if (size >= failsAt) throw new ServerError(`jobs?per_page=${size}`, 502, "Server Error");
+      return jobs.slice((page - 1) * size, page * size);
+    };
+
+  it("reads a list again in smaller pages when GitHub keeps answering a page with 5xx", async () => {
+    expect(await listAll(github(100))).toEqual(jobs);
+    expect(await listAll(github(50))).toEqual(jobs);
+    expect(await listAll(github(Number.POSITIVE_INFINITY))).toEqual(jobs);
+  });
+
+  it("fails as before when every size fails, or on anything but a server error", async () => {
+    await expect(listAll(github(1))).rejects.toBeInstanceOf(ServerError);
+    await expect(
+      listAll(async () => {
+        throw new Error("jobs: 404 Not Found");
+      }),
+    ).rejects.toThrow("404");
   });
 });
 
