@@ -78,3 +78,19 @@ registry entry (WP-26).
 | The Glama badge (D193 item 4) | validated | The badge is the last of the README's centred row, Glama's score badge linking to the listing; the text link in "Where it runs" stays; both addresses answer | `curl -sSL -A Mozilla/5.0 -w '%{http_code} %{content_type}' https://glama.ai/mcp/servers/mostra-dev/mostra` and `…/badges/score.svg` | 200 `text/html`; 200 `image/svg+xml`, 110 × 20 like the row's 20 px badges (a 504 and a TLS error once at 16:37Z, transient) |
 | The release note (D193 item 3) | plausible | `docs/releases/1.0.1.md` in M134's words leads the GitHub release (`notes.ts`), the changeset's line in the CLI's changelog | the version pull request's rehearsal (`notes.md` in its `release-packages` artifact); the published release | waits for the version pull request |
 | Static gates on the change | validated | format-lint, types, build, boundaries, api, licenses, advisories and docs on the branch; the tools' whole suite | `pnpm check --job format-lint --job types --job build --job boundaries --job api --job docs --job licenses --job advisories`; `vitest run` in `tools` | all eight green (2026-12-09); 228 of 228 |
+
+## Reviews (D80, D172 item 0)
+
+- **Claude Opus 5.5**, through Claude Code's `/code-review`, run by Mirza on `9c096f1f` and posted on
+  #389 (2026-12-09): five findings, two important and three nits. Each is fixed with a check that
+  fails on the old code (seeds `--only MT-11`, red when planted, green when restored):
+
+| # | Finding | What was done | Check |
+|---|---|---|---|
+| 1 | Important: a run that publishes only the plugin (npm done, `publish=false`, `plugin=true`) skips the guard, and the plugin's README could say "no usage data" of a CLI that sends some | The guard runs when the plan publishes the packages or the plugin | `ci.test.ts` asserts the condition beside `plugin-build`'s; seed `release: a run that publishes only the plugin…` |
+| 2 | Important: the shell glob passes endpoints the CLI refuses (credentials) or reads differently (a stray space) | The step judges the value with the CLI's own `endpointOf` (`packages/cli/src/telemetry/decision.ts`, run by Node.js from the checkout), and requires `https:` and the very address the CLI will use, so a value the URL parser rewrites (`/v1 events` becomes `/v1%20events`, which the CLI *would* send to, a wrong path rather than none) is refused too; the value is never printed, so credentials can't reach the log | `ci.test.ts`: refused for none, empty, `none`, `https://`, `http:`, loopback `http:`, credentials (and the token absent from the output), a space, leading whitespace, upper-case scheme and host; seed `release: a release is published without…` |
+| 3 | Nit: the icon comparison depended on key order | `isDeepStrictEqual` | `registry.test.ts`: the icon with its keys reordered passes; seed `registry: … keys in another order…` |
+| 4 | Nit: `sync`'s whole-file fallback wrote a layout `format-lint` refuses | The fallback is formatted by the repository's Biome (on stdin, with its configuration); written as given only when Biome can't run, which `format-lint` then reports | `versions.test.ts`: the fallback keeps `"sizes": ["512x512"]` on one line; seed `registry: sync's whole rewrite…` |
+| 5 | Nit: a missing plugin icon crashed the check | The read is caught and named as a problem | `registry.test.ts`: the icon removed from the check's root gives "the plugin's icon, can't be read" |
+
+- **Copilot:** no review posted (its quota, as on earlier packages; not a blocker, M134).
