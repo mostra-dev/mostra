@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fromRoot } from "../lib/repo.ts";
 import { PLUGIN } from "../plugins/definition.ts";
-import { REGISTRY_NAME, registryProblems } from "../registry/check.ts";
+import { REGISTRY_NAME, registryIcon, registryProblems } from "../registry/check.ts";
 
 /**
  * Every place the docs site names the hosted service: its page, sharing to it, remote servers,
@@ -40,6 +40,7 @@ function root(edit: (server: Record<string, unknown>) => void): string {
     recursive: true,
   });
   cpSync(fromRoot("packages", "cli", "package.json"), join(dir, "packages", "cli", "package.json"));
+  if (PLUGIN.icon !== undefined) cpSync(fromRoot(PLUGIN.icon), join(dir, PLUGIN.icon));
   const server = JSON.parse(readFileSync(fromRoot("server.json"), "utf8")) as Record<
     string,
     unknown
@@ -74,5 +75,31 @@ describe("server.json, the MCP Registry's entry", () => {
     expect(registryProblems(root((s) => (s["description"] = "x".repeat(101))))).toEqual(
       expect.arrayContaining([expect.stringContaining("registry's schema")]),
     );
+  });
+
+  it("names the plugin's icon, as the plugin's repository serves it (D193 item 2)", () => {
+    const icon = registryIcon();
+    expect(icon).toEqual({
+      src: "https://raw.githubusercontent.com/mostra-dev/mostra-plugin/main/assets/icon.png",
+      mimeType: "image/png",
+      sizes: ["512x512"],
+    });
+    const iconProblem = expect.arrayContaining([expect.stringContaining("the plugin's icon")]);
+    // No icon: the registry shows none.
+    expect(registryProblems(root((s) => delete s["icons"]))).toEqual(iconProblem);
+    // Another address, another size, or a second icon.
+    for (const edit of [
+      { src: "https://raw.githubusercontent.com/mostra-dev/mostra/main/icon.png" },
+      { sizes: ["1024x1024"] },
+      { mimeType: "image/webp" },
+    ])
+      expect(
+        registryProblems(root((s) => (s["icons"] = [{ ...(icon as object), ...edit }]))),
+      ).toEqual(iconProblem);
+    expect(registryProblems(root((s) => (s["icons"] = [icon, icon])))).toEqual(iconProblem);
+    // A size the registry's schema refuses is refused by the schema too.
+    expect(
+      registryProblems(root((s) => (s["icons"] = [{ ...(icon as object), sizes: ["big"] }]))),
+    ).toEqual(expect.arrayContaining([expect.stringContaining("registry's schema")]));
   });
 });

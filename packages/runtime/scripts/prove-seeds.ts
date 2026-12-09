@@ -1182,6 +1182,26 @@ const SEEDS: readonly Seed[] = [
     check: ["test/provenance.test.ts", "-t", "isn't SLSA provenance"],
     cwd: "../../tools",
   },
+  // MT-11: Mostra 1.0.1 (D193). Each new rule goes red on a violation planted where it is
+  // enforced (`--only MT-11`).
+  {
+    requirement: "MT-11",
+    name: "registry: server.json names no icon, or another than the plugin's",
+    file: "../../tools/registry/check.ts",
+    from: "  } else if (JSON.stringify(server.icons) !== JSON.stringify([icon]))",
+    to: "  } else if (false)",
+    check: ["test/registry.test.ts", "-t", "names the plugin's icon"],
+    cwd: "../../tools",
+  },
+  {
+    requirement: "MT-11",
+    name: "registry: sync rewrites server.json in another layout than the formatter's",
+    file: "../../tools/release/versions.ts",
+    from: "    isDeepStrictEqual(JSON.parse(edited), wanted) ? edited : `${JSON.stringify(wanted, null, 2)}\\n`,",
+    to: "    `${JSON.stringify(wanted, null, 2)}\\n`,",
+    check: ["test/versions.test.ts", "-t", "keeps the rest of it"],
+    cwd: "../../tools",
+  },
   // MT-09: the defects before the first release (D188). Each item's check goes red on a violation
   // planted where it is enforced (`--only MT-09`, `--name "#183:"` for one item).
   {

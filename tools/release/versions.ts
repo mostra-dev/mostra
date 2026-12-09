@@ -26,6 +26,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { walkTree } from "../lib/files.ts";
 import { RELEASE_VERSION_PATTERN } from "../lib/release-version.ts";
 
@@ -304,7 +305,9 @@ export function apply(version: string, root: string = ROOT): void {
 
 /**
  * The MCP Registry's entry (`server.json`, WP-26) names the release it describes, and its npm
- * package the CLI at that release: both move with the group.
+ * package the CLI at that release: both move with the group. Only those strings change, so the
+ * file keeps everything else it holds (its icon, MT-11) and the layout the formatter gave it;
+ * should a plain edit of the text reach anything else, the entry is written out whole.
  */
 function setServerJsonVersion(root: string, version: string): void {
   const path = join(root, "server.json");
@@ -320,9 +323,14 @@ function setServerJsonVersion(root: string, version: string): void {
     version: string;
     packages?: { registryType: string; version?: string }[];
   };
-  server.version = version;
-  for (const pkg of server.packages ?? []) if (pkg.registryType === "npm") pkg.version = version;
-  writeFileSync(path, `${JSON.stringify(server, null, 2)}\n`);
+  const wanted = structuredClone(server);
+  wanted.version = version;
+  for (const pkg of wanted.packages ?? []) if (pkg.registryType === "npm") pkg.version = version;
+  const edited = text.replace(/("version":\s*")[^"\\]*(")/g, `$1${version}$2`);
+  writeFileSync(
+    path,
+    isDeepStrictEqual(JSON.parse(edited), wanted) ? edited : `${JSON.stringify(wanted, null, 2)}\n`,
+  );
 }
 
 /**

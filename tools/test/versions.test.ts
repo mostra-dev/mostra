@@ -140,4 +140,39 @@ describe("release versions (D143)", () => {
     writeFileSync(reference, "Nothing.\n");
     expect(skillPinProblems(root)).toEqual([expect.stringContaining("pins no @mostra/cli")]);
   });
+
+  it("moves server.json's versions and keeps the rest of it as it was written (MT-11)", () => {
+    const root = workspace({});
+    // The entry as the formatter leaves it: a short array on one line, keys in their order.
+    const before = (version: string): string =>
+      [
+        "{",
+        '  "name": "com.mostradev/mostra",',
+        '  "icons": [',
+        '    { "src": "https://example.com/icon.png", "mimeType": "image/png", "sizes": ["512x512"] }',
+        "  ],",
+        `  "version": "${version}",`,
+        '  "packages": [',
+        `    { "registryType": "npm", "identifier": "@mostra/cli", "version": "${version}" }`,
+        "  ]",
+        "}",
+        "",
+      ].join("\n");
+    writeFileSync(join(root, "server.json"), before("0.1.0"));
+    apply("0.2.0", root);
+    expect(readFileSync(join(root, "server.json"), "utf8")).toBe(before("0.2.0"));
+    // Anything else named "version" is left alone: the entry is written out whole instead.
+    const other = JSON.parse(before("0.1.0")) as { packages: object[] };
+    other.packages.push({ registryType: "oci", identifier: "x", version: "9.9.9" });
+    writeFileSync(join(root, "server.json"), JSON.stringify(other));
+    apply("0.3.0", root);
+    const after = JSON.parse(readFileSync(join(root, "server.json"), "utf8")) as {
+      version: string;
+      icons: unknown[];
+      packages: { version: string }[];
+    };
+    expect(after.version).toBe("0.3.0");
+    expect(after.packages.map((pkg) => pkg.version)).toEqual(["0.3.0", "9.9.9"]);
+    expect(after.icons).toHaveLength(1);
+  });
 });

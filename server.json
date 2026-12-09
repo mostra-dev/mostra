@@ -4,6 +4,13 @@
   "title": "Mostra",
   "description": "Pages your agent writes and people answer, with every answer back to the agent. Hosted: beta.",
   "websiteUrl": "https://docs.mostradev.com",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/mostra-dev/mostra-plugin/main/assets/icon.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
   "repository": {
     "url": "https://github.com/mostra-dev/mostra",
     "source": "github",
