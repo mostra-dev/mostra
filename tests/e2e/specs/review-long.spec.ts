@@ -168,8 +168,15 @@ test.describe("comments cost nothing at rest on a long page (MT-12, #392, D194 i
       await expect(page.locator('[data-mostra-crop="captured"]')).toHaveCount(20, {
         timeout: 300_000,
       });
-      // The panel's 20 crop pictures are decoded and drawn once: the shell's own work, not the page's.
-      await page.waitForTimeout(3_000);
+      // At rest as a person reading the page is: the comments panel closed, nothing focused (a
+      // caret blinking in the composer is the shell's own drawing, not the page's).
+      await page.keyboard.press("Escape");
+      const close = page.locator("[aria-label='Close comments']");
+      if (await close.isVisible()) await close.click();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      // What the last comments set going settles first: their pictures fetched and drawn, the
+      // thread list read again, the collector after 20 posts.
+      await page.waitForTimeout(10_000);
       const browserSession = await page.context().browser()?.newBrowserCDPSession();
       if (!browserSession) throw new Error("no browser session");
       const sessions = { browser: browserSession, page: await page.context().newCDPSession(page) };
@@ -224,7 +231,6 @@ test.describe("comments cost nothing at rest on a long page (MT-12, #392, D194 i
         ).toContainText("Its place wasn't found");
       }
       await page.keyboard.press("Escape");
-      const close = page.locator("[aria-label='Close comments']");
       if (await close.isVisible()) await close.click();
 
       // The selection's Comment button, the CPU slowed four times.
