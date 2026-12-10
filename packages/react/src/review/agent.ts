@@ -13,6 +13,7 @@
  */
 import type { AnchorLayer, AnchorRect, ReviewAnchor } from "@mostra/protocol";
 import {
+  contextShown,
   cssPath,
   describe,
   describeSelection,
@@ -405,6 +406,16 @@ export function trackAnchors(
         entry.generation = generation;
       } else if (found) {
         found = boxOf(found);
+        // A tab switched by its attributes alone may leave the panel it hid with a box: the place
+        // is in no shown tab or section, so it has none (what resolving it again would say).
+        if (
+          what !== "scroll" &&
+          found.layer !== "none" &&
+          entry.anchor.context !== undefined &&
+          !contextShown(doc, entry.anchor.context)
+        ) {
+          found = HIDDEN_NOW;
+        }
       }
       where = inViewport(view, found ?? { layer: "none" });
     }

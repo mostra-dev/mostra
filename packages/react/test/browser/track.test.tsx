@@ -204,6 +204,53 @@ describe("the anchor tracker's work on a long page (#392, D194 item 1)", () => {
   });
 });
 
+describe("a place in a tab switched by attributes alone (D194 item 1)", () => {
+  it("has no pin once its tab isn't shown, though its panel keeps a box, and gets it back", async () => {
+    // Panels kept mounted, the hidden one made invisible but still laid out: a switch changes
+    // only attributes, so nothing is looked for again, and the box alone would still read.
+    document.body.innerHTML = `
+      <main>
+        <div role="tablist">
+          <button role="tab" id="t1" aria-selected="true">Round 1</button>
+          <button role="tab" id="t2" aria-selected="false">Round 2</button>
+        </div>
+        <div role="tabpanel" id="p1" aria-labelledby="t1">
+          <p id="words">The first round found the plan sound and the dates workable.</p>
+        </div>
+        <div role="tabpanel" id="p2" aria-labelledby="t2" style="visibility: hidden">
+          <p>The second round asks about the trailer.</p>
+        </div>
+      </main>`;
+    const node = (document.getElementById("words") as HTMLElement).firstChild as Text;
+    const range = document.createRange();
+    range.setStart(node, node.data.indexOf("plan sound"));
+    range.setEnd(node, node.data.indexOf("plan sound") + "plan sound".length);
+    const selection = document.getSelection() as Selection;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const anchor = describeSelection(document) as ReviewAnchor;
+    selection.removeAllRanges();
+    expect(anchor.context).toEqual({ kind: "tab", label: "Round 1", index: 0 });
+    const tracker = track([{ id: "a", anchor }]);
+    stopping = tracker.stop;
+    await until(() => tracker.latest().get("a")?.rect !== undefined);
+
+    const choose = (shown: 1 | 2): void => {
+      for (const index of [1, 2] as const) {
+        const tab = document.getElementById(`t${index}`) as HTMLElement;
+        const panel = document.getElementById(`p${index}`) as HTMLElement;
+        tab.setAttribute("aria-selected", String(index === shown));
+        panel.style.visibility = index === shown ? "visible" : "hidden";
+      }
+    };
+    choose(2);
+    await until(() => tracker.latest().get("a")?.layer === "none");
+    expect(tracker.latest().get("a")?.rect).toBeUndefined();
+    choose(1);
+    await until(() => tracker.latest().get("a")?.rect !== undefined);
+  });
+});
+
 describe("the selection's Comment button (D194 item 1)", () => {
   it("is offered as the pointer comes up, not after a pause", async () => {
     document.body.innerHTML = `<main><p id="words">The sidebar keeps its pins above the fold.</p></main>`;

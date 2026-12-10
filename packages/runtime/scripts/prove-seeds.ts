@@ -1251,6 +1251,15 @@ const SEEDS: readonly Seed[] = [
   // enforced (`--only MT-12`).
   {
     requirement: "MT-12",
+    name: "#392: a place in a tab switched by attributes keeps its pin",
+    file: "../react/src/review/agent.ts",
+    from: "          !contextShown(doc, entry.anchor.context)",
+    to: "          false",
+    check: ["--project", "browser", "test/browser/track.test.tsx", "-t", "switched by attributes"],
+    cwd: "../react",
+  },
+  {
+    requirement: "MT-12",
     name: "#392: the page's text is read again for every anchor",
     file: "../react/src/review/text.ts",
     from: "  if (watch.text?.generation === generation) return watch.text;",
