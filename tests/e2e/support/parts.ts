@@ -27,6 +27,9 @@ export const SPEC_SECONDS: Readonly<Record<string, number>> = {
   "review-surfaces.spec.ts": 58,
   // MT-09: a comment in a tab with its crop, and the selection's button in both themes.
   "review-tabs.spec.ts": 57,
+  // MT-12: 20 comments with their crops on a page of 300,000 characters, then its CPU at rest;
+  // Chromium only, the other engines skip it.
+  "review-long.spec.ts": 100,
   "hosted.spec.ts": 56,
   // MT-08: estimated from hosted.spec.ts, its server and owner the same, five cases of its own.
   "isolation.spec.ts": 48,

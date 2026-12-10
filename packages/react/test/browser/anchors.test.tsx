@@ -218,7 +218,11 @@ describe("comments inside tabs and other hidden parts (MT-09, #250)", () => {
       ],
       rect: { x: 8, y: 200, width: 300, height: 60 },
     };
-    expect(resolveAnchor(document, old, []).layer).toBe("selector");
+    // Its path through a generated ID is ignored (D194 item 2): its words, which stand once with
+    // all their surrounding text, are its place.
+    const found = resolveAnchor(document, old, []);
+    expect(found.layer).toBe("text");
+    expect(found.element).toBe(page.panel().querySelectorAll("fieldset")[2]);
     page.choose(2);
     expect(resolveAnchor(document, old, []).layer).toBe("none");
   });

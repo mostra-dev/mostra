@@ -16,11 +16,16 @@ import {
   cssPath,
   describe,
   describeSelection,
+  documentRect,
+  type Resolved,
+  rangeRect,
+  rangeShown,
   resolveAnchor,
   revealContext,
   selectionRange,
 } from "./anchors.ts";
 import { anchorProviders } from "./registry.ts";
+import { onTextChange, textGeneration } from "./text.ts";
 
 /** The nested review protocol's message key: `{ [NESTED]: "hitTest" | "resolve" | "answer", id, … }`. */
 export const NESTED = "mostra-review";
@@ -258,10 +263,7 @@ export async function locate(doc: Document, anchor: ReviewAnchor): Promise<Locat
   }
   const found = resolveAnchor(doc, anchor, anchorProviders());
   if (!found.rect) return { layer: found.layer };
-  return {
-    rect: { ...found.rect, x: found.rect.x - view.scrollX, y: found.rect.y - view.scrollY },
-    layer: found.layer,
-  };
+  return inViewport(view, found);
 }
 
 /** Waits for the page to render what a change asked for: two frames, so React has committed. */
@@ -297,9 +299,34 @@ export async function scrollTo(doc: Document, anchor: ReviewAnchor): Promise<Loc
   return locate(doc, anchor);
 }
 
+/** What the tracker knows of one anchor between measures. */
+interface Tracked {
+  readonly id: string;
+  readonly anchor: ReviewAnchor;
+  /** Where it was found, and at which change of the page's text: none yet. */
+  found?: Resolved;
+  generation?: number;
+}
+
+/**
+ * What moved since the last measure, least to most: the page scrolled; its size changed; or
+ * something on it changed that may show or hide a place (an attribute, an image or a frame that
+ * loaded, a box that resized). A change of the page's text is noticed apart, by its generation.
+ */
+type Moved = "scroll" | "resize" | "change";
+const MOVED_ORDER: Readonly<Record<Moved, number>> = { scroll: 0, resize: 1, change: 2 };
+
 /**
  * Keeps telling `report` where each tracked anchor is in the viewport, as the page scrolls,
  * resizes and changes, at most once per animation frame. Returns the function that stops.
+ *
+ * At rest it does nothing (#392, D194 item 1). An anchor is looked for when tracking starts and
+ * again only when the page's text changes (nodes added or removed, text edited), against one copy
+ * of that text shared by every anchor; one whose words aren't found isn't looked for again until
+ * then. Scrolling and resizing re-read the boxes of the places found (an element, or selected
+ * words' range), without searching. An attribute that changes, an image or a frame that loads, a
+ * font, a transition's end or a placed element that resizes re-read them too, and look again for
+ * places found hidden (a tab not shown, a closed `details`), which may show now. There is no timer.
  */
 export function trackAnchors(
   doc: Document,
@@ -311,46 +338,139 @@ export function trackAnchors(
     report([]);
     return () => undefined;
   }
+  const tracked: Tracked[] = anchors.map(({ id, anchor }) => ({ id, anchor }));
   let scheduled = false;
   let stopped = false;
+  let moved: Moved | undefined;
   let last = "";
+  // Placed elements that resize move what they hold; the page's own box moves everything.
+  const resizes =
+    typeof view.ResizeObserver === "function"
+      ? new view.ResizeObserver(() => schedule("change"))
+      : undefined;
+  let observed = new Set<Element>();
+  /** Observes the places found, when they changed: observing starts with one callback each. */
+  const watchBoxes = (): void => {
+    if (!resizes) return;
+    const elements = new Set<Element>([doc.documentElement]);
+    for (const entry of tracked) {
+      const found = entry.found;
+      const container = found?.range?.commonAncestorContainer;
+      const element =
+        found?.element ??
+        (container instanceof Element ? container : (container?.parentElement ?? undefined));
+      if (element) elements.add(element);
+    }
+    if (elements.size === observed.size && [...elements].every((element) => observed.has(element)))
+      return;
+    resizes.disconnect();
+    for (const element of elements) resizes.observe(element);
+    observed = elements;
+  };
+  /** Where an anchor's place is now, in the document: its box read again, or none. */
+  const boxOf = (found: Resolved): Resolved => {
+    if (found.range) {
+      return rangeShown(found.range) ? { ...found, rect: rangeRect(found.range) } : HIDDEN_NOW;
+    }
+    if (found.element && !found.fixed) {
+      return found.element.isConnected && found.element.getClientRects().length > 0
+        ? { ...found, rect: documentRect(found.element) }
+        : HIDDEN_NOW;
+    }
+    return found;
+  };
+  const place = async (
+    entry: Tracked,
+    what: Moved,
+    generation: number,
+  ): Promise<{ id: string; rect?: AnchorRect; layer: AnchorLayer }> => {
+    let where: Located;
+    if ((entry.anchor.frames ?? []).length > 0) {
+      // A place inside a frame Mostra serves: that frame's agent finds it, from its own text.
+      where = await locate(doc, entry.anchor);
+    } else {
+      let found = entry.found;
+      const lookAgain =
+        found === undefined ||
+        entry.generation !== generation ||
+        // A place found hidden may show now; one with no words in this text stays missing.
+        (what === "change" && found.layer === "none" && found.hidden === true) ||
+        // A stored box scales with the page's width; a provider's box is its own to say.
+        (what !== "scroll" && found.fixed === true);
+      if (lookAgain) {
+        found = resolveAnchor(doc, entry.anchor, anchorProviders());
+        entry.found = found;
+        entry.generation = generation;
+      } else if (found) {
+        found = boxOf(found);
+      }
+      where = inViewport(view, found ?? { layer: "none" });
+    }
+    return {
+      id: entry.id,
+      ...(where.rect ? { rect: rounded(where.rect) } : {}),
+      layer: where.layer,
+    };
+  };
   const measure = async (): Promise<void> => {
     scheduled = false;
+    const what = moved ?? "scroll";
+    moved = undefined;
     if (stopped) return;
-    const positions = await Promise.all(
-      anchors.map(async ({ id, anchor }) => {
-        const placed = await locate(doc, anchor);
-        return { id, ...(placed.rect ? { rect: rounded(placed.rect) } : {}), layer: placed.layer };
-      }),
-    );
+    const generation = textGeneration(doc);
+    const before = tracked.map((entry) => entry.found);
+    const positions = await Promise.all(tracked.map((entry) => place(entry, what, generation)));
+    if (stopped) return;
+    if (tracked.some((entry, index) => entry.found !== before[index])) watchBoxes();
     const text = JSON.stringify(positions);
-    if (stopped || text === last) return;
+    if (text === last) return;
     last = text;
     report(positions);
   };
-  const schedule = (): void => {
-    if (scheduled || stopped) return;
+  const schedule = (what: Moved): void => {
+    if (stopped) return;
+    if (moved === undefined || MOVED_ORDER[what] > MOVED_ORDER[moved]) moved = what;
+    if (scheduled) return;
     scheduled = true;
     view.requestAnimationFrame(() => void measure());
   };
-  const observer = new MutationObserver(schedule);
-  observer.observe(doc.documentElement, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    characterData: true,
-  });
-  view.addEventListener("scroll", schedule, { passive: true, capture: true });
-  view.addEventListener("resize", schedule);
-  // Frames and images that load late move what follows them.
-  const timer = view.setInterval(schedule, 1000);
-  schedule();
+  const onScroll = (): void => schedule("scroll");
+  const onResize = (): void => schedule("resize");
+  const onChange = (): void => schedule("change");
+  const stopText = onTextChange(doc, onChange);
+  const attributes = new MutationObserver(onChange);
+  attributes.observe(doc.documentElement, { subtree: true, attributes: true });
+  view.addEventListener("scroll", onScroll, { passive: true, capture: true });
+  view.addEventListener("resize", onResize);
+  // Images and frames that load late, fonts and transitions move what follows them.
+  for (const type of ["load", "transitionend", "animationend"]) {
+    doc.addEventListener(type, onChange, { capture: true, passive: true });
+  }
+  doc.fonts?.addEventListener?.("loadingdone", onChange);
+  schedule("change");
   return () => {
     stopped = true;
-    observer.disconnect();
-    view.removeEventListener("scroll", schedule, { capture: true });
-    view.removeEventListener("resize", schedule);
-    view.clearInterval(timer);
+    stopText();
+    attributes.disconnect();
+    resizes?.disconnect();
+    view.removeEventListener("scroll", onScroll, { capture: true });
+    view.removeEventListener("resize", onResize);
+    for (const type of ["load", "transitionend", "animationend"]) {
+      doc.removeEventListener(type, onChange, { capture: true });
+    }
+    doc.fonts?.removeEventListener?.("loadingdone", onChange);
+  };
+}
+
+/** No place now: hidden since it was found. */
+const HIDDEN_NOW: Resolved = { layer: "none", hidden: true };
+
+/** A place in the document's coordinates, as the viewport sees it. */
+function inViewport(view: Window, found: Resolved): Located {
+  if (!found.rect || found.layer === "none") return { layer: "none" };
+  return {
+    rect: { ...found.rect, x: found.rect.x - view.scrollX, y: found.rect.y - view.scrollY },
+    layer: found.layer,
   };
 }
 
@@ -396,7 +516,10 @@ export function answerParent(): () => void {
   return () => window.removeEventListener("message", listener);
 }
 
-/** How long a selection holds still before the shell is told of it. */
+/**
+ * How long a selection made without a pointer (the keyboard, a script) holds still before the shell
+ * is told of it. One made with a pointer is told as the pointer comes up: it has ended then.
+ */
 const SELECTION_SETTLE_MS = 150;
 
 /**
@@ -419,6 +542,7 @@ export function watchSelections(
   let pressed = pressedAtStart;
   const check = (): void => {
     timer = undefined;
+    prompt = false;
     if (pressed) return;
     const selection = doc.getSelection();
     const active = doc.activeElement;
@@ -444,9 +568,20 @@ export function watchSelections(
       tell();
     }
   };
+  // Whether the next check is the one the pointer coming up asked for: a selection change the
+  // browser reports after it is the same selection, and doesn't put the check off.
+  let prompt = false;
   const later = (): void => {
+    if (prompt) return;
     if (timer !== undefined) clearTimeout(timer);
     timer = setTimeout(check, SELECTION_SETTLE_MS);
+  };
+  // At once: the selection the pointer made has ended, and the Comment button appears within
+  // 100 ms even on a slow device (D194 item 1).
+  const soon = (): void => {
+    if (timer !== undefined) clearTimeout(timer);
+    prompt = true;
+    timer = setTimeout(check, 0);
   };
   doc.addEventListener(
     "pointerdown",
@@ -458,7 +593,7 @@ export function watchSelections(
   const up = (): void => {
     if (!pressed) return;
     pressed = false;
-    later();
+    soon();
   };
   view?.addEventListener("pointerup", up, { capture: true, passive: true });
   view?.addEventListener("pointercancel", up, { capture: true, passive: true });
@@ -467,7 +602,7 @@ export function watchSelections(
   // A selection moves with the page under it.
   view?.addEventListener("scroll", () => (shown ? later() : undefined), { passive: true });
   view?.addEventListener("resize", () => (shown ? later() : undefined), { passive: true });
-  later();
+  soon();
 }
 
 /** The highlight a crop of selected words draws, as the browser marks a selection. */
