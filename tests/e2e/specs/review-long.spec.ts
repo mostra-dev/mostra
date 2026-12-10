@@ -7,9 +7,10 @@
  *
  * It measures what a person meets: how busy the renderer is over 10 s at rest, how long a script
  * call into the page takes, and how soon the selection's Comment button appears after the pointer
- * comes up with the CPU slowed four times. The bound it holds is generous (the renderer under 5% of
- * a CPU, by the CPU time its processes used), on Linux, where CI's machines are steady; the numbers
- * go into the test's annotations and `numbers.json` in its output.
+ * comes up with the CPU slowed four times. Everywhere it holds the page to running no script, layout
+ * or style at rest (under 0.1 s in 10 s, whatever the machine's load: 1.0.1's code spent nearly all
+ * of them); on Linux, where CI's machines are steady, also to a generous bound on CPU (its renderer
+ * under 5% of a CPU). The numbers go into the test's annotations and `numbers.json` in its output.
  */
 import { writeFileSync } from "node:fs";
 import { type CDPSession, expect, type FrameLocator, type Page, test } from "@playwright/test";
@@ -31,6 +32,9 @@ const KEPT = [135, 315, 495, 675, 855, 1035, 1215, 1395, 1485, 1575, 1665, 1755]
 
 /** How much CPU the renderer may use at rest: generous, so a loaded runner never fails it. */
 const BUSY_BOUND = 0.05;
+
+/** The seconds of script, layout and style the page may spend in 10 s at rest: next to none. */
+const WORK_BOUND = 0.1;
 
 /** Selects the third to seventh words of a paragraph, as a person drags across them. */
 async function selectPassage(frame: FrameLocator, index: number): Promise<string> {
@@ -65,39 +69,33 @@ async function commentOn(page: Page, frame: FrameLocator, index: number): Promis
   await frame.locator("html").evaluate(() => document.getSelection()?.removeAllRanges());
 }
 
-/** The CPU time the browser's renderer processes have used, in seconds (the page and its frame). */
-async function rendererSeconds(browser: CDPSession): Promise<number> {
-  const { processInfo } = (await browser.send("SystemInfo.getProcessInfo")) as {
-    processInfo: { type: string; cpuTime: number }[];
-  };
-  return processInfo
-    .filter((process) => process.type === "renderer")
-    .reduce((total, process) => total + process.cpuTime, 0);
-}
-
-/** The renderer's main-thread task time, in seconds, wall-clock (it grows on a loaded machine). */
-async function taskSeconds(page: CDPSession): Promise<number> {
-  const { metrics } = await page.send("Performance.getMetrics");
-  return metrics.find((metric) => metric.name === "TaskDuration")?.value ?? 0;
+/** The page's own metrics (its renderer, the frame's included: they share one main thread). */
+async function metrics(page: CDPSession): Promise<Record<string, number>> {
+  const { metrics: list } = await page.send("Performance.getMetrics");
+  return Object.fromEntries(list.map((metric) => [metric.name, metric.value]));
 }
 
 /**
- * How busy the renderer is over `ms` at rest: the CPU its processes used over the wall time, as an
- * activity monitor shows it, and its main thread's task time over the wall time.
+ * The page at rest over `ms`: its renderer process's CPU over the wall time (`ProcessTime`, as an
+ * activity monitor counts it), its main thread's busy share (`TaskDuration`, wall clock, which a
+ * loaded machine stretches), and the seconds it spent running script, laying out and styling,
+ * which nothing at rest should cost whatever the machine's load.
  */
 async function atRest(
   page: Page,
-  sessions: { readonly browser: CDPSession; readonly page: CDPSession },
+  session: CDPSession,
   ms: number,
-): Promise<{ cpu: number; busy: number }> {
-  const cpu = await rendererSeconds(sessions.browser);
-  const tasks = await taskSeconds(sessions.page);
+): Promise<{ cpu: number; busy: number; work: number }> {
+  const before = await metrics(session);
   const started = Date.now();
   await page.waitForTimeout(ms);
   const wall = (Date.now() - started) / 1000;
+  const after = await metrics(session);
+  const delta = (name: string): number => (after[name] ?? 0) - (before[name] ?? 0);
   return {
-    cpu: ((await rendererSeconds(sessions.browser)) - cpu) / wall,
-    busy: ((await taskSeconds(sessions.page)) - tasks) / wall,
+    cpu: delta("ProcessTime") / wall,
+    busy: delta("TaskDuration") / wall,
+    work: delta("ScriptDuration") + delta("LayoutDuration") + delta("RecalcStyleDuration"),
   };
 }
 
@@ -177,19 +175,18 @@ test.describe("comments cost nothing at rest on a long page (MT-12, #392, D194 i
       // What the last comments set going settles first: their pictures fetched and drawn, the
       // thread list read again, the collector after 20 posts.
       await page.waitForTimeout(10_000);
-      const browserSession = await page.context().browser()?.newBrowserCDPSession();
-      if (!browserSession) throw new Error("no browser session");
-      const sessions = { browser: browserSession, page: await page.context().newCDPSession(page) };
-      await sessions.page.send("Performance.enable");
+      const session = await page.context().newCDPSession(page);
+      await session.send("Performance.enable");
       const numbers: Record<string, number> = {};
       const note = (name: string, value: number): void => {
         numbers[name] = value;
         console.log(`${name}: ${value}`);
         writeFileSync(info.outputPath("numbers.json"), `${JSON.stringify(numbers, null, 2)}\n`);
       };
-      const found = await atRest(page, sessions, 10_000);
+      const found = await atRest(page, session, 10_000);
       note("renderer CPU at rest, words on the page", found.cpu);
       note("main thread busy at rest, words on the page", found.busy);
+      note("script, layout and style at rest, words on the page (s in 10 s)", found.work);
       note("script call, words on the page (ms)", await scriptCall(frame));
 
       // The same page published again, 8 of the commented passages changed.
@@ -209,11 +206,12 @@ test.describe("comments cost nothing at rest on a long page (MT-12, #392, D194 i
       );
       // The page has placed what it can.
       await page.waitForTimeout(2_000);
-      const after = { browser: browserSession, page: await page.context().newCDPSession(page) };
-      await after.page.send("Performance.enable");
+      const after = await page.context().newCDPSession(page);
+      await after.send("Performance.enable");
       const changed = await atRest(page, after, 10_000);
       note("renderer CPU at rest, 8 passages changed", changed.cpu);
       note("main thread busy at rest, 8 passages changed", changed.busy);
+      note("script, layout and style at rest, 8 passages changed (s in 10 s)", changed.work);
       note("script call, 8 passages changed (ms)", await scriptCall(frame));
 
       // The 8 changed passages' threads say their place wasn't found, the other 12 don't, and
@@ -234,11 +232,11 @@ test.describe("comments cost nothing at rest on a long page (MT-12, #392, D194 i
       if (await close.isVisible()) await close.click();
 
       // The selection's Comment button, the CPU slowed four times.
-      await after.page.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      await after.send("Emulation.setCPUThrottlingRate", { rate: 4 });
       const delays: number[] = [];
       for (const index of [10, 610, 1210]) delays.push(await buttonDelay(page, frame, index));
       console.log(`Comment button delays, CPU ×4 (ms): ${delays.join(", ")}`);
-      await after.page.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      await after.send("Emulation.setCPUThrottlingRate", { rate: 1 });
       note(
         "Comment button after the pointer comes up, CPU ×4 (ms, worst of 3)",
         Math.max(...delays),
@@ -247,10 +245,12 @@ test.describe("comments cost nothing at rest on a long page (MT-12, #392, D194 i
       for (const [name, value] of Object.entries(numbers)) {
         info.annotations.push({
           type: "measure",
-          description: `${name}: ${name.includes("at rest") ? `${(value * 100).toFixed(1)}%` : value}`,
+          description: `${name}: ${name.includes("at rest") && !name.includes("(s") ? `${(value * 100).toFixed(1)}%` : value}`,
         });
       }
-      // CI's Linux machines are steady enough for a bound; elsewhere the numbers are recorded.
+      expect(found.work).toBeLessThan(WORK_BOUND);
+      expect(changed.work).toBeLessThan(WORK_BOUND);
+      // CI's Linux machines are steady enough for a bound on CPU; elsewhere it is recorded.
       if (process.platform === "linux" || process.env["MOSTRA_E2E_MEASURE"] === "1") {
         expect(found.cpu).toBeLessThan(BUSY_BOUND);
         expect(changed.cpu).toBeLessThan(BUSY_BOUND);
