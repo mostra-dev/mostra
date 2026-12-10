@@ -606,9 +606,10 @@ Each entry lists the requirements the package owns, then what it builds, what it
   - anchor tracking in the review layer that does no work at rest on long pages (#392, D194 item 1), with its budget as a test;
   - comments made before 0.24.0 placed only where they really are, else listed without a pin (D194 item 2);
   - a test that adding a tab or a component before an anchored element and publishing again leaves existing pins where they were (D194 item 3);
+  - public shares that keep their visitor across a daemon restart, or a re-share that continues it, with a warning before a share would hide a person's threads or drafts (#394, D194 item 4);
   - Mostra 1.0.2, a patch, with a one-line note each.
-- **Depends on:** the `main` that includes 1.0.1 (MT-11, D193). It changes `packages/react/src/review/` and its tests; no public interface.
-- **Evidence:** the long-page fixture measured before and after (renderer CPU at rest, text folds per change, the Comment button's delay on a CPU slowed four times); the review layer's browser and end-to-end tests green on every platform, `review-tabs` included; 1.0.2 on npm with its notes; #392 closed.
+- **Depends on:** the `main` that includes 1.0.1 (MT-11, D193). It changes `packages/react/src/review/`, `packages/runtime/src/share/` and their tests; no public interface beyond an additive CLI flag at most.
+- **Evidence:** the long-page fixture measured before and after (renderer CPU at rest, text folds per change, the Comment button's delay on a CPU slowed four times); the review layer's browser and end-to-end tests green on every platform, `review-tabs` included; a restart between a comment and a re-share loses neither the comment nor the draft (#394); 1.0.2 on npm with its notes; #392 and #394 closed.
 
 ## After the first release
 
