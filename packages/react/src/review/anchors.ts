@@ -597,27 +597,6 @@ const providerContext = {
 
 // ── Quotes in the page's text ─────────────────────────────────────────────────────────────────
 
-/** The IDs a CSS selector's steps name (`#…`), as written before escaping. */
-function selectorIds(selector: string): string[] {
-  const ids: string[] = [];
-  for (const match of selector.matchAll(/#((?:\\[0-9a-fA-F]{1,6}\s?|\\.|[^\s>+~.#:[\]()\\])+)/g)) {
-    ids.push(
-      (match[1] as string).replace(/\\([0-9a-fA-F]{1,6})\s?|\\(.)/g, (_all, hex, char) =>
-        hex !== undefined ? String.fromCodePoint(Number.parseInt(hex, 16)) : (char as string),
-      ),
-    );
-  }
-  return ids;
-}
-
-/**
- * Whether a CSS selector steps through an ID React or a component library generated: anchors
- * made before 0.24.0 did (#250), and such an ID names another element, or none, later.
- */
-export function throughGeneratedId(selector: string): boolean {
-  return selectorIds(selector).some(generatedId);
-}
-
 /**
  * Whether an anchor was written in a format older than 1.0.2's, by a writer that may not have
  * recorded the hidden part of the page it was made in (D194 item 2): it has no `format`, no
@@ -1116,10 +1095,7 @@ export function selectionRange(
   if (places.length === 0) return undefined;
   const css = anchor.selectors?.find((selector) => selector.type === "CssSelector");
   // An older anchor's path names nothing: its words alone are its place.
-  const scope =
-    !strict && css?.type === "CssSelector" && !throughGeneratedId(css.value)
-      ? selected(doc, css.value)
-      : null;
+  const scope = !strict && css?.type === "CssSelector" ? selected(doc, css.value) : null;
   const span = scope ? denseSpan(text, scope) : undefined;
   const within = (place: QuotePlace): boolean =>
     span !== undefined && place.from >= span[0] && place.to <= span[1];
