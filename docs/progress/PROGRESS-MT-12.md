@@ -114,4 +114,34 @@ from other sessions; `numbers.json` in the test's output):
 | A restart keeps the person (#394, D194 items 4, 8) | validated | Through a real daemon and the test tunnels: a person writes an answer on a public link; the daemon restarts; the ended share stops with `restart`, a new one serves at a new address no later than the old expiry; the next share returns it with `MOSTRA_SHARE_VISITOR_CONTINUED` and opens the person's draft; a further share is a new person, with no warning of its own. A link whose tunnel dies is continued by the next share; after its owner stops it, the next share is a new person and names `--viewer link:<token>` in `MOSTRA_SHARE_VISITOR_HIDDEN`, which gives the person their answer back; of two people's ended links none is continued and both are named | `vitest run test/integration/share.test.ts` in `packages/runtime`, the restart test ten times in a row with no failed try; `vitest run --project unit test/unit/share-people.test.ts`; seeds `#394:` (5) | 29 of 29, 10 of 10, 1 of 1; 5 seeds red, then green |
 | The surface stays additive (D194 item 9) | validated | `ReviewAnchor.format` (optional) and two warning codes in the API report, each with a changeset; schemas and the crate's wire types regenerated; the review agent's budget 77 / 54 kB | `pnpm check --job api --job build --job docs`; `cargo run -p mostra-host-codegen -- write` | green |
 | Mostra 1.0.2 (D194 items 5, 9, 10) | unverified | The notes and changesets; the release after acceptance | `docs/releases/1.0.2.md` | waits for acceptance |
-| Static gates and CI | validated | The branch's static jobs locally; the pull request's `ci:full` run | `pnpm check --job format-lint --job types --job build --job boundaries --job api --job docs --job licenses --job advisories` | all eight green, 2026-12-10; CI below |
+| Static gates and CI | validated | The branch's static jobs locally; the pull request's `ci:full` run on `23acba88` (the branch with `main`'s #406 merged): every leg on Linux, macOS, Windows x64 and arm64, the six-platform release rehearsal, `review-long` on Linux Chromium under its CPU and work bounds | `pnpm check --job format-lint --job types --job build --job boundaries --job api --job docs --job licenses --job advisories`; run 48664863665 | all eight green, 2026-12-10; 100 jobs green and one failure, #280's live-burst flake on `unit (windows-arm64)` (in code MT-12 doesn't touch; sighting recorded), green when re-run; `ci-ok` and CodeQL pass |
+
+## Reviews (D80, D172 item 0)
+
+- **The session's own review of the full diff** found and fixed, each with a test red on the old
+  code and a seed:
+  - a restart's new link recorded after the ended share stopped, and its expiry set by an update
+    the token trigger refuses: one restart in four left the person with no link (`share.test.ts`,
+    now asserting no try failed; 10 of 10 runs clean);
+  - the link set up again handed to a share that asked for fewer scopes or another lifetime;
+  - a link several people opened continued as the last of them (`share-people.test.ts`);
+  - a place in a tab switched by attributes alone kept its pin (`track.test.tsx`);
+  - the conformance kit's viewer writing its anchor without `format`, so its crop found no place
+    (`ports.capture`, standalone).
+- **Claude Opus 5.5** (D172 item 0): waits for the maintainer, on #405.
+- **Copilot:** none requested (its quota, as on earlier packages).
+
+## Untested boundaries
+
+- **The numbers on a real person's machine at four times slower:** measured on this Mac under load
+  (load average 7 to 17 from other sessions) and asserted on CI's Linux Chromium; CI keeps the
+  numbers only when the test fails.
+- **Real tunnels:** the restart and re-share checks use the runtime's test tunnels
+  (`MOSTRA_TEST_TUNNELS`); a real `cloudflared` after a real daemon restart is the release's
+  external check.
+- **Comments made by 0.23.0 on Mirza's own pages:** checked with anchors 0.23.0's code wrote on a
+  test page; his pages' threads are seen after the release, once republished.
+- **A restore that keeps failing:** its giving up after the recovery's tries (about 110 s) isn't
+  run in a test; each failing try now leaves the ended share as it was.
+- **Firefox and WebKit's CPU at rest:** the long-page spec runs in Chromium only, whose DevTools
+  measure the renderer; the other engines run the review suites' behaviour.
