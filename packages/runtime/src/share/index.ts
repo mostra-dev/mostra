@@ -11,7 +11,13 @@
  * - **Funnel**: the shell on 443 and two artifacts on 8443 and 10000 (D158 item 4), public.
  * - **Cloudflare** quick tunnels: one per face, each a site of its own, so worker-mode frames
  *   (D70), and pages long-poll, since quick tunnels hold responses back. A quick tunnel's address
- *   dies with its process, so its share ends with it, a restart included.
+ *   dies with its process, so its share ends with it; after a restart Mostra sets it up again at a
+ *   new address, its link the same person's, and the next share of the page returns it (#394).
+ *
+ * A public link minted for no one is a person of its own (D158 item 2): a new share of a page
+ * continues the person of its last link when that link ended without its owner's word, and warns
+ * when it would leave an earlier link's person's comments and unsent answers out of sight
+ * (`people.ts`, D194 item 4).
  *
  * ```ts
  * const shares = createShares({ ledger, log, gateway, capabilities, interaction, artifacts, … });
@@ -24,6 +30,7 @@ import {
   type ArtifactDetail,
   type ArtifactRef,
   createDiagnostic,
+  type Diagnostic,
   durationMs,
   PUBLIC_SHARE_DEFAULT_TTL,
   PUBLIC_SHARE_MAX_TTL_MS,
@@ -55,6 +62,7 @@ import type { Environment, Log } from "../log.ts";
 import type { ProcessManager } from "../processes/index.ts";
 import { handler, type MethodHandler } from "../protocol-server/index.ts";
 import { hostnameResolves, quickTunnel } from "./cloudflare.ts";
+import { continuable, hiddenPeople, personOf, publicVia } from "./people.ts";
 import {
   expose,
   FUNNEL_ARTIFACT_PORTS,
@@ -160,7 +168,10 @@ export interface Shares {
   count(): number;
   /** The active shares, for `instance/status`: without their links, which carry secrets. */
   active(): Share[];
-  /** Sets tailnet and Funnel shares up again after a restart, and ends what can't continue. */
+  /**
+   * Sets shares up again after a restart, and ends what can't continue: tailnet and Funnel shares
+   * at their addresses, quick tunnels' at new ones, as the same people (#394).
+   */
   recover(): Promise<void>;
   /** Stops every tunnel; shares stay active in the ledger, for the next start to set up again. */
   close(): Promise<void>;
@@ -192,6 +203,18 @@ interface Plan {
   readonly faces: readonly PlannedFace[];
   /** A `remote` share's server: it has no faces of its own (its pages are the server's). */
   readonly server?: string;
+  /**
+   * A quick tunnel's caller's `PATH` (MT-09, #319), kept so a restart finds `cloudflared` where
+   * the share did, to set the share up again (#394).
+   */
+  readonly searchPath?: string;
+  /**
+   * Set up again after a restart, at a new address, as the person of the share it continues
+   * (#394, D194 item 4): the next `share/start` of the page returns it, once.
+   */
+  readonly restored?: true;
+  /** The share whose person this one continues. */
+  readonly continues?: string;
 }
 
 /** A running tunnel and the shares that use it. */
@@ -224,8 +247,8 @@ export function createShares(options: SharesOptions): Shares {
   };
   /**
    * The context `cloudflared` is looked for in when one share starts: the caller's `PATH` before
-   * this process's own, which is the one it started with (#319). A quick tunnel is never set up
-   * again after a restart, so it always has its caller.
+   * this process's own, which is the one it started with (#319). A restart sets a quick tunnel up
+   * again with the `PATH` its share recorded.
    */
   const toolsFor = (searchPath: string | undefined): typeof toolContext => {
     if (searchPath === undefined || searchPath === "") return toolContext;
@@ -708,6 +731,17 @@ export function createShares(options: SharesOptions): Shares {
     }
     if (params.via === "remote") return withRespondents(await startRemote(params, detail, key));
     const ttlMs = lifetime(params.via, params.ttl);
+    // A public link names a person only when asked (`viewer`); otherwise it continues one, or is a
+    // new one (#394, D194 item 4). Tailnet links are their tailnet people's, remote ones the
+    // server's.
+    const unnamed =
+      publicVia(params.via) &&
+      params.viewer === undefined &&
+      (params.respondents ?? []).length === 0;
+    if (unnamed && params.via === "cloudflare") {
+      const handed = handOver(detail.id, key);
+      if (handed) return handed;
+    }
     const shareId = ShareId.create();
     const { shell, artifact, plan, hostname } = await setUp(
       shareId,
@@ -718,10 +752,14 @@ export function createShares(options: SharesOptions): Shares {
     );
     const shellOrigin = shell.origin() as string;
     const startedAt = options.now();
+    const warnings: Diagnostic[] = [];
     const record = (): ReturnType<typeof gateway.mintAt> =>
       ledger.write((db) => {
+        const continued = unnamed ? continuable(db, detail.id, options.now(), current) : undefined;
         const viewerId =
-          params.viewer === undefined ? undefined : interaction.viewerForSpec(db, params.viewer);
+          params.viewer !== undefined
+            ? interaction.viewerForSpec(db, params.viewer)
+            : continued?.viewerId;
         const link = gateway.mintAt(
           { artifactId: detail.id, shellOrigin, scopes: params.scopes, ttlMs, viewerId },
           db,
@@ -734,7 +772,13 @@ export function createShares(options: SharesOptions): Shares {
           hostname,
           link.tokenId,
           params.via === "cloudflare" ? "worker" : "cookie",
-          JSON.stringify(plan),
+          JSON.stringify({
+            ...plan,
+            ...(params.via === "cloudflare" && params.searchPath
+              ? { searchPath: params.searchPath }
+              : {}),
+            ...(continued ? { continues: continued.shareId } : {}),
+          } satisfies Plan),
           iso(startedAt),
           link.expiresAt ?? null,
         );
@@ -744,6 +788,13 @@ export function createShares(options: SharesOptions): Shares {
           payload: { shareId, via: params.via, hostname, artifactOrigin: artifact.origin() },
         });
         if (key !== undefined) recordResult(db, key, { shareId });
+        if (continued) {
+          warnings.push(continuedWarning(continued.reason));
+        } else if (unnamed) {
+          for (const person of hiddenPeople(db, detail.id, options.now(), current)) {
+            warnings.push(hiddenWarning(person));
+          }
+        }
         return link;
       });
     let minted: ReturnType<typeof gateway.mintAt>;
@@ -757,7 +808,43 @@ export function createShares(options: SharesOptions): Shares {
     schedule(shareId, minted.expiresAt);
     log.info("share.started", { shareId, artifactId: detail.id, via: params.via, hostname });
     const started = row(shareId) as ShareRow;
-    return { ...toShare(started), url: minted.url };
+    return { ...toShare(started), url: minted.url, ...(warnings.length > 0 ? { warnings } : {}) };
+  };
+
+  const current = (tokenId: string): string => capabilities.current(tokenId);
+
+  /**
+   * The page's quick-tunnel share a restart set up again, returned to the next share of the page
+   * once (#394): it is the person's link at its new address. None when there are none, or several
+   * (several people's links: each stays theirs, and `share/list` shows them).
+   */
+  const handOver = (
+    artifactId: string,
+    key: ReturnType<typeof requestKey>,
+  ): ShareStartResult | undefined => {
+    const restored = activeRows().filter(
+      (found) =>
+        found.artifact_id === artifactId &&
+        found.via === "cloudflare" &&
+        (JSON.parse(found.plan_json) as Plan).restored === true,
+    );
+    if (restored.length !== 1) return undefined;
+    const found = restored[0] as ShareRow;
+    const { restored: _restored, ...plan } = JSON.parse(found.plan_json) as Plan;
+    ledger.write((db) => {
+      db.run("UPDATE share SET plan_json = ? WHERE id = ?", JSON.stringify(plan), found.id);
+      if (key !== undefined) recordResult(db, key, { shareId: found.id });
+    });
+    log.info("share.handed_over", { shareId: found.id, artifactId });
+    return {
+      ...withUrl(toShare(row(found.id) as ShareRow)),
+      warnings: [
+        createDiagnostic("MOSTRA_SHARE_VISITOR_CONTINUED", {
+          message:
+            "Mostra restarted, so this page's link was set up again at a new address, as the same person. Give it to them, not someone else: it opens their comments and unsent answers.",
+        }),
+      ],
+    };
   };
 
   const withUrl = (share: Share): ShareStartResult => ({
@@ -917,6 +1004,98 @@ export function createShares(options: SharesOptions): Shares {
     await serial(() => stop(found.id, "tunnel"));
   };
 
+  /**
+   * Sets a quick tunnel's share up again after a restart (#394, D194 item 4): new tunnels, so a new
+   * address, and a new link there bound to the person the ended one acted for, with what is left
+   * of its lifetime; the ended share stops with `restart`. A tunnel that can't be set up again
+   * ends it with `tunnel`, and the next public share of the page may continue its person.
+   */
+  const reshare = async (found: ShareRow): Promise<void> => {
+    const plan = JSON.parse(found.plan_json) as Plan;
+    let last: unknown;
+    for (const delay of RECOVERY_DELAYS_MS) {
+      if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+      if (closed) return;
+      try {
+        const done = await serial(async () => {
+          const ended = row(found.id);
+          if (closed || !ended || ended.stopped_at !== null) return true;
+          const grant = capabilities.grant(capabilities.current(found.token_id));
+          const expiresMs = found.expires_at === null ? undefined : Date.parse(found.expires_at);
+          if (!grant?.live || (expiresMs !== undefined && expiresMs <= options.now())) {
+            await stop(
+              found.id,
+              expiresMs !== undefined && expiresMs <= options.now() ? "expired" : "revoked",
+            );
+            return true;
+          }
+          const shareId = ShareId.create();
+          const set = await setUp(
+            shareId,
+            found.artifact_id,
+            "cloudflare",
+            undefined,
+            plan.searchPath,
+          );
+          await stop(found.id, "restart");
+          const shellOrigin = set.shell.origin() as string;
+          ledger.write((db) => {
+            const person = personOf(db, grant.tokenId);
+            const link = gateway.mintAt(
+              {
+                artifactId: found.artifact_id,
+                shellOrigin,
+                scopes: grant.scopes,
+                ttlMs: expiresMs === undefined ? undefined : Math.max(1, expiresMs - options.now()),
+                viewerId: person,
+              },
+              db,
+            );
+            // The new link ends exactly when the ended one would have, not a moment after.
+            db.run("UPDATE token SET expires_at = ? WHERE id = ?", found.expires_at, link.tokenId);
+            db.run(
+              "INSERT INTO share (id, artifact_id, via, hostname, token_id, mode, plan_json, started_at, expires_at, stopped_at, stop_reason) VALUES (?, ?, 'cloudflare', ?, ?, 'worker', ?, ?, ?, NULL, NULL)",
+              shareId,
+              found.artifact_id,
+              set.hostname,
+              link.tokenId,
+              JSON.stringify({
+                ...set.plan,
+                ...(plan.searchPath ? { searchPath: plan.searchPath } : {}),
+                restored: true,
+                continues: found.id,
+              } satisfies Plan),
+              iso(options.now()),
+              found.expires_at,
+            );
+            appendEvent(db, {
+              artifactId: found.artifact_id,
+              type: "share.started",
+              payload: {
+                shareId,
+                via: "cloudflare",
+                hostname: set.hostname,
+                artifactOrigin: set.artifact.origin(),
+              },
+            });
+          });
+          schedule(shareId, found.expires_at ?? undefined);
+          log.info("share.restored", { shareId, continues: found.id, via: "cloudflare" });
+          return true;
+        });
+        if (done) return;
+      } catch (error) {
+        last = error;
+        log.warn("share.restore_failed", { shareId: found.id, error: (error as Error).message });
+      }
+    }
+    log.warn("share.restore_gave_up", {
+      shareId: found.id,
+      error: last instanceof Error ? last.message : String(last),
+    });
+    await serial(() => stop(found.id, "tunnel"));
+  };
+
   return {
     methods: () => [
       handler(shareStartMethod, (params) => {
@@ -1014,8 +1193,9 @@ export function createShares(options: SharesOptions): Shares {
         if (expired || !grant?.live) {
           await serial(() => stop(found.id, expired ? "expired" : "revoked"));
         } else if (found.via === "cloudflare") {
-          // A quick tunnel's address died with the instance that ran it.
-          await serial(() => stop(found.id, "restart"));
+          // A quick tunnel's address died with the instance that ran it: the share is set up
+          // again at a new address, its link the same person's (#394, D194 item 4).
+          pending.push(reshare(found));
         } else {
           pending.push(restore(found));
         }
@@ -1066,4 +1246,26 @@ function pick(env: Environment): Environment {
 /** The directory of a home's share files (the quick tunnel's empty configuration). */
 export function shareCacheDir(home: string): string {
   return join(home, "cache", "share");
+}
+
+/** The warning that a share continues the person of the page's last link (#394). */
+function continuedWarning(reason: string): Diagnostic {
+  const ended = reason === "tunnel" ? "ended when its tunnel stopped" : "ended by a restart";
+  return createDiagnostic("MOSTRA_SHARE_VISITOR_CONTINUED", {
+    message: `This link continues the person who used this page's last link (${ended}). Give it to them, not someone else: it opens their comments and unsent answers.`,
+  });
+}
+
+/** The warning that an earlier link's person has comments or answers this link won't show. */
+function hiddenWarning(person: { ref: string; comments: number; unsent: boolean }): Diagnostic {
+  const comments =
+    person.comments === 0
+      ? ""
+      : person.comments === 1
+        ? "1 comment"
+        : `${String(person.comments)} comments`;
+  const what = [comments, person.unsent ? "unsent answers" : ""].filter(Boolean).join(" and ");
+  return createDiagnostic("MOSTRA_SHARE_VISITOR_HIDDEN", {
+    message: `An earlier link's person has ${what} on this page, which this link won't show. To give them a link that keeps them, share again with --viewer ${person.ref}.`,
+  });
 }

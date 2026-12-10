@@ -1375,6 +1375,38 @@ const SEEDS: readonly Seed[] = [
     check: e2e("pins keep their place across versions"),
     e2e: true,
   },
+  {
+    requirement: "MT-12",
+    name: "#394: a restart ends a quick tunnel's share, its person a stranger to the next",
+    file: "src/share/index.ts",
+    from: "          pending.push(reshare(found));",
+    to: '          await serial(() => stop(found.id, "restart"));',
+    check: integration("share.test.ts", "#394"),
+  },
+  {
+    requirement: "MT-12",
+    name: "#394: a link its owner stopped is continued by the next share",
+    file: "src/share/people.ts",
+    from: '      (share.stop_reason === "restart" || share.stop_reason === "tunnel") &&',
+    to: "      share.stop_reason !== null &&",
+    check: integration("share.test.ts", "#394"),
+  },
+  {
+    requirement: "MT-12",
+    name: "#394: of two people's ended links, the next share guesses one",
+    file: "src/share/people.ts",
+    from: "  if (waiting.length !== 1 || waiting[0]?.id !== latest.id) return undefined;",
+    to: "  if (waiting[0] === undefined) return undefined;",
+    check: integration("share.test.ts", "#394"),
+  },
+  {
+    requirement: "MT-12",
+    name: "#394: a share leaves an earlier link's person out of sight without a word",
+    file: "src/share/index.ts",
+    from: "            warnings.push(hiddenWarning(person));",
+    to: "",
+    check: integration("share.test.ts", "#394"),
+  },
   // MT-09: the defects before the first release (D188). Each item's check goes red on a violation
   // planted where it is enforced (`--only MT-09`, `--name "#183:"` for one item).
   {

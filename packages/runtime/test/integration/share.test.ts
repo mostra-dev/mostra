@@ -763,27 +763,187 @@ describe("a share and the daemon's idle exit (D133)", () => {
     ]);
     expect(exit).toEqual({ code: 0, signal: null });
   }, 120_000);
+});
 
-  it("ends a quick tunnel's share at a restart, which its address can't survive", async () => {
+/** What a page opened through `opened` holds of its viewer's draft, as its snapshot carries it. */
+async function draftThrough(browser: Browser, opened: Opened): Promise<string> {
+  const ticket = await streamTicket(browser, opened);
+  const poll = await browser.ask({
+    url: `${opened.frameOrigin}${REV}/events/poll?view=${opened.viewId}&wait=0&ticket=${ticket}`,
+    headers: { "sec-fetch-site": "same-origin", "sec-fetch-mode": "cors" },
+  });
+  expect(poll.status).toBe(200);
+  return JSON.stringify(poll.json<{ snapshot?: { draft?: unknown } }>().snapshot?.draft ?? null);
+}
+
+interface Warned {
+  readonly warnings?: readonly { readonly code: string; readonly message: string }[];
+}
+
+describe("a person keeps their page across a restart (#394, D194 item 4)", () => {
+  it("sets a quick tunnel's share up again at a new address, as the same person, and the next share returns it once", async () => {
     const gateway = new GatewayHome();
     await gateway.start({ env: { MOSTRA_TEST_TUNNELS: TUNNELS } });
     try {
       const receipt = await gateway.publish("single-tsx", "page.tsx");
-      const shared = await share(gateway, receipt.artifactId, { via: "cloudflare" });
+      const shared = await share(gateway, receipt.artifactId, { via: "cloudflare", ttl: "1d" });
+      const visitor = new Browser();
+      const opened = await openLink(visitor, shared.url);
+      expect((await write(visitor, opened, "Phone visitor")).status).toBe(200);
+
       await gateway.stop();
       await gateway.start({ env: { MOSTRA_TEST_TUNNELS: TUNNELS } });
+      // The ended link stops with `restart`; its successor serves at a new address, as long as
+      // the ended one had left.
+      let restored: ShareResult | undefined;
       await eventually(async () => {
-        const found = ok<{ shares: ShareResult[] }>(
+        const all = ok<{ shares: ShareResult[] }>(
           await gateway.client.call("share/list", { all: true }),
-        ).shares.find((one) => one.shareId === shared.shareId);
-        return found?.stopReason === "restart";
-      });
-      const grant = ok<{ shares: ShareResult[] }>(await gateway.client.call("share/list", {}));
-      expect(grant.shares).toEqual([]);
+        ).shares;
+        restored = all.find((one) => one.state === "active");
+        return (
+          all.find((one) => one.shareId === shared.shareId)?.stopReason === "restart" &&
+          restored !== undefined
+        );
+      }, 60_000);
+      expect(restored?.hostname).not.toBe(shared.hostname);
+      expect(restored?.tokenId).not.toBe(shared.tokenId);
+      expect(Date.parse(restored?.expiresAt as string)).toBeLessThanOrEqual(
+        Date.parse(shared.expiresAt as string),
+      );
+
+      // The next share of the page returns it, saying whose it is.
+      const next = await share(gateway, receipt.artifactId, { via: "cloudflare" });
+      expect(next.shareId).toBe(restored?.shareId);
+      expect((next as Warned).warnings?.map((warning) => warning.code)).toContain(
+        "MOSTRA_SHARE_VISITOR_CONTINUED",
+      );
+      // Opened at its new address, it is the same person: their unsent answer is there.
+      const again = new Browser();
+      const reopened = await openLink(again, next.url);
+      expect(await draftThrough(again, reopened)).toContain("Phone visitor");
+
+      // Once: a further share is a new person, with nothing of theirs.
+      const other = await share(gateway, receipt.artifactId, { via: "cloudflare" });
+      expect(other.shareId).not.toBe(next.shareId);
+      const codes = ((other as Warned).warnings ?? []).map((warning) => warning.code);
+      expect(codes).not.toContain("MOSTRA_SHARE_VISITOR_CONTINUED");
+      // Its person has a live link (the one set up again): nothing of theirs is out of sight.
+      expect(codes).not.toContain("MOSTRA_SHARE_VISITOR_HIDDEN");
+      const stranger = new Browser();
+      const elsewhere = await openLink(stranger, other.url);
+      expect(await draftThrough(stranger, elsewhere)).not.toContain("Phone visitor");
     } finally {
       await gateway.stop();
     }
-  }, 120_000);
+  }, 180_000);
+
+  it("continues a link whose tunnel ended, and warns before a stopped link's person is left out of sight", async () => {
+    const gateway = new GatewayHome();
+    await gateway.start({ env: { MOSTRA_TEST_TUNNELS: TUNNELS } });
+    try {
+      const receipt = await gateway.publish("single-tsx", "page.tsx");
+      const first = await share(gateway, receipt.artifactId, { via: "cloudflare", ttl: "1d" });
+      const visitor = new Browser();
+      const opened = await openLink(visitor, first.url);
+      expect((await write(visitor, opened, "Phone visitor")).status).toBe(200);
+
+      // Its tunnel ends by itself: the next share continues its person.
+      const tunnels = ok<{ processes: { kind: string; pid: number }[] }>(
+        await gateway.client.call("instance/status", {}),
+      ).processes.filter((child) => child.kind === "tunnel-cloudflare");
+      process.kill((tunnels[0] as { pid: number }).pid, "SIGKILL");
+      await eventually(async () => {
+        const all = ok<{ shares: ShareResult[] }>(
+          await gateway.client.call("share/list", { all: true }),
+        ).shares;
+        return all.find((one) => one.shareId === first.shareId)?.stopReason === "tunnel";
+      });
+      const second = await share(gateway, receipt.artifactId, { via: "cloudflare" });
+      expect((second as Warned).warnings?.map((warning) => warning.code)).toContain(
+        "MOSTRA_SHARE_VISITOR_CONTINUED",
+      );
+      const back = new Browser();
+      expect(await draftThrough(back, await openLink(back, second.url))).toContain("Phone visitor");
+
+      // Its owner stops it: the next share is a new person, and says whose answers it won't show
+      // and how to keep them.
+      ok(await gateway.client.call("share/stop", { shareId: second.shareId }));
+      const third = await share(gateway, receipt.artifactId, { via: "cloudflare" });
+      const hidden = (third as Warned).warnings?.find(
+        (warning) => warning.code === "MOSTRA_SHARE_VISITOR_HIDDEN",
+      );
+      expect(hidden?.message).toContain("unsent answers");
+      expect(hidden?.message).toContain(`--viewer link:${first.tokenId}`);
+      expect((third as Warned).warnings?.map((warning) => warning.code)).not.toContain(
+        "MOSTRA_SHARE_VISITOR_CONTINUED",
+      );
+      const stranger = new Browser();
+      expect(await draftThrough(stranger, await openLink(stranger, third.url))).not.toContain(
+        "Phone visitor",
+      );
+      // The reference it names gives the person their answers back.
+      const named = await share(gateway, receipt.artifactId, {
+        via: "cloudflare",
+        viewer: { ref: `link:${first.tokenId}` },
+      });
+      const person = new Browser();
+      expect(await draftThrough(person, await openLink(person, named.url))).toContain(
+        "Phone visitor",
+      );
+    } finally {
+      await gateway.stop();
+    }
+  }, 180_000);
+
+  it("guesses no one when two people's links of a page ended, and names both", async () => {
+    const gateway = new GatewayHome();
+    await gateway.start({ env: { MOSTRA_TEST_TUNNELS: TUNNELS } });
+    try {
+      const receipt = await gateway.publish("single-tsx", "page.tsx");
+      const links = [
+        await share(gateway, receipt.artifactId, { via: "cloudflare", ttl: "1d" }),
+        await share(gateway, receipt.artifactId, { via: "cloudflare", ttl: "1d" }),
+      ];
+      for (const [index, link] of links.entries()) {
+        const browser = new Browser();
+        const opened = await openLink(browser, link.url);
+        expect((await write(browser, opened, `Person ${String(index + 1)}`)).status).toBe(200);
+      }
+      // Every tunnel ends by itself: both links end with `tunnel`.
+      for (const child of ok<{ processes: { kind: string; pid: number }[] }>(
+        await gateway.client.call("instance/status", {}),
+      ).processes.filter((one) => one.kind === "tunnel-cloudflare")) {
+        process.kill(child.pid, "SIGKILL");
+      }
+      await eventually(async () => {
+        const all = ok<{ shares: ShareResult[] }>(
+          await gateway.client.call("share/list", { all: true }),
+        ).shares;
+        return links.every(
+          (link) => all.find((one) => one.shareId === link.shareId)?.stopReason === "tunnel",
+        );
+      });
+      const next = await share(gateway, receipt.artifactId, { via: "cloudflare" });
+      const warnings = (next as Warned).warnings ?? [];
+      expect(warnings.map((warning) => warning.code)).not.toContain(
+        "MOSTRA_SHARE_VISITOR_CONTINUED",
+      );
+      const hidden = warnings.filter((warning) => warning.code === "MOSTRA_SHARE_VISITOR_HIDDEN");
+      expect(hidden.map((warning) => warning.message).join("\n")).toContain(
+        `--viewer link:${links[0]?.tokenId}`,
+      );
+      expect(hidden.map((warning) => warning.message).join("\n")).toContain(
+        `--viewer link:${links[1]?.tokenId}`,
+      );
+      const stranger = new Browser();
+      const draft = await draftThrough(stranger, await openLink(stranger, next.url));
+      expect(draft).not.toContain("Person 1");
+      expect(draft).not.toContain("Person 2");
+    } finally {
+      await gateway.stop();
+    }
+  }, 180_000);
 });
 
 describe("share lifecycles the Opus review of WP-13 found", () => {
