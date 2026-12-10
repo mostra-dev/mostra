@@ -1,5 +1,12 @@
 # @mostra/server
 
+## 1.0.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/protocol@1.0.1
+
 ## 1.0.0
 
 ### Patch Changes
