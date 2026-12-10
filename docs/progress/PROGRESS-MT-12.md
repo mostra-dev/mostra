@@ -44,9 +44,26 @@ evidence table has one row per item of its scope, and the checks it adds extend 
     why an older click anchor needs its words to stand once in the page.
   - **Placed elements are observed by their border box.** `track.test.tsx` found that a
     ResizeObserver on the content box misses an element whose padding grows.
-  - **A restored share is a new share row.** The ended one stops with `restart` and the new one
-    records the share it continues; the new link's expiry is set to the ended one's exactly (minting
-    by a remaining lifetime overshot it by a millisecond, found by `share.test.ts`).
+  - **A restored share is a new share row, recorded before the ended one stops.** The new link is
+    minted a second short of the ended one's remaining lifetime and recorded with its share in one
+    transaction; only then does the ended share stop with `restart`. A first version stopped the
+    ended share first and then set the new token's expiry to the ended one's exactly, which the
+    token trigger refuses ("a token never changes its grant") whenever the two differ by a
+    millisecond: about one restart in four left the person with no link (found by looping
+    `share.test.ts` with the supervisor logs kept; 10 of 10 runs clean after the fix, and the test
+    now asserts no try failed).
+  - **A hand-over gives nothing more than asked.** The link a restart set up again is returned only
+    to a share naming no `scopes` or `ttl`: a request for a view-only link must never get back one
+    that can answer.
+  - **A link several people opened has no person to continue.** Where a host's identity port names
+    each opener, several people may open one link (a bearer token); `personOf` answers no one then
+    (`share-people.test.ts`).
+  - **A tab switched by attributes alone.** The tracker checks, on a change, that an anchor's tab or
+    section is still shown before re-reading its box: a kept-mounted panel hidden with `visibility`
+    keeps a box (`track.test.tsx`).
+  - **Measuring the page at rest.** The end-to-end spec measures the page's own renderer
+    (`ProcessTime`), not every renderer process of the browser, and holds script, layout and style
+    at rest under 0.1 s in 10 s on every platform (they were exactly 0 in every run).
   - **The size budget.** The lazily loaded review agent counts with `@mostra/react`'s entry (D183
     item 16): 75 → 77 kB with Zod, 52 → 54 kB without (D194 item 9).
 
