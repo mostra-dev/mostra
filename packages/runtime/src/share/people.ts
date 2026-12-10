@@ -30,7 +30,9 @@ export function publicVia(via: string): boolean {
 
 /**
  * The person a link acted for: the one it was minted for, else whoever opened it (its own
- * visitor); none when it named no one and no one opened it.
+ * visitor). None when it named no one and no one opened it, and none when several people opened
+ * it (a host's identity port names each opener): a link is a bearer token, and continuing one of
+ * several people would show them another's comments and unsent answers.
  */
 export function personOf(db: LedgerDb, tokenId: string): string | undefined {
   const minted = db.get<{ viewer_id: string | null }>(
@@ -38,10 +40,11 @@ export function personOf(db: LedgerDb, tokenId: string): string | undefined {
     tokenId,
   )?.viewer_id;
   if (minted) return minted;
-  return db.get<{ viewer_id: string }>(
-    "SELECT viewer_id FROM view WHERE token_id = ? ORDER BY opened_at DESC LIMIT 1",
+  const openers = db.all<{ viewer_id: string }>(
+    "SELECT DISTINCT viewer_id FROM view WHERE token_id = ? LIMIT 2",
     tokenId,
-  )?.viewer_id;
+  );
+  return openers.length === 1 ? openers[0]?.viewer_id : undefined;
 }
 
 /**

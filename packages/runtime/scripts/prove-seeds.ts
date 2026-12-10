@@ -1401,6 +1401,14 @@ const SEEDS: readonly Seed[] = [
   },
   {
     requirement: "MT-12",
+    name: "#394: a link several people opened continues the last of them",
+    file: "src/share/people.ts",
+    from: "  return openers.length === 1 ? openers[0]?.viewer_id : undefined;",
+    to: "  return openers[0]?.viewer_id;",
+    check: unit("share-people.test.ts"),
+  },
+  {
+    requirement: "MT-12",
     name: "#394: a share leaves an earlier link's person out of sight without a word",
     file: "src/share/index.ts",
     from: "            warnings.push(hiddenWarning(person));",

@@ -805,7 +805,9 @@ describe("a person keeps their page across a restart (#394, D194 item 4)", () =>
           all.find((one) => one.shareId === shared.shareId)?.stopReason === "restart" &&
           restored !== undefined
         );
-      }, 60_000);
+        // A quick tunnel may take up to its own 60 s to start, and the restore tries again 5 s
+        // after one that didn't: a loaded machine gets both.
+      }, 150_000);
       expect(restored?.hostname).not.toBe(shared.hostname);
       expect(restored?.tokenId).not.toBe(shared.tokenId);
       expect(Date.parse(restored?.expiresAt as string)).toBeLessThanOrEqual(
@@ -836,7 +838,7 @@ describe("a person keeps their page across a restart (#394, D194 item 4)", () =>
     } finally {
       await gateway.stop();
     }
-  }, 180_000);
+  }, 240_000);
 
   it("continues a link whose tunnel ended, and warns before a stopped link's person is left out of sight", async () => {
     const gateway = new GatewayHome();
