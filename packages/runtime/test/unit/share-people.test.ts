@@ -14,7 +14,8 @@ import { closeBeforeRemoval } from "../support.ts";
 
 let ledger: Ledger | undefined;
 afterEach(() => {
-  if (ledger) closeBeforeRemoval(ledger);
+  const opened = ledger;
+  if (opened) closeBeforeRemoval(() => opened.close());
   ledger = undefined;
 });
 

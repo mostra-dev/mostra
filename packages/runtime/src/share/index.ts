@@ -738,7 +738,15 @@ export function createShares(options: SharesOptions): Shares {
       publicVia(params.via) &&
       params.viewer === undefined &&
       (params.respondents ?? []).length === 0;
-    if (unnamed && params.via === "cloudflare") {
+    // The link a restart set up again is handed over only to a share that asks for nothing it
+    // lacks: a request naming its scopes or lifetime gets a link made to them (one asking for a
+    // view-only link must never get back a link that can answer).
+    if (
+      unnamed &&
+      params.via === "cloudflare" &&
+      params.scopes === undefined &&
+      params.ttl === undefined
+    ) {
       const handed = handOver(detail.id, key);
       if (handed) return handed;
     }
@@ -1037,49 +1045,63 @@ export function createShares(options: SharesOptions): Shares {
             undefined,
             plan.searchPath,
           );
-          await stop(found.id, "restart");
           const shellOrigin = set.shell.origin() as string;
-          ledger.write((db) => {
-            const person = personOf(db, grant.tokenId);
-            const link = gateway.mintAt(
-              {
-                artifactId: found.artifact_id,
-                shellOrigin,
-                scopes: grant.scopes,
-                ttlMs: expiresMs === undefined ? undefined : Math.max(1, expiresMs - options.now()),
-                viewerId: person,
-              },
-              db,
-            );
-            // The new link ends exactly when the ended one would have, not a moment after.
-            db.run("UPDATE token SET expires_at = ? WHERE id = ?", found.expires_at, link.tokenId);
-            db.run(
-              "INSERT INTO share (id, artifact_id, via, hostname, token_id, mode, plan_json, started_at, expires_at, stopped_at, stop_reason) VALUES (?, ?, 'cloudflare', ?, ?, 'worker', ?, ?, ?, NULL, NULL)",
-              shareId,
-              found.artifact_id,
-              set.hostname,
-              link.tokenId,
-              JSON.stringify({
-                ...set.plan,
-                ...(plan.searchPath ? { searchPath: plan.searchPath } : {}),
-                restored: true,
-                continues: found.id,
-              } satisfies Plan),
-              iso(options.now()),
-              found.expires_at,
-            );
-            appendEvent(db, {
-              artifactId: found.artifact_id,
-              type: "share.started",
-              payload: {
+          // The new link and its share are recorded together, before the ended one stops: a
+          // failure leaves the ended share as it was, for the next try, and its tunnels go.
+          let link: ReturnType<typeof gateway.mintAt>;
+          try {
+            link = ledger.write((db) => {
+              const person = personOf(db, grant.tokenId);
+              const minted = gateway.mintAt(
+                {
+                  artifactId: found.artifact_id,
+                  shellOrigin,
+                  scopes: grant.scopes,
+                  // Its lifetime ends no later than the ended link's would have (a token's grant
+                  // never changes once minted, so it is minted short by a second, not trimmed).
+                  ttlMs:
+                    expiresMs === undefined
+                      ? undefined
+                      : Math.max(1, expiresMs - options.now() - 1_000),
+                  viewerId: person,
+                },
+                db,
+              );
+              db.run(
+                "INSERT INTO share (id, artifact_id, via, hostname, token_id, mode, plan_json, started_at, expires_at, stopped_at, stop_reason) VALUES (?, ?, 'cloudflare', ?, ?, 'worker', ?, ?, ?, NULL, NULL)",
                 shareId,
-                via: "cloudflare",
-                hostname: set.hostname,
-                artifactOrigin: set.artifact.origin(),
-              },
+                found.artifact_id,
+                set.hostname,
+                minted.tokenId,
+                JSON.stringify({
+                  ...set.plan,
+                  ...(plan.searchPath ? { searchPath: plan.searchPath } : {}),
+                  restored: true,
+                  continues: found.id,
+                } satisfies Plan),
+                iso(options.now()),
+                minted.expiresAt ?? null,
+              );
+              appendEvent(db, {
+                artifactId: found.artifact_id,
+                type: "share.started",
+                payload: {
+                  shareId,
+                  via: "cloudflare",
+                  hostname: set.hostname,
+                  artifactOrigin: set.artifact.origin(),
+                },
+              });
+              return minted;
             });
-          });
-          schedule(shareId, found.expires_at ?? undefined);
+          } catch (error) {
+            for (const face of set.plan.faces) {
+              await release(face.key, shareId).catch(() => undefined);
+            }
+            throw error;
+          }
+          await stop(found.id, "restart");
+          schedule(shareId, link.expiresAt);
           log.info("share.restored", { shareId, continues: found.id, via: "cloudflare" });
           return true;
         });

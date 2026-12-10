@@ -21,7 +21,7 @@ import { MutationId } from "@mostra/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Answer, Browser, type Opened, openLink, parseLink, raw } from "../browser-client.ts";
 import { GatewayHome, ok, type Receipt, refused } from "../gateway-home.ts";
-import { connectTo, initializeParams, tempDir } from "../support.ts";
+import { connectTo, initializeParams, supervisorLines, tempDir } from "../support.ts";
 
 const TUNNELS = fileURLToPath(new URL("../../../conformance/tunnels/", import.meta.url));
 const REV = "/_mostra/v/2026-10-15";
@@ -805,13 +805,25 @@ describe("a person keeps their page across a restart (#394, D194 item 4)", () =>
           all.find((one) => one.shareId === shared.shareId)?.stopReason === "restart" &&
           restored !== undefined
         );
-        // A quick tunnel may take up to its own 60 s to start, and the restore tries again 5 s
-        // after one that didn't: a loaded machine gets both.
-      }, 150_000);
+      }, 60_000);
+      // Set up again at the first try: a try that failed would have left the person with no link
+      // while it waited for the next.
+      expect(supervisorLines(gateway.home.home, ["share.restore_failed"])).toEqual([]);
       expect(restored?.hostname).not.toBe(shared.hostname);
       expect(restored?.tokenId).not.toBe(shared.tokenId);
       expect(Date.parse(restored?.expiresAt as string)).toBeLessThanOrEqual(
         Date.parse(shared.expiresAt as string),
+      );
+
+      // A share asking for less than the link set up again has (a view-only link) gets a link
+      // of its own: never one that can answer.
+      const viewOnly = await share(gateway, receipt.artifactId, {
+        via: "cloudflare",
+        scopes: ["view"],
+      });
+      expect(viewOnly.shareId).not.toBe(restored?.shareId);
+      expect(((viewOnly as Warned).warnings ?? []).map((warning) => warning.code)).not.toContain(
+        "MOSTRA_SHARE_VISITOR_CONTINUED",
       );
 
       // The next share of the page returns it, saying whose it is.
@@ -838,7 +850,7 @@ describe("a person keeps their page across a restart (#394, D194 item 4)", () =>
     } finally {
       await gateway.stop();
     }
-  }, 240_000);
+  }, 180_000);
 
   it("continues a link whose tunnel ended, and warns before a stopped link's person is left out of sight", async () => {
     const gateway = new GatewayHome();
