@@ -164,8 +164,11 @@ describe("the anchor tracker's work on a long page (#392, D194 item 1)", () => {
     expect(reviewWork.resolves - start.resolves).toBe(anchors.length);
   }, 30_000);
 
-  it("moves the pins below an image that loads late, with no timer", async () => {
-    document.body.innerHTML = `<main><div id="top"></div><p id="words">The sidebar keeps its pins above the fold.</p></main>`;
+  it("moves the pins when what is above them grows later, with no timer", async () => {
+    // What loads late changes the layout without changing the page's nodes: style rules stand for
+    // it here, then an image's own load. The page's own size stays the same throughout.
+    document.body.innerHTML = `<style></style><main style="height: 600px; overflow: hidden"><div id="top"><img alt=""></div><p id="words">The sidebar keeps its pins above the fold.</p></main>`;
+    const sheet = (document.querySelector("style") as HTMLStyleElement).sheet as CSSStyleSheet;
     const words = (document.getElementById("words") as Element).firstChild as Text;
     const range = document.createRange();
     range.setStart(words, 4);
@@ -176,16 +179,28 @@ describe("the anchor tracker's work on a long page (#392, D194 item 1)", () => {
     const tracker = track([{ id: "thr_1", anchor }]);
     stopping = tracker.stop;
     await until(() => tracker.reports.length > 0);
-    const before = tracker.latest().get("thr_1")?.rect?.y ?? 0;
-    // An image without a size, which takes its height only once it has loaded.
-    const image = new Image();
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="300"></svg>`;
-    image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
-    const folds = reviewWork.folds;
-    (document.getElementById("top") as Element).append(image);
-    await until(() => (tracker.latest().get("thr_1")?.rect?.y ?? 0) >= before + 300);
-    // The image's arrival is a change of the page's nodes, read once; its load reads no text.
-    expect(reviewWork.folds - folds).toBe(1);
+    const at = (): number => tracker.latest().get("thr_1")?.rect?.y ?? 0;
+    // Where the words are drawn now, in the viewport.
+    const truth = (): number => Math.round(range.getBoundingClientRect().top);
+    expect(at()).toBe(truth());
+    // Observing the places found starts with one report of each box: let it pass.
+    await frames(5);
+    const start = work(tracker);
+
+    // The element holding the words grows: it says so itself, and the pin follows.
+    sheet.insertRule("#words { padding-top: 50px }", sheet.cssRules.length);
+    await until(() => at() === truth());
+
+    // What is above it grows, and no box the tracker watches resizes: the image's load is what
+    // says the layout moved.
+    sheet.insertRule("#top { height: 200px }", sheet.cssRules.length);
+    await frames(3);
+    expect(at()).toBeLessThan(truth());
+    (document.querySelector("img") as HTMLImageElement).dispatchEvent(new Event("load"));
+    await until(() => at() === truth());
+    // None of it read the page's text or looked for the words again.
+    expect(reviewWork.folds).toBe(start.folds);
+    expect(reviewWork.resolves).toBe(start.resolves);
   });
 });
 

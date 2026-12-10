@@ -364,7 +364,7 @@ export function trackAnchors(
     if (elements.size === observed.size && [...elements].every((element) => observed.has(element)))
       return;
     resizes.disconnect();
-    for (const element of elements) resizes.observe(element);
+    for (const element of elements) resizes.observe(element, { box: "border-box" });
     observed = elements;
   };
   /** Where an anchor's place is now, in the document: its box read again, or none. */
