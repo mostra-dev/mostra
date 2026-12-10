@@ -20083,6 +20083,8 @@ pub struct ReviewAnchor {
     pub candidate_id: ::std::option::Option<ReviewAnchorCandidateId>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub context: ::std::option::Option<ReviewAnchorContext>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub format: ::std::option::Option<::std::num::NonZeroU64>,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub frames: ::std::vec::Vec<ReviewAnchorFramesItem>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]

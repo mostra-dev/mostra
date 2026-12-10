@@ -209,6 +209,24 @@ test.describe("comments cost nothing at rest on a long page (MT-12, #392, D194 i
       note("main thread busy at rest, 8 passages changed", changed.busy);
       note("script call, 8 passages changed (ms)", await scriptCall(frame));
 
+      // The 8 changed passages' threads say their place wasn't found, the other 12 don't, and
+      // none offers to show a place that isn't there (D194 item 2).
+      await page.locator("[data-mostra-comment-button]").click();
+      await expect(page.locator("[data-mostra-thread]")).toHaveCount(20);
+      await expect(page.locator("[data-mostra-thread-lost]")).toHaveCount(CHANGED.length);
+      await expect(page.locator("[data-mostra-thread-lost]").first()).toHaveText(
+        "Its place wasn't found on this version of the page; the picture shows where it was.",
+      );
+      await expect(page.locator("[data-mostra-pin-lost]")).toHaveCount(CHANGED.length);
+      for (const index of CHANGED) {
+        await expect(
+          page.locator("[data-mostra-thread]", { hasText: `(paragraph ${index + 1})` }),
+        ).toContainText("Its place wasn't found");
+      }
+      await page.keyboard.press("Escape");
+      const close = page.locator("[aria-label='Close comments']");
+      if (await close.isVisible()) await close.click();
+
       // The selection's Comment button, the CPU slowed four times.
       await after.page.send("Emulation.setCPUThrottlingRate", { rate: 4 });
       const delays: number[] = [];

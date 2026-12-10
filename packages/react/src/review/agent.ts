@@ -208,6 +208,8 @@ export async function hitTest(doc: Document, x: number, y: number): Promise<Hit>
         point: { x: x + view.scrollX, y: y + view.scrollY },
         ...placeOf(view),
         label: target.title ? `embedded page "${target.title.slice(0, 60)}"` : "an embedded page",
+        // The anchor format (`ReviewAnchor.format`, D194 item 2): an opaque frame's box is its place.
+        format: 2,
       },
       rect,
     };

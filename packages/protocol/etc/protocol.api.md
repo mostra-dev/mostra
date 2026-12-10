@@ -3902,6 +3902,7 @@ export interface ReviewAnchor {
         readonly label: string;
         readonly index?: number;
     };
+    readonly format?: number;
     readonly frames?: readonly {
         readonly selector: string;
         readonly served: boolean;

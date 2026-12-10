@@ -324,6 +324,14 @@ export const REVIEW_WORDS = {
     label ? `The place this comment points at: ${label}` : "The place this comment points at",
   otherPage: (page: string): string => `On ${page}`,
   /**
+   * A comment whose place the page doesn't find, with no tab or section to show (MT-12, D194
+   * item 2): its words changed, or it was made before 0.24.0 and its place can't be told apart.
+   */
+  notFound: (picture: boolean): string =>
+    picture
+      ? "Its place wasn't found on this version of the page; the picture shows where it was."
+      : "Its place wasn't found on this version of the page.",
+  /**
    * Where a comment's place is when it was made inside a tab or another part of the page that can
    * be hidden (MT-09, #250): showing the comment shows that part again.
    */
