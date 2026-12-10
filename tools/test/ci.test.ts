@@ -764,7 +764,9 @@ describe("the CI workflow's shape (D152)", () => {
 
 describe("the release's harness plugin (D162, WP-14's Opus review)", () => {
   interface Step {
+    id?: string;
     name?: string;
+    if?: string;
     uses?: string;
     run?: string;
     env?: Record<string, string>;
@@ -832,6 +834,63 @@ describe("the release's harness plugin (D162, WP-14's Opus review)", () => {
       tasks: { build: { env?: string[] } };
     };
     expect(cli.tasks.build.env).toContain("MOSTRA_RELEASE_TELEMETRY_ENDPOINT");
+  });
+
+  it("refuses to publish a release without the telemetry endpoint (#383, D193 item 1)", () => {
+    const plan = release["plan"];
+    const steps = plan?.steps ?? [];
+    const at = steps.findIndex((step) => step.name === "A release carries the telemetry endpoint");
+    const guard = steps[at];
+    // After the plan, on the value the builds take, in a run that publishes the packages or the
+    // plugin (whose README discloses the endpoint, the review of #389): a run with nothing to
+    // publish (a docs redeploy by hand) still passes with no variable.
+    expect(at).toBeGreaterThan(steps.findIndex((step) => step.id === "plan"));
+    expect(guard?.if).toBe(
+      "steps.plan.outputs.publish == 'true' || steps.plan.outputs.plugin == 'true'",
+    );
+    expect(release["plugin-build"]?.if).toContain("needs.plan.outputs.plugin == 'true'");
+    expect(guard?.env?.["TELEMETRY_ENDPOINT"]).toBe(
+      expression("steps.plan.outputs.telemetry-endpoint"),
+    );
+    expect(plan?.outputs?.["telemetry-endpoint"]).toBe(
+      expression("steps.plan.outputs.telemetry-endpoint"),
+    );
+    // The step as the release runs it, from the repository's root (it reads the CLI's own rule).
+    const run = (endpoint: string | undefined) => {
+      const env: Record<string, string> = { ...process.env } as Record<string, string>;
+      delete env["TELEMETRY_ENDPOINT"];
+      if (endpoint !== undefined) env["TELEMETRY_ENDPOINT"] = endpoint;
+      return spawnSync("bash", ["-e", "-c", guard?.run as string], {
+        cwd: fromRoot(),
+        env,
+        encoding: "utf8",
+      });
+    };
+    const passed = run("https://telemetry.mostradev.com/v1/events");
+    expect(passed.status, passed.stderr).toBe(0);
+    expect(passed.stdout).toContain("https://telemetry.mostradev.com/v1/events");
+    for (const bad of [
+      undefined,
+      "",
+      "none",
+      "https://",
+      "http://telemetry.example/v1/events",
+      // Loopback http: is the CLI's, for tests, never a release's.
+      "http://127.0.0.1:9/v1/events",
+      // The CLI takes no credentials (and the log never shows them).
+      "https://user:secret-token@telemetry.example/v1/events",
+      // Addresses the URL parser rewrites: the CLI would send elsewhere than the variable says.
+      "https://telemetry.example/v1 events",
+      " https://telemetry.example/v1/events",
+      "HTTPS://Telemetry.Example/v1/events",
+    ]) {
+      const refused = run(bad);
+      expect(refused.status, String(bad)).not.toBe(0);
+      expect(refused.stdout, String(bad)).toContain(
+        "::error::The repository variable MOSTRA_RELEASE_TELEMETRY_ENDPOINT",
+      );
+      expect(refused.stdout + refused.stderr).not.toContain("secret-token");
+    }
   });
 
   it("accepts exactly the release versions the tools accept", () => {

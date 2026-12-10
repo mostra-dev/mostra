@@ -353,18 +353,52 @@ export function verdict(needs: Readonly<Record<string, Need>>): {
   return { ok, lines };
 }
 
+/** GitHub's API answered a server error (5xx), and kept answering it when asked again. */
+export class ServerError extends Error {
+  readonly status: number;
+  constructor(url: string, status: number, body: string) {
+    super(`${url}: ${status} ${body}`);
+    this.status = status;
+  }
+}
+
+/**
+ * Page sizes a list is read with, largest first. A run re-run a few times can make GitHub answer
+ * every page of 100 of its jobs with a 502 while a page of 50 answers (#389's run 48385394697), so
+ * a list whose pages keep failing is read again from the start with smaller ones.
+ */
+export const PAGE_SIZES: readonly number[] = [100, 50, 25];
+
+/** Every item of a list read `fetchPage(size, page)` by page, in the first size GitHub answers. */
+export async function listAll<T>(
+  fetchPage: (size: number, page: number) => Promise<T[]>,
+): Promise<T[]> {
+  let failure: ServerError | undefined;
+  for (const size of PAGE_SIZES) {
+    try {
+      const items: T[] = [];
+      for (let page = 1; ; page++) {
+        const batch = await fetchPage(size, page);
+        items.push(...batch);
+        if (batch.length < size) return items;
+      }
+    } catch (error) {
+      if (!(error instanceof ServerError)) throw error;
+      failure = error;
+    }
+  }
+  throw failure;
+}
+
 /** Every page of a GitHub API list. */
 async function list<T>(url: string, key: string | null, token: string): Promise<T[]> {
-  const items: T[] = [];
-  for (let page = 1; ; page++) {
+  return listAll(async (size, page) => {
     const response = await request(
-      `${url}${url.includes("?") ? "&" : "?"}per_page=100&page=${page}`,
+      `${url}${url.includes("?") ? "&" : "?"}per_page=${size}&page=${page}`,
       token,
     );
-    const batch = (key ? (response as Record<string, unknown>)[key] : response) as T[];
-    items.push(...batch);
-    if (batch.length < 100) return items;
-  }
+    return (key ? (response as Record<string, unknown>)[key] : response) as T[];
+  });
 }
 
 async function request(url: string, token: string): Promise<unknown> {
@@ -382,6 +416,7 @@ async function request(url: string, token: string): Promise<unknown> {
       await sleep(attempt * 5000);
       continue;
     }
+    if (response.status >= 500) throw new ServerError(url, response.status, await response.text());
     throw new Error(`${url}: ${response.status} ${await response.text()}`);
   }
 }

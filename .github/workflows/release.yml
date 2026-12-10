@@ -89,6 +89,30 @@ jobs:
             echo "### Release plan"
             sed 's/^/    /' "$RUNNER_TEMP/state"
           } >> "$GITHUB_STEP_SUMMARY"
+      # A release the CLI's telemetry can't send from is refused before anything builds: through
+      # 1.0.0 the variable was unset, and every release went out with telemetry off for everyone
+      # (#383, D193 item 1). The value is judged by the CLI's own rule (`endpointOf`, D140 item 7),
+      # which takes no credentials and, outside tests, only https:, and must be the address the CLI
+      # will use exactly, so a stray space or a typo the URL parser would rewrite is refused too.
+      # The value itself is never printed: one carrying credentials would put them in the log.
+      # A run that publishes only the plugin checks it as well: the plugin's README discloses it
+      # (D147), and must never say "no usage data" of a CLI that sends some (the review of #389).
+      - name: A release carries the telemetry endpoint
+        if: steps.plan.outputs.publish == 'true' || steps.plan.outputs.plugin == 'true'
+        env:
+          TELEMETRY_ENDPOINT: ${{ steps.plan.outputs.telemetry-endpoint }}
+        run: |
+          node --input-type=module -e '
+            const { endpointOf } = await import("./packages/cli/src/telemetry/decision.ts");
+            const value = process.env.TELEMETRY_ENDPOINT ?? "";
+            const endpoint = endpointOf({}, value);
+            if (endpoint === undefined || !endpoint.startsWith("https:") || endpoint !== value) {
+              const would = endpoint === undefined ? "" : ` (the CLI would send to ${endpoint})`;
+              console.log(`::error::The repository variable MOSTRA_RELEASE_TELEMETRY_ENDPOINT is ${value === "" ? "empty" : "not an https: address the CLI sends to as written"}${would}. Through 1.0.0 it was unset and no release sent telemetry (D193, #383). Set it (docs/agents/release.md), then run this workflow again.`);
+              process.exit(1);
+            }
+            console.log(`The telemetry endpoint of this release: ${endpoint}`);
+          '
 
   # The release's bundles build where a published release's always have: on GitHub's runners, one
   # per platform (D142 item 1), never on Blacksmith (npm's trusted publishing and the provenance

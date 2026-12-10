@@ -26,6 +26,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { walkTree } from "../lib/files.ts";
 import { RELEASE_VERSION_PATTERN } from "../lib/release-version.ts";
 
@@ -304,7 +305,10 @@ export function apply(version: string, root: string = ROOT): void {
 
 /**
  * The MCP Registry's entry (`server.json`, WP-26) names the release it describes, and its npm
- * package the CLI at that release: both move with the group.
+ * package the CLI at that release: both move with the group. Only those strings change, so the
+ * file keeps everything else it holds (its icon, MT-11) and the layout the formatter gave it;
+ * should a plain edit of the text reach anything else, the entry is written out whole, in the
+ * formatter's layout.
  */
 function setServerJsonVersion(root: string, version: string): void {
   const path = join(root, "server.json");
@@ -320,9 +324,32 @@ function setServerJsonVersion(root: string, version: string): void {
     version: string;
     packages?: { registryType: string; version?: string }[];
   };
-  server.version = version;
-  for (const pkg of server.packages ?? []) if (pkg.registryType === "npm") pkg.version = version;
-  writeFileSync(path, `${JSON.stringify(server, null, 2)}\n`);
+  const wanted = structuredClone(server);
+  wanted.version = version;
+  for (const pkg of wanted.packages ?? []) if (pkg.registryType === "npm") pkg.version = version;
+  const edited = text.replace(/("version":\s*")[^"\\]*(")/g, `$1${version}$2`);
+  writeFileSync(
+    path,
+    isDeepStrictEqual(JSON.parse(edited), wanted)
+      ? edited
+      : formattedJson(`${JSON.stringify(wanted, null, 2)}\n`),
+  );
+}
+
+/**
+ * JSON in the repository formatter's layout (Biome, with the repository's configuration, on
+ * stdin), so a file written out whole passes `format-lint` (the review of #389); as given when the
+ * formatter can't run (a rehearsal's checkout before an install), which `format-lint` then reports.
+ */
+function formattedJson(text: string): string {
+  const biome = join(ROOT, "node_modules", "@biomejs", "biome", "bin", "biome");
+  if (!existsSync(biome)) return text;
+  const formatted = spawnSync(
+    process.execPath,
+    [biome, "format", "--stdin-file-path=server.json"],
+    { cwd: ROOT, input: text, encoding: "utf8" },
+  );
+  return formatted.status === 0 && formatted.stdout.trim() !== "" ? formatted.stdout : text;
 }
 
 /**
