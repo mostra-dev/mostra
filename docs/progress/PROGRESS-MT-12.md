@@ -22,7 +22,7 @@ evidence table has one row per item of its scope, and the checks it adds extend 
 
 ## Decisions
 
-- **M139** (2026-12-10T18:17Z), Mirza's answers to the session's questions, recorded as D194 items
+- **M140** (2026-12-10T18:17Z; numbered after #406 took M139), Mirza's answers to the session's questions, recorded as D194 items
   6 to 10: `format: 2` on every new anchor and the strict reading for an anchor with none of
   `format`, `context` or `stable`; no pin among repeated words whose surrounding text doesn't
   agree; the thread line "Its place wasn't found on this version of the page." and no Show for that
