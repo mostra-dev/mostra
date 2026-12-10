@@ -19,3 +19,82 @@ evidence table has one row per item of its scope, and the checks it adds extend 
 | Predecessors | 1.0.1 released (D193, [PROGRESS-MT-11](PROGRESS-MT-11.md) on `origin/main`); no `RECOVERY-MT-12-*.md` |
 | Beside it | MT-08 and MT-09 sessions, each on its own checkout |
 | Local toolchain | Node 24.22.3 (`.node-version`, through fnm), pnpm 12.22.0, macOS arm64; the checkout on the external disk `Active` |
+
+## Decisions
+
+- **M139** (2026-12-10T18:17Z), Mirza's answers to the session's questions, recorded as D194 items
+  6 to 10: `format: 2` on every new anchor and the strict reading for an anchor with none of
+  `format`, `context` or `stable`; no pin among repeated words whose surrounding text doesn't
+  agree; the thread line "Its place wasn't found on this version of the page." and no Show for that
+  thread; quick-tunnel shares set up again at a restart as the same person, a later share
+  continuing an ended link's person only under five conditions, two warning codes in his words; the
+  amendment that 1.0.2 may add warning codes and optional fields; the notes with two more lines.
+- **Inside the unit:**
+  - **The page's text without whitespace.** The shared text index keeps every character but
+    whitespace, and quotes are compared without theirs: an element's quote was read through
+    `innerText`, which puts a break between blocks that `textContent` runs together ("Question 3
+    Yes No" against "Question 3YesNo"). Selected words are still described exactly as 1.0.1 did,
+    read from around the selection only (1,000 random selections on generated pages agree).
+  - **"Agrees" means half a side.** Among repeated words a place counts only where at least half
+    of one recorded side of the surrounding text agrees: a few characters agree anywhere by chance
+    ("keeps" before the same words in two sentences, found by `older-anchors.test.tsx`), and a
+    whole side would lose WP-20's case of words moved to a new paragraph.
+  - **An element's quote takes its own surroundings.** Earlier writers took the prefix and suffix
+    from the words' first place in the page, another element's when the words repeat; that is also
+    why an older click anchor needs its words to stand once in the page.
+  - **Placed elements are observed by their border box.** `track.test.tsx` found that a
+    ResizeObserver on the content box misses an element whose padding grows.
+  - **A restored share is a new share row.** The ended one stops with `restart` and the new one
+    records the share it continues; the new link's expiry is set to the ended one's exactly (minting
+    by a remaining lifetime overshot it by a millisecond, found by `share.test.ts`).
+  - **The size budget.** The lazily loaded review agent counts with `@mostra/react`'s entry (D183
+    item 16): 75 → 77 kB with Zod, 52 → 54 kB without (D194 item 9).
+
+## What was built
+
+| Part | Where | What it does |
+|---|---|---|
+| The page's text, once per change | `packages/react/src/review/text.ts` | One read of the page's text per change of it (`childList`, `characterData`), shared by every anchor: no whitespace, one start offset per text node, a character's place found by reading its node alone; pending observer records taken on every read; `reviewWork` counts reads, resolves and searches |
+| The tracker | `packages/react/src/review/agent.ts` (`trackAnchors`) | An anchor is looked for when tracking starts and again only when the text changes; a miss stays a miss until then; scroll and resize re-read the boxes of places found (an element, or words' range); attributes, loads, fonts, transitions and placed elements' border boxes re-read them and look again for places found hidden; no timer |
+| Selected words | `anchors.ts` (`describeSelection`, `quoteOfRange`, `surroundingsOf`) | The quote, prefix and suffix read from around the selection, exactly as 1.0.1's whole-page fold gave them; the Comment button offered as the pointer comes up (`watchSelections`), the 150 ms settle kept for selections made without a pointer |
+| Older anchors | `anchors.ts` (`olderFormat`, `quotePlaces`, `agreeing`, `findQuote`, `selectionRange`) | `format: 2` on every new anchor (and the shell's and an opaque frame's); no format, context or stable: placed only where the words stand once with all their surrounding text, never by path or box; repeated words need half a side of agreement; an element's quote takes its own surroundings |
+| The anchor's format | `packages/protocol/src/review.ts` (`ReviewAnchor.format`), its schemas, the crate's wire types | An optional integer; later formats pass through |
+| The thread line | `packages/shell/src/review.tsx`, `words.ts` (`notFound`) | "Its place wasn't found on this version of the page." (and "; the picture shows where it was." beside a picture) where the page reports no place and there is no tab or section to show; no Show for that thread |
+| Restarts and re-shares | `packages/runtime/src/share/index.ts` (`reshare`, `handOver`), `share/people.ts` | A quick-tunnel share set up again at a restart, its link bound to the person; returned by the next share once; a later share continuing an ended link's person under `continuable()`'s conditions, else naming each earlier person out of sight |
+| Warnings | `packages/protocol/src/diagnostics/codes/share.ts`, `docs/reference/errors/` | `MOSTRA_SHARE_VISITOR_CONTINUED`, `MOSTRA_SHARE_VISITOR_HIDDEN` (warnings, `host`) |
+| Tests | `packages/react/test/browser/track.test.tsx`, `selection.test.tsx`, `older-anchors.test.tsx`, `anchors.test.tsx`; `tests/e2e/specs/review-long.spec.ts` (fixture `review-long`), `review-tabs.spec.ts` (fixture `review-stable`); `packages/runtime/test/integration/share.test.ts` | The budget counted, selections against 1.0.1's algorithm, 0.23.0's own anchors, the CPU at rest and the Comment button in Chromium, a pin kept across a version that adds a tab and a component, restarts and re-shares through a real daemon |
+| Seeds | `packages/runtime/scripts/prove-seeds.ts` (`--only MT-12`) | 18, each red when planted and green when restored; WP-20's and MT-09's four review seeds re-anchored |
+| Notes and docs | `docs/releases/1.0.2.md`, three changesets, `skills/mostra/references/sharing.md`, `apps/docs/.../share-outside.md`, FAILURE_MODEL, INTERFACES, VERIFIED_FACTS, D194 items 6 to 10, both packages' `AGENTS.md` | |
+
+## Evidence
+
+MT-12 owns no requirement (D152): one row per item of its scope, each checked through the real
+interface (a real browser, the real gateway, shell and daemon, the published package). Its checks
+extend RV-02 and RV-04 (the review layer) and HY-05 (public shares). Seeds: `node
+packages/runtime/scripts/prove-seeds.ts --only MT-12`, 18 red when planted and green when restored
+(2026-12-10; the three end-to-end ones with `MOSTRA_E2E_BROWSER=chromium`); WP-20's and MT-09's
+four review seeds re-anchored and proved again.
+
+**The numbers of D194 item 1** (`review-long.spec.ts`, Chromium; this Mac, load average 13 to 17
+from other sessions; `numbers.json` in the test's output):
+
+| | 1.0.1's review code | 1.0.2's |
+|---|---|---|
+| Renderer CPU at rest, 10 s, 20 comments, words on the page | 0.9% | under 1% (3.3% in a run measured before the panel's 20 pictures had drawn; the spec now waits 3 s) |
+| Renderer CPU at rest, 10 s, 8 of the 20 passages changed | 80% (main thread 100% busy) | 0.4% (main thread 0.5%) |
+| A trivial script call into the frame, 8 changed | 172 s | 0.1 s |
+| The shell ready after a reload, 8 changed | 23 s | 1.4 to 2 s |
+| The Comment button after the pointer comes up, CPU slowed 4 times | never (the page was frozen; the test timed out) | 70, 88, 168 ms (worst of 3: 168 on a loaded machine) |
+
+| Item | State | Check | Command | Result |
+|---|---|---|---|---|
+| No work at rest on long pages (#392, D194 item 1) | validated | The tracker on a 300,000-character page with 20 selection anchors, 8 words gone: one read of the text and 20 resolves when tracking starts, then 5 s at rest with no read, resolve, search or report; scroll and an attribute change re-read boxes with no search; a text change is one read and one resolve per anchor and finds a miss again; a pin follows an element whose border box grows and, through its `load`, an image above it, with no timer | `vitest run --project browser test/browser/track.test.tsx` in `packages/react`; seeds `#392:` (7) | 3 of 3; 7 seeds red, then green |
+| Selections read from around them (D194 item 1) | validated | 1,000 random selections (40 seeded pages of blocks, inline elements, scripts, styles and every kind of whitespace, boundaries at nodes and elements) give the quote, prefix and suffix 1.0.1's whole-page fold gave; on a 2,000-paragraph page a selection reads none of the page's whole text | `vitest run --project browser test/browser/selection.test.tsx`; seed `#392: selecting words…` | 2 of 2 (1,000 compared); seed red, then green |
+| The renderer idle and the Comment button prompt, end to end (D194 item 1) | validated | The real daemon, gateway and shell in Chromium: 20 comments by selection, their pictures taken, 10 s at rest; the page published again with 8 passages changed, reloaded, 10 s at rest; a script call; the button three times with the CPU slowed four times; under 5% on Linux CI (`process.platform === "linux"`) | `MOSTRA_E2E_BROWSER=chromium npx playwright test specs/review-long.spec.ts` (`MOSTRA_E2E_MEASURE=1` holds the bound on macOS) | green; the numbers above. Before: red at 80% CPU (the old dist checked out and built) |
+| Older comments never pinned elsewhere (D194 items 2, 6, 7) | validated | 0.23.0's own anchors (made by its `anchors.ts` on a Base UI-like tabbed page, recorded in the test) resolved with each of four tabs shown: each lands only on its own place or nowhere (1.0.1 put three on other tabs' words); a structural path through another tab's `Yes` is ignored; a 1.0.2 anchor whose `format` was dropped never lands on a question's `Yes`; a new anchor keeps its pin through an edit 50 characters away and takes none when its sentence is gone and its words stand in two other places; a click anchor's quote takes its own surroundings | `vitest run --project browser test/browser/older-anchors.test.tsx test/browser/anchors.test.tsx`; seeds `D194 item 2:` (5) | 15 of 15; 5 seeds red, then green |
+| "Its place wasn't found" (D194 item 7) | validated | End to end: after the page is published again with 8 passages changed, those 8 cards (and only those) say "Its place wasn't found on this version of the page; the picture shows where it was." and show their number without a Show button | `review-long.spec.ts` (Chromium); seed `a thread whose place isn't found says nothing of it` | green; seed red, then green |
+| Stable anchors across versions (D194 item 3) | validated | End to end in Chromium, Firefox and WebKit: words selected in "Round 1", the page published again with a tab before it and a component above the paragraph; after a reload the one pin stands on the same words and the card says nothing of a lost place; `review-tabs` (#250, #257) still green | `MOSTRA_E2E_BROWSER=<engine> npx playwright test specs/review-tabs.spec.ts specs/review.spec.ts specs/review-surfaces.spec.ts`; seed `D194 item 3:` | 11 of 11 in each engine; seed (a tab found by its place) red, then green |
+| A restart keeps the person (#394, D194 items 4, 8) | validated | Through a real daemon and the test tunnels: a person writes an answer on a public link; the daemon restarts; the ended share stops with `restart`, a new one serves at a new address no later than the old expiry; the next share returns it with `MOSTRA_SHARE_VISITOR_CONTINUED` and opens the person's draft; a further share is a new person, with no warning of its own. A link whose tunnel dies is continued by the next share; after its owner stops it, the next share is a new person and names `--viewer link:<token>` in `MOSTRA_SHARE_VISITOR_HIDDEN`, which gives the person their answer back; of two people's ended links none is continued and both are named | `vitest run test/integration/share.test.ts` in `packages/runtime`; seeds `#394:` (4) | 29 of 29; 4 seeds red, then green |
+| The surface stays additive (D194 item 9) | validated | `ReviewAnchor.format` (optional) and two warning codes in the API report, each with a changeset; schemas and the crate's wire types regenerated; the review agent's budget 77 / 54 kB | `pnpm check --job api --job build --job docs`; `cargo run -p mostra-host-codegen -- write` | green |
+| Mostra 1.0.2 (D194 items 5, 9, 10) | unverified | The notes and changesets; the release after acceptance | `docs/releases/1.0.2.md` | waits for acceptance |
+| Static gates and CI | validated | The branch's static jobs locally; the pull request's `ci:full` run | `pnpm check --job format-lint --job types --job build --job boundaries --job api --job docs --job licenses --job advisories` | all eight green, 2026-12-10; CI below |
