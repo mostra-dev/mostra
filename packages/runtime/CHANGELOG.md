@@ -1,5 +1,15 @@
 # @mostra/runtime
 
+## 1.0.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/mcp@1.0.1
+  - @mostra/protocol@1.0.1
+  - @mostra/themes@1.0.1
+  - @mostra/plugin-mcp-app@1.0.1
+
 ## 1.0.0
 
 ### Patch Changes

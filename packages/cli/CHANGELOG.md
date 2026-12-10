@@ -1,5 +1,15 @@
 # @mostra/cli
 
+## 1.0.1
+
+### Patch Changes
+
+- [#389](https://github.com/mostra-dev/mostra/pull/389) [`d8b963f`](https://github.com/mostra-dev/mostra/commit/d8b963ff90e596497c11a3cb12301b2680f49db2) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Anonymous CLI usage data now works in release builds. Earlier releases were built without the telemetry endpoint and sent nothing. The standalone `mostra` CLI sends the anonymous events listed at https://docs.mostradev.com/telemetry. It prints a notice once before it sends anything; in the EU, the EEA, the UK, Switzerland and nearby countries, and when the time zone is UTC or unknown, it asks first and sends nothing until you say yes. Turn it off with `mostra telemetry off`, `MOSTRA_TELEMETRY=0` or `DO_NOT_TRACK=1`. Embedded use never sends anything: the SDK, the Rust crate, an instance a host starts, and `mostra mcp --embedded`, as harness plugins start it.
+- Updated dependencies []:
+  - @mostra/mcp@1.0.1
+  - @mostra/protocol@1.0.1
+  - @mostra/sdk@1.0.1
+
 ## 1.0.0
 
 ### Major Changes
