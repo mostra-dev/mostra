@@ -80,7 +80,7 @@ evidence table has one row per item of its scope, and the checks it adds extend 
 | Restarts and re-shares | `packages/runtime/src/share/index.ts` (`reshare`, `handOver`), `share/people.ts` | A quick-tunnel share set up again at a restart, its link bound to the person; returned by the next share once; a later share continuing an ended link's person under `continuable()`'s conditions, else naming each earlier person out of sight |
 | Warnings | `packages/protocol/src/diagnostics/codes/share.ts`, `docs/reference/errors/` | `MOSTRA_SHARE_VISITOR_CONTINUED`, `MOSTRA_SHARE_VISITOR_HIDDEN` (warnings, `host`) |
 | Tests | `packages/react/test/browser/track.test.tsx`, `selection.test.tsx`, `older-anchors.test.tsx`, `anchors.test.tsx`; `tests/e2e/specs/review-long.spec.ts` (fixture `review-long`), `review-tabs.spec.ts` (fixture `review-stable`); `packages/runtime/test/integration/share.test.ts` | The budget counted, selections against 1.0.1's algorithm, 0.23.0's own anchors, the CPU at rest and the Comment button in Chromium, a pin kept across a version that adds a tab and a component, restarts and re-shares through a real daemon |
-| Seeds | `packages/runtime/scripts/prove-seeds.ts` (`--only MT-12`) | 20, each red when planted and green when restored; WP-20's and MT-09's four review seeds re-anchored |
+| Seeds | `packages/runtime/scripts/prove-seeds.ts` (`--only MT-12`) | 28, each red when planted and green when restored; WP-20's and MT-09's four review seeds re-anchored |
 | Notes and docs | `docs/releases/1.0.2.md`, three changesets, `skills/mostra/references/sharing.md`, `apps/docs/.../share-outside.md`, FAILURE_MODEL, INTERFACES, VERIFIED_FACTS, D194 items 6 to 10, both packages' `AGENTS.md` | |
 
 ## Evidence
@@ -88,8 +88,8 @@ evidence table has one row per item of its scope, and the checks it adds extend 
 MT-12 owns no requirement (D152): one row per item of its scope, each checked through the real
 interface (a real browser, the real gateway, shell and daemon, the published package). Its checks
 extend RV-02 and RV-04 (the review layer) and HY-05 (public shares). Seeds: `node
-packages/runtime/scripts/prove-seeds.ts --only MT-12`, 20 red when planted and green when restored
-(2026-12-10, the last run on `7ba99a43`; the three end-to-end ones with `MOSTRA_E2E_BROWSER=chromium`); WP-20's and MT-09's
+packages/runtime/scripts/prove-seeds.ts --only MT-12`, 28 red when planted and green when restored
+(2026-12-10 and, for the review's eight, 2026-12-11; the three end-to-end ones with `MOSTRA_E2E_BROWSER=chromium`); WP-20's and MT-09's
 four review seeds re-anchored and proved again.
 
 **The numbers of D194 item 1** (`review-long.spec.ts`, Chromium; this Mac, load average 13 to 17
@@ -128,7 +128,20 @@ from other sessions; `numbers.json` in the test's output):
   - a place in a tab switched by attributes alone kept its pin (`track.test.tsx`);
   - the conformance kit's viewer writing its anchor without `format`, so its crop found no place
     (`ports.capture`, standalone).
-- **Claude Opus 5.5** (D172 item 0): waits for the maintainer, on #405.
+- **Claude Opus 5.5** (D172 item 0), run by the maintainer and posted on #405 (2026-12-11T00:09Z):
+  seven findings, four important, one older than MT-12, two nits. Each is fixed with a test red on
+  the code the review read, and a seed (`prove-seeds.ts --only MT-12 --name "#405 review"`, all
+  red when planted and green when restored):
+
+| # | Finding | What was done | Check |
+|---|---|---|---|
+| 1 | Important: a link a restart set up again is never continued when it ends too: the ended one, recorded as stopping after its successor started, stays "waiting" beside it | A link another share's plan continues no longer waits (`continuable`) | `share.test.ts` "… finding 1": restart, the restored link's tunnel dies, the next share continues the person with their answer |
+| 2 | Important: words drawn in upper case (`text-transform`) or after a hidden child lose their pin: the quote came from `innerText`, the reader compared the text nodes | The quote is read from the element's text nodes, as the reader reads the page; the page's text and quotes are compared without case (lower case kept character for character, so offsets hold), so quotes written in upper case before 1.0.2 match | `review-405.test.tsx` "finding 2" (a new quote reads "Plan summary"; an older "PLAN SUMMARY" is placed); two seeds |
+| 3 | Important: an element with no text hidden when tracking starts never gets its pin when shown, until the text changes | A review ID, field or path naming an element hidden now gives a hidden place, which an attribute's change looks for again | "finding 3": a field in a `hidden` section, shown by the attribute alone |
+| 4 | Important: a hidden copy of the words wins over the shown one | A shown place wins; a hidden one only when none is shown | "finding 4": a menu for phones hidden before the one shown |
+| 5 | Older than MT-12: a served frame that finds no words falls back to the stored box | No box when the frame answered no place, unless the anchor names nothing (as on the page) | "finding 5", with an unanswering frame keeping its box as the control |
+| 6 | Nit: a quote cut at 160 characters took its suffix from after the whole element | The suffix is read from after the cut | "finding 6": a long first paragraph whose first words repeat later |
+| 7 | Nit: a plain share could be handed a link set up again from a view-only one | Handed over only when it carries every scope | `share.test.ts` "… finding 7" |
 - **Copilot:** none requested (its quota, as on earlier packages).
 
 ## Untested boundaries
