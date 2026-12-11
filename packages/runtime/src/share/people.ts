@@ -17,6 +17,7 @@ export type CurrentToken = (tokenId: string) => string;
 interface ShareRow {
   readonly id: string;
   readonly token_id: string;
+  readonly plan_json: string;
   readonly started_at: string;
   readonly stopped_at: string | null;
   readonly stop_reason: string | null;
@@ -60,14 +61,22 @@ export function continuable(
   current: CurrentToken,
 ): { readonly shareId: string; readonly viewerId: string; readonly reason: string } | undefined {
   const shares = db.all<ShareRow>(
-    `SELECT id, token_id, started_at, stopped_at, stop_reason, expires_at FROM share
+    `SELECT id, token_id, plan_json, started_at, stopped_at, stop_reason, expires_at FROM share
        WHERE artifact_id = ? AND ${PUBLIC} ORDER BY started_at DESC, id DESC`,
     artifactId,
   );
   const latest = shares[0];
   if (!latest) return undefined;
+  // A link a restart set up again is continued already: by the share that names it in its plan,
+  // recorded before it stopped. Only the last of such a line can wait to be continued.
+  const continued = new Set(
+    shares
+      .map((share) => (JSON.parse(share.plan_json) as { continues?: string }).continues)
+      .filter((id): id is string => id !== undefined),
+  );
   const waiting = shares.filter(
     (share) =>
+      !continued.has(share.id) &&
       share.stopped_at !== null &&
       (share.stop_reason === "restart" || share.stop_reason === "tunnel") &&
       (share.expires_at === null || Date.parse(share.expires_at) > now) &&

@@ -852,6 +852,91 @@ describe("a person keeps their page across a restart (#394, D194 item 4)", () =>
     }
   }, 180_000);
 
+  it("continues the person of a link a restart set up again, when that one ends too (review of #405, finding 1)", async () => {
+    const gateway = new GatewayHome();
+    await gateway.start({ env: { MOSTRA_TEST_TUNNELS: TUNNELS } });
+    try {
+      const receipt = await gateway.publish("single-tsx", "page.tsx");
+      const shared = await share(gateway, receipt.artifactId, { via: "cloudflare", ttl: "1d" });
+      const visitor = new Browser();
+      const opened = await openLink(visitor, shared.url);
+      expect((await write(visitor, opened, "Phone visitor")).status).toBe(200);
+      await gateway.stop();
+      await gateway.start({ env: { MOSTRA_TEST_TUNNELS: TUNNELS } });
+      let restored: ShareResult | undefined;
+      await eventually(async () => {
+        const all = ok<{ shares: ShareResult[] }>(
+          await gateway.client.call("share/list", { all: true }),
+        ).shares;
+        restored = all.find((one) => one.state === "active" && one.shareId !== shared.shareId);
+        return (
+          all.find((one) => one.shareId === shared.shareId)?.stopReason === "restart" &&
+          restored !== undefined
+        );
+      }, 60_000);
+      // The link set up again is handed over and opened by its person, then its tunnel dies.
+      const handed = await share(gateway, receipt.artifactId, { via: "cloudflare" });
+      expect(handed.shareId).toBe(restored?.shareId);
+      const again = new Browser();
+      await openLink(again, handed.url);
+      const tunnels = ok<{ processes: { kind: string; pid: number }[] }>(
+        await gateway.client.call("instance/status", {}),
+      ).processes.filter((child) => child.kind === "tunnel-cloudflare");
+      for (const tunnel of tunnels) process.kill(tunnel.pid, "SIGKILL");
+      await eventually(async () => {
+        const all = ok<{ shares: ShareResult[] }>(
+          await gateway.client.call("share/list", { all: true }),
+        ).shares;
+        return all.find((one) => one.shareId === restored?.shareId)?.stopReason === "tunnel";
+      }, 30_000);
+      // The ended link the restart replaced waits for nothing: the next share continues the
+      // person of the line's last link, with their answer.
+      const next = await share(gateway, receipt.artifactId, { via: "cloudflare" });
+      const codes = ((next as Warned).warnings ?? []).map((warning) => warning.code);
+      expect(codes).toContain("MOSTRA_SHARE_VISITOR_CONTINUED");
+      expect(codes).not.toContain("MOSTRA_SHARE_VISITOR_HIDDEN");
+      const third = new Browser();
+      expect(await draftThrough(third, await openLink(third, next.url))).toContain("Phone visitor");
+    } finally {
+      await gateway.stop();
+    }
+  }, 180_000);
+
+  it("never hands a link set up again with fewer scopes to a share asking for none (review of #405, finding 7)", async () => {
+    const gateway = new GatewayHome();
+    await gateway.start({ env: { MOSTRA_TEST_TUNNELS: TUNNELS } });
+    try {
+      const receipt = await gateway.publish("single-tsx", "page.tsx");
+      const shared = await share(gateway, receipt.artifactId, {
+        via: "cloudflare",
+        ttl: "1d",
+        scopes: ["view"],
+      });
+      await openLink(new Browser(), shared.url);
+      await gateway.stop();
+      await gateway.start({ env: { MOSTRA_TEST_TUNNELS: TUNNELS } });
+      let restored: ShareResult | undefined;
+      await eventually(async () => {
+        const all = ok<{ shares: ShareResult[] }>(
+          await gateway.client.call("share/list", { all: true }),
+        ).shares;
+        restored = all.find((one) => one.state === "active" && one.shareId !== shared.shareId);
+        return (
+          all.find((one) => one.shareId === shared.shareId)?.stopReason === "restart" &&
+          restored !== undefined
+        );
+      }, 60_000);
+      // A plain share asks for every scope: the view-only link set up again isn't it.
+      const plain = await share(gateway, receipt.artifactId, { via: "cloudflare" });
+      expect(plain.shareId).not.toBe(restored?.shareId);
+      expect(((plain as Warned).warnings ?? []).map((warning) => warning.code)).not.toContain(
+        "MOSTRA_SHARE_VISITOR_CONTINUED",
+      );
+    } finally {
+      await gateway.stop();
+    }
+  }, 180_000);
+
   it("continues a link whose tunnel ended, and warns before a stopped link's person is left out of sight", async () => {
     const gateway = new GatewayHome();
     await gateway.start({ env: { MOSTRA_TEST_TUNNELS: TUNNELS } });

@@ -1410,6 +1410,22 @@ const SEEDS: readonly Seed[] = [
   },
   {
     requirement: "MT-12",
+    name: "#394: a link a restart set up again waits beside its successor (review of #405, 1)",
+    file: "src/share/people.ts",
+    from: "      !continued.has(share.id) &&",
+    to: "",
+    check: integration("share.test.ts", "finding 1"),
+  },
+  {
+    requirement: "MT-12",
+    name: "#394: a view-only link set up again is handed to a plain share (review of #405, 7)",
+    file: "src/share/index.ts",
+    from: "    const scopes = capabilities.grant(capabilities.current(found.token_id))?.scopes ?? [];",
+    to: "    const scopes = ALL_SCOPES;",
+    check: integration("share.test.ts", "finding 7"),
+  },
+  {
+    requirement: "MT-12",
     name: "#394: a link several people opened continues the last of them",
     file: "src/share/people.ts",
     from: "  return openers.length === 1 ? openers[0]?.viewer_id : undefined;",

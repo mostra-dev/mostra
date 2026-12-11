@@ -27,6 +27,7 @@
  */
 import { delimiter, join } from "node:path";
 import {
+  ALL_SCOPES,
   type ArtifactDetail,
   type ArtifactRef,
   createDiagnostic,
@@ -838,6 +839,15 @@ export function createShares(options: SharesOptions): Shares {
     );
     if (restored.length !== 1) return undefined;
     const found = restored[0] as ShareRow;
+    // Nor anything less than a request naming no scopes gets: a link set up again from a view-only
+    // one isn't handed to a plain share, whose link may answer (review of #405, finding 7).
+    const scopes = capabilities.grant(capabilities.current(found.token_id))?.scopes ?? [];
+    if (
+      scopes.length !== ALL_SCOPES.length ||
+      !ALL_SCOPES.every((scope) => scopes.includes(scope))
+    ) {
+      return undefined;
+    }
     const { restored: _restored, ...plan } = JSON.parse(found.plan_json) as Plan;
     ledger.write((db) => {
       db.run("UPDATE share SET plan_json = ? WHERE id = ?", JSON.stringify(plan), found.id);
