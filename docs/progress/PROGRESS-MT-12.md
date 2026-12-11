@@ -1,6 +1,11 @@
-# MT-12 progress: Mostra 1.0.2
+# MT-12 progress: Mostra 1.0.2 and 1.0.3
 
-**Status:** In progress. A maintenance unit (D152, D194) from the `main` that includes 1.0.1 (MT-11,
+**Status:** Done. Accepted by Mirza after his Claude Opus 5.5 review of #405, whose seven findings
+were fixed (2026-12-11: "After assessing && addressing it all, feel free to close MT-12 out
+robustly and rigorously -- you have my approval"); merged as `9179b0a6` (#405) and released as
+Mostra 1.0.2 (#410, `57bd2632`); the outside check of 1.0.2 with a real tunnel found #394's main
+case unmet, fixed by #416 (`ffe2f142`, self-reviewed, M145) and released as Mostra 1.0.3 (#418,
+`d7aa5a24`), checked from outside. A maintenance unit (D152, D194) from the `main` that includes 1.0.1 (MT-11,
 D193) ([specification](../design/work-packages/MT-12.md)). It owns no requirement of its own: its
 evidence table has one row per item of its scope, and the checks it adds extend their owners' rows
 (RV-02 and RV-04, the review layer; HY-04 and HY-05, sharing). Its scope is the GitHub milestone
@@ -29,7 +34,19 @@ evidence table has one row per item of its scope, and the checks it adds extend 
   thread; quick-tunnel shares set up again at a restart as the same person, a later share
   continuing an ended link's person only under five conditions, two warning codes in his words; the
   amendment that 1.0.2 may add warning codes and optional fields; the notes with two more lines.
+- **M144** (2026-12-11T05:41Z), D194 item 11: 1.0.2 released with `demos.spec.ts` marked to fix
+  on Windows arm64 alone (#411), every demo build failing there on GitHub's image 20261207 and
+  passing on 20261127; the cause and the fix are MT-13's.
+- **M145** (2026-12-11T16:43Z), D194 item 12: #416 self-reviewed in place of a model review, the
+  change being small, and 1.0.3 released.
 - **Inside the unit:**
+  - **`test.fixme`, not an expected failure** (M144). Runners still get either image, and an
+    expected failure goes red on the older one; the mark skips the two demo suites on win32-arm64
+    alone, citing #411.
+  - **A release that a transparency-log outage interrupts is finished, never rebuilt.** Sigstore's
+    Rekor v1 refused some writes on 2026-12-11 (its storage limit); 1.0.2's publish job was re-run
+    six times by the playbook's step 6, each from the release's own tag and archives, npm's count
+    of 1.0.2 growing until all 15 packages were out.
   - **The page's text without whitespace.** The shared text index keeps every character but
     whitespace, and quotes are compared without theirs: an element's quote was read through
     `innerText`, which puts a break between blocks that `textContent` runs together ("Question 3
@@ -52,9 +69,14 @@ evidence table has one row per item of its scope, and the checks it adds extend 
     millisecond: about one restart in four left the person with no link (found by looping
     `share.test.ts` with the supervisor logs kept; 10 of 10 runs clean after the fix, and the test
     now asserts no try failed).
-  - **A hand-over gives nothing more than asked.** The link a restart set up again is returned only
-    to a share naming no `scopes` or `ttl`: a request for a view-only link must never get back one
-    that can answer.
+  - **A hand-over gives nothing more than asked, and the person back to every share that asks
+    nothing narrower** (1.0.3, M145). 1.0.2 returned the link a restart set up again only to a
+    share naming no `scopes` or `ttl`, so a share with `--ttl`, how most are made, was a stranger:
+    the real-tunnel check found it. From 1.0.3 a share naming no scopes gets the person back when
+    that link has every scope, as the link itself when it asks nothing else, else as a link of its
+    own lifetime or tunnel bound to them, the unused link stopping (`stopped`, best effort: the
+    share asked for is already the answer); a request for a view-only link still never gets back
+    one that can answer.
   - **A link several people opened has no person to continue.** Where a host's identity port names
     each opener, several people may open one link (a bearer token); `personOf` answers no one then
     (`share-people.test.ts`).
@@ -80,7 +102,7 @@ evidence table has one row per item of its scope, and the checks it adds extend 
 | Restarts and re-shares | `packages/runtime/src/share/index.ts` (`reshare`, `handOver`), `share/people.ts` | A quick-tunnel share set up again at a restart, its link bound to the person; returned by the next share once; a later share continuing an ended link's person under `continuable()`'s conditions, else naming each earlier person out of sight |
 | Warnings | `packages/protocol/src/diagnostics/codes/share.ts`, `docs/reference/errors/` | `MOSTRA_SHARE_VISITOR_CONTINUED`, `MOSTRA_SHARE_VISITOR_HIDDEN` (warnings, `host`) |
 | Tests | `packages/react/test/browser/track.test.tsx`, `selection.test.tsx`, `older-anchors.test.tsx`, `anchors.test.tsx`; `tests/e2e/specs/review-long.spec.ts` (fixture `review-long`), `review-tabs.spec.ts` (fixture `review-stable`); `packages/runtime/test/integration/share.test.ts` | The budget counted, selections against 1.0.1's algorithm, 0.23.0's own anchors, the CPU at rest and the Comment button in Chromium, a pin kept across a version that adds a tab and a component, restarts and re-shares through a real daemon |
-| Seeds | `packages/runtime/scripts/prove-seeds.ts` (`--only MT-12`) | 28, each red when planted and green when restored; WP-20's and MT-09's four review seeds re-anchored |
+| Seeds | `packages/runtime/scripts/prove-seeds.ts` (`--only MT-12`) | 29, each red when planted and green when restored; WP-20's and MT-09's four review seeds re-anchored |
 | Notes and docs | `docs/releases/1.0.2.md`, three changesets, `skills/mostra/references/sharing.md`, `apps/docs/.../share-outside.md`, FAILURE_MODEL, INTERFACES, VERIFIED_FACTS, D194 items 6 to 10, both packages' `AGENTS.md` | |
 
 ## Evidence
@@ -88,7 +110,7 @@ evidence table has one row per item of its scope, and the checks it adds extend 
 MT-12 owns no requirement (D152): one row per item of its scope, each checked through the real
 interface (a real browser, the real gateway, shell and daemon, the published package). Its checks
 extend RV-02 and RV-04 (the review layer) and HY-05 (public shares). Seeds: `node
-packages/runtime/scripts/prove-seeds.ts --only MT-12`, 28 red when planted and green when restored
+packages/runtime/scripts/prove-seeds.ts --only MT-12`, 29 red when planted and green when restored
 (2026-12-10 and, for the review's eight, 2026-12-11; the three end-to-end ones with `MOSTRA_E2E_BROWSER=chromium`); WP-20's and MT-09's
 four review seeds re-anchored and proved again.
 
@@ -111,10 +133,11 @@ from other sessions; `numbers.json` in the test's output):
 | Older comments never pinned elsewhere (D194 items 2, 6, 7) | validated | 0.23.0's own anchors (made by its `anchors.ts` on a Base UI-like tabbed page, recorded in the test) resolved with each of four tabs shown: each lands only on its own place or nowhere (1.0.1 put three on other tabs' words); a structural path through another tab's `Yes` is ignored; a 1.0.2 anchor whose `format` was dropped never lands on a question's `Yes`; a new anchor keeps its pin through an edit 50 characters away and takes none when its sentence is gone and its words stand in two other places; a click anchor's quote takes its own surroundings | `vitest run --project browser test/browser/older-anchors.test.tsx test/browser/anchors.test.tsx`; seeds `D194 item 2:` (5) | 15 of 15; 5 seeds red, then green |
 | "Its place wasn't found" (D194 item 7) | validated | End to end: after the page is published again with 8 passages changed, those 8 cards (and only those) say "Its place wasn't found on this version of the page; the picture shows where it was." and show their number without a Show button | `review-long.spec.ts` (Chromium); seed `a thread whose place isn't found says nothing of it` | green; seed red, then green |
 | Stable anchors across versions (D194 item 3) | validated | End to end in Chromium, Firefox and WebKit: words selected in "Round 1", the page published again with a tab before it and a component above the paragraph; after a reload the one pin stands on the same words and the card says nothing of a lost place; `review-tabs` (#250, #257) still green | `MOSTRA_E2E_BROWSER=<engine> npx playwright test specs/review-tabs.spec.ts specs/review.spec.ts specs/review-surfaces.spec.ts`; seed `D194 item 3:` | 11 of 11 in each engine; seed (a tab found by its place) red, then green |
-| A restart keeps the person (#394, D194 items 4, 8) | validated | Through a real daemon and the test tunnels: a person writes an answer on a public link; the daemon restarts; the ended share stops with `restart`, a new one serves at a new address no later than the old expiry; the next share returns it with `MOSTRA_SHARE_VISITOR_CONTINUED` and opens the person's draft; a further share is a new person, with no warning of its own. A link whose tunnel dies is continued by the next share; after its owner stops it, the next share is a new person and names `--viewer link:<token>` in `MOSTRA_SHARE_VISITOR_HIDDEN`, which gives the person their answer back; of two people's ended links none is continued and both are named | `vitest run test/integration/share.test.ts` in `packages/runtime`, the restart test ten times in a row with no failed try; `vitest run --project unit test/unit/share-people.test.ts`; seeds `#394:` (5) | 29 of 29, 10 of 10, 1 of 1; 5 seeds red, then green |
+| A restart keeps the person (#394, D194 items 4, 8, 12) | verified | Through a real daemon and the test tunnels: a person writes an answer on a public link; the daemon restarts; the ended share stops with `restart`, a new one serves at a new address no later than the old expiry; the next share returns it with `MOSTRA_SHARE_VISITOR_CONTINUED` and opens the person's draft, and a share asking for its own lifetime gets a link of that lifetime bound to them (1.0.3), the unused one stopping; a further share is a new person, with no warning of its own. A link whose tunnel dies is continued by the next share; after its owner stops it, the next share is a new person and names `--viewer link:<token>` in `MOSTRA_SHARE_VISITOR_HIDDEN`, which gives the person their answer back; of two people's ended links none is continued and both are named. **External** (2026-12-11, the published packages on a clean home, `cloudflared` 2026.10.3): on 1.0.2 the restored link at its new address held the visitor's answer, but `share --ttl 1h` after the restart gave a stranger's link (#394 reopened); on 1.0.3, `share --ttl 2h` after the restart gave a link of two hours, `MOSTRA_SHARE_VISITOR_CONTINUED`, and the visitor's "Written before the restart.", the restored link stopping | `vitest run test/integration/share.test.ts` in `packages/runtime`, the restart test ten times in a row with no failed try; `vitest run --project unit test/unit/share-people.test.ts`; seeds `#394:` (6); the session's `realtunnel.mjs` (`npx -y @mostra/cli@<version>` share, `daemon restart`, share, a Playwright browser at each link) | 33 of 33, 10 of 10, 1 of 1; 6 seeds red, then green; 1.0.2: draft kept, re-share a stranger; 1.0.3: draft kept through the re-share |
 | The surface stays additive (D194 item 9) | validated | `ReviewAnchor.format` (optional) and two warning codes in the API report, each with a changeset; schemas and the crate's wire types regenerated; the review agent's budget 77 / 54 kB | `pnpm check --job api --job build --job docs`; `cargo run -p mostra-host-codegen -- write` | green |
-| Mostra 1.0.2 (D194 items 5, 9, 10) | unverified | The notes and changesets; the release after acceptance | `docs/releases/1.0.2.md` | waits for acceptance |
-| Static gates and CI | validated | The branch's static jobs locally; the pull request's `ci:full` run on `23acba88` (the branch with `main`'s #406 merged): every leg on Linux, macOS, Windows x64 and arm64, the six-platform release rehearsal, `review-long` on Linux Chromium under its CPU and work bounds | `pnpm check --job format-lint --job types --job build --job boundaries --job api --job docs --job licenses --job advisories`; run 48664863665 | all eight green, 2026-12-10; 100 jobs green and one failure, #280's live-burst flake on `unit (windows-arm64)` (in code MT-12 doesn't touch; sighting recorded), green when re-run; `ci-ok` and CodeQL pass |
+| Mostra 1.0.2 (D194 items 5, 9, 10, 11) | verified | **External** (docs/agents/release.md step 7, 2026-12-11): the release immutable and latest with 14 assets; `darwin-arm64` checks against `SHA256SUMS` and verifies online and offline against `mostra-1.0.2.intoto.jsonl` with `--cert-identity`; `v1.0.2` an annotated tag that `gitsign verify-tag` validates from a fresh clone; npm's 15 packages at 1.0.2 with SLSA provenance, but `@mostra/mcp@1.0.2` without npm's publish attestation (#415), so `npm audit signatures` fails with npm 11 and passes with npm 12; crates.io `mostra-host` 1.0.2, whose crate downloads the 1.0.2 bundle into a fresh cache and starts an instance; the plugin's tag, validated; the docs at 1.0.2 (`cli.md` as Markdown, `gallery.json`, an old diagnostics link redirecting); `npm create mostra@latest`, `verify` (`pass`) and `publish` on a clean home, the version built carrying `format:2` and no interval; telemetry on with the endpoint, off for `DO_NOT_TRACK=1` and `MOSTRA_TELEMETRY=0`, asking first in Europe/Berlin | `gh release view`; `shasum -c`; `gh attestation verify` (plain, `--bundle`); `gitsign verify-tag`; registry reads with a cache-busting query; `npx npm@11 audit signatures`, `npx npm@latest …`; a Rust program on `mostra-host = "=1.0.2"`; `git ls-remote`, `claude plugin validate`; `curl`; `npx -y @mostra/cli@1.0.2 …` | as written; release run 48745722160, its publish job finished on its sixth attempt through Sigstore's Rekor incident |
+| Mostra 1.0.3 (D194 item 12, #415) | verified | **External** (2026-12-11, Sigstore back to normal): the release immutable and latest with 14 assets, its archive and provenance verifying; `v1.0.3` validated by `gitsign verify-tag` (Git signature, Rekor entry, certificate claims); all 15 packages at 1.0.3 with both npm's publish attestation and the SLSA provenance, `@mostra/mcp` included; `npm audit signatures` passing with npm 11 and the latest (16 packages verified); crates.io `mostra-host` 1.0.3 starting an instance from a fresh cache; the plugin tagged and validated; the docs at 1.0.3 with the sharing how-to's new line; `npm create mostra@1.0.3`, `verify` (`pass`) and `publish` on a clean home; telemetry as for 1.0.2 | the same commands at 1.0.3; `/-/npm/v1/attestations/<package>@1.0.3` | as written; release run 48890225827 green in every job on its first attempt |
+| Static gates and CI | verified | The branches' static jobs locally; each pull request's `ci:full` run: every leg on Linux, macOS, Windows x64 and arm64 and the six-platform release rehearsal, `review-long` on Linux Chromium under its CPU and work bounds | `pnpm check --job format-lint --job types --job build --job boundaries --job api --job docs --job licenses --job advisories`; runs 48664863665 and 48693518590 (#405), 48703681563, 48723150329 and 48734588938 (#410), 48828673515 (#416), 48860655181 (#418) | green; every failure a known flake in code MT-12 doesn't touch, each recorded on its issue and green when re-run (#280, #275, #197, #363, #354, #277, and the private AJ-49 on macOS WebKit), or #411, the Windows arm64 image's demo builds (D194 item 11); `ci-ok` and CodeQL pass on every merged pull request |
 
 ## Reviews (D80, D172 item 0)
 
@@ -142,6 +165,11 @@ from other sessions; `numbers.json` in the test's output):
 | 5 | Older than MT-12: a served frame that finds no words falls back to the stored box | No box when the frame answered no place, unless the anchor names nothing (as on the page) | "finding 5", with an unanswering frame keeping its box as the control |
 | 6 | Nit: a quote cut at 160 characters took its suffix from after the whole element | The suffix is read from after the cut | "finding 6": a long first paragraph whose first words repeat later |
 | 7 | Nit: a plain share could be handed a link set up again from a view-only one | Handed over only when it carries every scope | `share.test.ts` "… finding 7" |
+- **#416's self-review** (M145, in place of a model review): the change reads the restored share
+  outside the ledger transaction that mints the new link, which is safe because every share start,
+  stop, restore and sweep runs one at a time (`serial`); a person no one can name (several opened
+  the link) gives a new person and the warning, as before; one finding fixed, the unused link's
+  stop made best effort so a tunnel that won't stop cleanly never fails the share already recorded.
 - **Copilot:** none requested (its quota, as on earlier packages).
 
 ## Untested boundaries
@@ -149,12 +177,68 @@ from other sessions; `numbers.json` in the test's output):
 - **The numbers on a real person's machine at four times slower:** measured on this Mac under load
   (load average 7 to 17 from other sessions) and asserted on CI's Linux Chromium; CI keeps the
   numbers only when the test fails.
-- **Real tunnels:** the restart and re-share checks use the runtime's test tunnels
-  (`MOSTRA_TEST_TUNNELS`); a real `cloudflared` after a real daemon restart is the release's
-  external check.
+- **Real tunnels elsewhere:** a real `cloudflared` after a real daemon restart was run on macOS
+  against both releases; Linux and Windows run the test tunnels (`MOSTRA_TEST_TUNNELS`), and a
+  phone on the new address isn't tried.
+- **Windows arm64's demos** (D194 item 11): `demos.spec.ts` doesn't run on win32-arm64 until
+  MT-13's fix of #411; the other five platforms and the release's smoke tests build demos.
 - **Comments made by 0.23.0 on Mirza's own pages:** checked with anchors 0.23.0's code wrote on a
   test page; his pages' threads are seen after the release, once republished.
 - **A restore that keeps failing:** its giving up after the recovery's tries (about 110 s) isn't
   run in a test; each failing try now leaves the ended share as it was.
 - **Firefox and WebKit's CPU at rest:** the long-page spec runs in Chromium only, whose DevTools
   measure the renderer; the other engines run the review suites' behaviour.
+
+## Deviations
+
+- **Beyond the specification, accepted:** the thread line and the anchor's `format` (M140, D194
+  items 6, 7); the two warning codes in a patch (D194 item 9); the review agent's size budget
+  (D194 item 9); the demo suites marked on Windows arm64 for 1.0.2 (M144, D194 item 11); 1.0.3
+  (M145, D194 item 12).
+- **The `test.fixme` mark went to `main` with the version pull request** (#410), not a pull
+  request of its own, so the release it held went out in one merge (M144).
+- **#394 shipped incomplete in 1.0.2.** A guard this session added in its own review (no hand-over
+  to a share naming a `ttl`) left the main case, a re-share with `--ttl`, a stranger; the test
+  tunnels' suite asked for no `ttl` on the re-share, and the outside check with a real tunnel
+  found it. Fixed in 1.0.3 with a test that names a `ttl`.
+- **#415 by a third party's outage:** `@mostra/mcp@1.0.2` can't be replaced; 1.0.3 publishes it
+  whole, and a publish job that refuses a package missing either attestation is MT-13's.
+- **One model review, not two:** #405 had Mirza's Claude Opus review; #416, small, was
+  self-reviewed (M145).
+
+## Issues filed and met
+
+- **Closed:** #392 and #394 (fixed, with evidence from the published releases), #415 (1.0.3).
+- **Filed for MT-13:** #411 (demo builds on the Windows 11 arm64 image 20261207) and #415's publish
+  check, both in MT-13's specification.
+- **Sightings recorded:** #280 (live burst's loop turns, Windows arm64, twice), #275 (Windows arm64
+  demos, before #411 was told apart), #197 (macOS `extensions` at its deadline), #363 (macOS
+  `remote`), #354 (`mostra dev`'s live producer on Windows arm64, its second), #277 (a gateway
+  spec on Linux WebKit), and the private AJ-49 on macOS WebKit; #210's starved macOS legs re-run.
+
+## Commits and publication
+
+- **#405** (`9179b0a6`): the unit, `4a041ca9..` its last commit, with `main` merged twice (#406,
+  #409). **#410** (`57bd2632`): Mostra 1.0.2, with the demos mark and M144. **#416** (`ffe2f142`):
+  the `--ttl` hand-over. **#418** (`d7aa5a24`): Mostra 1.0.3. This closeout lands through its own
+  pull request.
+- **Published:** [`v1.0.2`](https://github.com/mostra-dev/mostra/releases/tag/v1.0.2) (release run
+  48745722160, finished on its publish job's sixth attempt) and
+  [`v1.0.3`](https://github.com/mostra-dev/mostra/releases/tag/v1.0.3) (run 48890225827, green at
+  once): immutable, signed tags, npm's 15 packages with provenance, crates.io `mostra-host`, the
+  plugin's repository tagged, the server image, `docs.mostradev.com` at 1.0.3.
+- **Merges while the queue is off** (M128): each merged once a green run covered the `main` it
+  merged into.
+- **Remaining dirty paths:** none in the repository. Outside it: the session's scratch folder and
+  the clean homes under `/private/tmp/mt12-*` used for the outside checks; the diagnostic branch
+  `debug/411-arm64-shim` (#412, closed) is kept for MT-13.
+
+## Open issues and the next unit
+
+- Open, for the packages that touch their code: #411 and #415's publish check (MT-13), #280, #275,
+  #197, #363, #354, #277, #210, and the earlier ones MT-11 listed.
+- **Mirza's pages:** comments made on them before 1.0.2 show their pins again only where their
+  words stand with their surroundings, once each page is published again on 1.0.3; a login service
+  needs `mostra daemon install` again after updating, then `mostra daemon restart`.
+- **Next:** the maintenance unit MT-13 (the first page, fast on every path: Mostra 1.1.0, D195),
+  then MT-14 to MT-16, then WP-25, with the phase closeout after it (D184).
