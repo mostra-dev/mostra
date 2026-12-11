@@ -1,7 +1,7 @@
 {
   "name": "@mostra/mcp",
   "version": "1.0.3",
-  "description": "Mostra's MCP server: the tools, resources and HTTP handler `mostra mcp` serves to any MCP client, independent of the transport.",
+  "description": "Mostra's MCP server: lets any MCP client's agent show people interactive pages and get their answers back. The tools and HTTP handler behind `mostra mcp`.",
   "license": "Apache-2.0",
   "author": "The Mostra Authors",
   "homepage": "https://github.com/mostra-dev/mostra/tree/main/packages/mcp#readme",
@@ -62,6 +62,9 @@
     "mcp",
     "model-context-protocol",
     "agent",
-    "artifact"
+    "artifact",
+    "mcp-server",
+    "agent-ui",
+    "human-in-the-loop"
   ]
 }
