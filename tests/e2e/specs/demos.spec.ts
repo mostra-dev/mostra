@@ -33,6 +33,15 @@ const run = readRun();
  * The tools the fixture's demos build with, the suite's own (`npx --no vite`, `npx --no next`):
  * resolved here, so a checkout without them says so before a build fails on it.
  */
+/**
+ * #411: on GitHub's Windows 11 arm64 image 20261207, `cmd.exe` gives a project's
+ * `node_modules\.bin` launcher the build's own folder as `%~dp0`, so every demo build there fails
+ * within a second (`Cannot find module …\apps\vite\bin\vite.js`); on the image before it they
+ * build. Marked to fix (M144, D194 item 11) until #411's fix, which takes this off, on the
+ * platform alone: every other leg runs the suite as before.
+ */
+const BUILDS_BROKEN_BY_IMAGE = process.platform === "win32" && process.arch === "arm64";
+
 const require = createRequire(import.meta.url);
 const BUILDERS = [require.resolve("vite/package.json"), require.resolve("next/package.json")];
 
@@ -138,6 +147,10 @@ async function exportAs(
 }
 
 test.describe("web demos built into the version (TM-08)", () => {
+  test.fixme(
+    BUILDS_BROKEN_BY_IMAGE,
+    "#411: demo builds fail on the Windows 11 arm64 image 20261207",
+  );
   test("a Vite and a Next.js demo are fully interactive, move between pages, and open from a deep link", async ({
     page,
     browserName,
@@ -266,6 +279,10 @@ test.describe("web demos built into the version (TM-08)", () => {
 });
 
 test.describe("exports carry the page and its demos (VR-07)", () => {
+  test.fixme(
+    BUILDS_BROKEN_BY_IMAGE,
+    "#411: demo builds fail on the Windows 11 arm64 image 20261207",
+  );
   test("every class opens from disk; a hash demo moves there; a history demo says why it can't", async ({
     page,
     browserName,

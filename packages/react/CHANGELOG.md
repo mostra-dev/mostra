@@ -1,5 +1,15 @@
 # @mostra/react
 
+## 1.0.2
+
+### Patch Changes
+
+- [#405](https://github.com/mostra-dev/mostra/pull/405) [`bf5da6b`](https://github.com/mostra-dev/mostra/commit/bf5da6b57a2159fec0408689b4c647567672af97) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Long pages with comments no longer keep the browser busy. The review layer reads the page's text once per change of that text, not for every comment on every scroll, change and second, so a long page idles like one without comments, whether or not the commented words are still on it. The selection's Comment button appears as soon as the pointer comes up. Publish a page again to give it this: a published version keeps the comment code it was built with.
+
+- [#405](https://github.com/mostra-dev/mostra/pull/405) [`bf5da6b`](https://github.com/mostra-dev/mostra/commit/bf5da6b57a2159fec0408689b4c647567672af97) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Older comments no longer appear in the wrong place. A comment's anchor now records its format (`ReviewAnchor.format`, `2`); one without it, and without the tab or section it was made in, is placed only where its words stand once with all their recorded surrounding text, never by its path or its box. Where a comment's words stand in several places and none of their surrounding text agrees, no pin is drawn. A thread whose place isn't found says "Its place wasn't found on this version of the page." Comments made before 0.24.0 may show no pin and say so.
+- Updated dependencies [[`bf5da6b`](https://github.com/mostra-dev/mostra/commit/bf5da6b57a2159fec0408689b4c647567672af97), [`17e3ce1`](https://github.com/mostra-dev/mostra/commit/17e3ce1155d932090fe8f5ded4f57b49224ddd44)]:
+  - @mostra/protocol@1.0.2
+
 ## 1.0.1
 
 ### Patch Changes
