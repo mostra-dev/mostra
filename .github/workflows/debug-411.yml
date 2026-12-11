@@ -14,76 +14,40 @@ permissions:
 jobs:
   repro:
     runs-on: windows-11-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: The real workspace's Vite, from a demo-shaped folder
+      - name: Image, and a demo build as Mostra runs it
         shell: pwsh
         run: |
-          Get-Content tests\e2e\node_modules\.bin\vite.CMD
-          Get-Item tests\e2e\node_modules\vite | Format-List FullName, LinkType, Target
-          fsutil reparsepoint query tests\e2e\node_modules\vite
+          "image: $env:ImageVersion"
+          git --version
+          cmd /c ver
+          node --version; npm --version
+          $bin = "tests\e2e\node_modules\.bin\vite.CMD"
+          $shim = Get-Content $bin
+          Set-Content $bin -Value (@("@echo dp0=[%~dp0] f0=[%~f0] zero=[%0] cd=[%CD%] 1>&2") + $shim)
           $demo = "tests\e2e\.work\demos-x\apps\vite"
           New-Item -ItemType Directory -Force $demo | Out-Null
+          Copy-Item tests\e2e\fixtures\demos\apps\vite\* $demo -Recurse
           Push-Location $demo
           $npx = (Get-Command npx.cmd).Source
           "npx: $npx"
-          cmd /d /s /c "`"$npx`" --no vite --version"
+          $env:npm_config_loglevel = "silly"
+          cmd /d /s /c "`"$npx`" --no vite build 2>&1"
           "exit $LASTEXITCODE"
-          cmd /d /s /c "where vite"
+          "--- the shim by name, .bin on PATH"
+          $env:PATH = "$((Resolve-Path ..\..\..\..\node_modules\.bin).Path);$env:PATH"
+          cmd /d /s /c "vite --version 2>&1"
+          "exit $LASTEXITCODE"
+          "--- the shim by its full path"
+          $full = (Resolve-Path ..\..\..\..\node_modules\.bin\vite.CMD).Path
+          cmd /d /s /c "`"$full`" --version 2>&1"
+          "exit $LASTEXITCODE"
           Pop-Location
-      - name: Volumes
-        shell: pwsh
-        run: |
-          Get-Volume | Format-Table DriveLetter, FileSystemType, FileSystemLabel -AutoSize
-          fsutil 8dot3name query D:
-          fsutil 8dot3name query C:
-          cmd /c ver
-      - name: Reproduce
-        shell: pwsh
-        run: |
-          $script = @'
-          const { spawnSync } = require("node:child_process");
-          const { mkdirSync, writeFileSync } = require("node:fs");
-          const { join } = require("node:path");
-          const npx = require("node:child_process").execSync("where npx.cmd").toString().split(/\r?\n/)[0].trim();
-          console.log("npx:", npx);
-          for (const root of [process.env.DEMO_ROOT_D, "C:\\t411"]) {
-            for (const app of ["fakebin", "other"]) {
-              const project = join(root, "proj");
-              mkdirSync(join(project, "node_modules", ".bin"), { recursive: true });
-              mkdirSync(join(project, "node_modules", "fakebin", "bin"), { recursive: true });
-              writeFileSync(join(project, "package.json"), JSON.stringify({ name: "proj", private: true }));
-              writeFileSync(join(project, "node_modules", "fakebin", "package.json"), JSON.stringify({ name: "fakebin", version: "1.0.0", bin: { fakebin: "bin/fakebin.js" } }));
-              writeFileSync(join(project, "node_modules", "fakebin", "bin", "fakebin.js"), "console.log('ran', __filename, process.argv.slice(2).join(' '));\n");
-              writeFileSync(
-                join(project, "node_modules", ".bin", "fakebin.CMD"),
-                [
-                  "@SETLOCAL",
-                  "@echo dp0=[%~dp0] f0=[%~f0] zero=[%0]",
-                  '@IF EXIST "%~dp0\\node.exe" (',
-                  '  "%~dp0\\node.exe"  "%~dp0\\..\\fakebin\\bin\\fakebin.js" %*',
-                  ") ELSE (",
-                  "  @SET PATHEXT=%PATHEXT:;.JS;=;%",
-                  '  node  "%~dp0\\..\\fakebin\\bin\\fakebin.js" %*',
-                  ")",
-                  "",
-                ].join("\r\n"),
-              );
-              const cwd = join(project, "apps", app);
-              mkdirSync(cwd, { recursive: true });
-              console.log(`--- ${root} cwd apps\\${app}: npx through cmd, as a demo build runs it`);
-              const viaNpx = spawnSync(process.env.ComSpec, [`/d /s /c "${npx} --no fakebin build"`], { cwd, windowsVerbatimArguments: true, encoding: "utf8" });
-              console.log(viaNpx.status, viaNpx.stdout, viaNpx.stderr.split(/\r?\n/).slice(0, 6).join("\n"));
-              console.log(`--- ${root} cwd apps\\${app}: the shim by name with the .bin on PATH`);
-              const env = { ...process.env, PATH: `${join(project, "node_modules", ".bin")};${process.env.PATH}` };
-              const byName = spawnSync(process.env.ComSpec, ['/d /s /c "fakebin build"'], { cwd, env, windowsVerbatimArguments: true, encoding: "utf8" });
-              console.log(byName.status, byName.stdout, byName.stderr.split(/\r?\n/).slice(0, 4).join("\n"));
-            }
-          }
-          '@
-          $env:DEMO_ROOT_D = Join-Path $env:GITHUB_WORKSPACE "t411"
-          Set-Content -Path repro.cjs -Value $script
-          node repro.cjs
