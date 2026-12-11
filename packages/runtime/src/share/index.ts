@@ -824,7 +824,13 @@ export function createShares(options: SharesOptions): Shares {
     }
     schedule(shareId, minted.expiresAt);
     log.info("share.started", { shareId, artifactId: detail.id, via: params.via, hostname });
-    if (theirs) await stop(theirs.id, "stopped");
+    // The share asked for is recorded and is the answer; the link set up again in its place ends
+    // as a share does, and a tunnel that won't stop cleanly is logged, never the caller's failure.
+    if (theirs) {
+      await stop(theirs.id, "stopped").catch((error: unknown) =>
+        log.warn("share.stop_failed", { shareId: theirs.id, error }),
+      );
+    }
     const started = row(shareId) as ShareRow;
     return { ...toShare(started), url: minted.url, ...(warnings.length > 0 ? { warnings } : {}) };
   };
