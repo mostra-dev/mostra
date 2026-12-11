@@ -204,8 +204,10 @@ test.describe("comments cost nothing at rest on a long page (MT-12, #392, D194 i
         "title",
         /20 open comments/,
       );
-      // The page has placed what it can.
-      await page.waitForTimeout(2_000);
+      // At rest, as before the page was published again: it has placed what it can, and what a
+      // reload sets going (the panel's pictures, fonts, the page laid out on a slow machine) has
+      // settled. CI's macOS runner was still laying the long page out 2 s after the reload.
+      await page.waitForTimeout(10_000);
       const after = await page.context().newCDPSession(page);
       await after.send("Performance.enable");
       const changed = await atRest(page, after, 10_000);
