@@ -1,5 +1,16 @@
 # @mostra/runtime
 
+## 1.0.3
+
+### Patch Changes
+
+- [#416](https://github.com/mostra-dev/mostra/pull/416) [`530f6d1`](https://github.com/mostra-dev/mostra/commit/530f6d12a504894fc650479099296a00a05b682b) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - A share made with `--ttl` after a restart gives the person back. Mostra 1.0.2 set a public quick-tunnel link up again after a restart, as the same person, but handed it only to a share asking for nothing else: `mostra share <page> --public --ttl 1d` made a new person, a stranger to their comments and answers, and said nothing. Now that share gets a link of the lifetime it asks for, bound to the same person, with `MOSTRA_SHARE_VISITOR_CONTINUED`, and the link set up again, whose address no one was given, ends.
+- Updated dependencies []:
+  - @mostra/mcp@1.0.3
+  - @mostra/protocol@1.0.3
+  - @mostra/themes@1.0.3
+  - @mostra/plugin-mcp-app@1.0.3
+
 ## 1.0.2
 
 ### Patch Changes
