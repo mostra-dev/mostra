@@ -1,5 +1,14 @@
 # @mostra/cli
 
+## 1.0.3
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @mostra/sdk@1.0.3
+  - @mostra/mcp@1.0.3
+  - @mostra/protocol@1.0.3
+
 ## 1.0.2
 
 ### Patch Changes
