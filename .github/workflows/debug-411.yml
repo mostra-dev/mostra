@@ -1,0 +1,73 @@
+name: debug-411
+
+# Throwaway diagnostic for #411 (never merged): how a pnpm-style `.cmd` bin run through
+# `npx --no` resolves on the Windows 11 arm64 image, on the workspace drive and on C:.
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/debug-411.yml
+
+permissions:
+  contents: read
+
+jobs:
+  repro:
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.22.3
+      - name: Volumes
+        shell: pwsh
+        run: |
+          Get-Volume | Format-Table DriveLetter, FileSystemType, FileSystemLabel -AutoSize
+          fsutil 8dot3name query D:
+          fsutil 8dot3name query C:
+          cmd /c ver
+      - name: Reproduce
+        shell: pwsh
+        run: |
+          $script = @'
+          const { spawnSync } = require("node:child_process");
+          const { mkdirSync, writeFileSync } = require("node:fs");
+          const { join } = require("node:path");
+          const npx = require("node:child_process").execSync("where npx.cmd").toString().split(/\r?\n/)[0].trim();
+          console.log("npx:", npx);
+          for (const root of [process.env.DEMO_ROOT_D, "C:\\t411"]) {
+            for (const app of ["fakebin", "other"]) {
+              const project = join(root, "proj");
+              mkdirSync(join(project, "node_modules", ".bin"), { recursive: true });
+              mkdirSync(join(project, "node_modules", "fakebin", "bin"), { recursive: true });
+              writeFileSync(join(project, "package.json"), JSON.stringify({ name: "proj", private: true }));
+              writeFileSync(join(project, "node_modules", "fakebin", "package.json"), JSON.stringify({ name: "fakebin", version: "1.0.0", bin: { fakebin: "bin/fakebin.js" } }));
+              writeFileSync(join(project, "node_modules", "fakebin", "bin", "fakebin.js"), "console.log('ran', __filename, process.argv.slice(2).join(' '));\n");
+              writeFileSync(
+                join(project, "node_modules", ".bin", "fakebin.CMD"),
+                [
+                  "@SETLOCAL",
+                  "@echo dp0=[%~dp0] f0=[%~f0] zero=[%0]",
+                  '@IF EXIST "%~dp0\\node.exe" (',
+                  '  "%~dp0\\node.exe"  "%~dp0\\..\\fakebin\\bin\\fakebin.js" %*',
+                  ") ELSE (",
+                  "  @SET PATHEXT=%PATHEXT:;.JS;=;%",
+                  '  node  "%~dp0\\..\\fakebin\\bin\\fakebin.js" %*',
+                  ")",
+                  "",
+                ].join("\r\n"),
+              );
+              const cwd = join(project, "apps", app);
+              mkdirSync(cwd, { recursive: true });
+              console.log(`--- ${root} cwd apps\\${app}: npx through cmd, as a demo build runs it`);
+              const viaNpx = spawnSync(process.env.ComSpec, [`/d /s /c "${npx} --no fakebin build"`], { cwd, windowsVerbatimArguments: true, encoding: "utf8" });
+              console.log(viaNpx.status, viaNpx.stdout, viaNpx.stderr.split(/\r?\n/).slice(0, 6).join("\n"));
+              console.log(`--- ${root} cwd apps\\${app}: the shim by name with the .bin on PATH`);
+              const env = { ...process.env, PATH: `${join(project, "node_modules", ".bin")};${process.env.PATH}` };
+              const byName = spawnSync(process.env.ComSpec, ['/d /s /c "fakebin build"'], { cwd, env, windowsVerbatimArguments: true, encoding: "utf8" });
+              console.log(byName.status, byName.stdout, byName.stderr.split(/\r?\n/).slice(0, 4).join("\n"));
+            }
+          }
+          '@
+          $env:DEMO_ROOT_D = Join-Path $env:GITHUB_WORKSPACE "t411"
+          Set-Content -Path repro.cjs -Value $script
+          node repro.cjs
