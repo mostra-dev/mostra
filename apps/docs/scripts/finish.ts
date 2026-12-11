@@ -2,16 +2,29 @@
  * After Astro's build (AX-07, D187): every page gets its Markdown copy beside it (`/cli` and
  * `/cli.md`), the generated pages' from `scripts/content.ts`, the hand-written ones from their own
  * source; and the build fails if any address the bundled reference links to (every diagnostic's
- * `docs`, every `mostra docs` topic) has no page, so a link a release makes always resolves.
+ * `docs`, every `mostra docs` topic) has no page, so a link a release makes always resolves, or if
+ * a page names any address but the one it is served at (its canonical, `og:url`, the sitemap, the
+ * site's own links), so search engines index each page at its one address.
  *
  *   node scripts/finish.ts
  */
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { DEFAULT_DOCS_BASE } from "@mostra/protocol";
 import { APP, GENERATED, MARKDOWN, ROOT } from "./content.ts";
 
 const DIST = join(APP, "dist");
 const CONTENT = join(APP, "src", "content", "docs");
+/** The address the site is built for, as `astro.config.mjs` reads it. */
+const SITE = process.env["DOCS_SITE"] ?? DEFAULT_DOCS_BASE;
 
 /** The `.md` and `.mdx` files below `dir`, relative to it. */
 function sources(dir: string, prefix = ""): string[] {
@@ -40,28 +53,41 @@ function copyOf(source: string): string {
   return `# ${title}\n\n${lead ? `${lead}\n\n` : ""}${body}\n`;
 }
 
+/** The HTML files below `dist`, relative to it (`cli/index.html`). */
+function pagesOf(dist: string, prefix = ""): string[] {
+  return readdirSync(join(dist, prefix), { withFileTypes: true }).flatMap((entry) => {
+    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) return pagesOf(dist, path);
+    return entry.name.endsWith(".html") ? [path] : [];
+  });
+}
+
+/** The address a built page is served at: `cli/index.html` is `/cli`, `index.html` is `/`. */
+export function servedAt(page: string): string {
+  return `/${page.replace(/(^|\/)index\.html$/, "").replace(/\.html$/, "")}`;
+}
+
+/** The built page served at `address` (`/cli` is `cli/index.html`), if the build has one. */
+function pageAt(dist: string, address: string): string | undefined {
+  const path = address.replace(/^\/+|\/+$/g, "");
+  const page = path === "" ? "index.html" : `${path}/index.html`;
+  return existsSync(join(dist, page)) ? page : undefined;
+}
+
 /**
  * Every link on the site's own pages to an address the site doesn't serve: a page (`/cli` as
- * `cli.html`, `/gallery` as `gallery.html`), a copy, an image or a file, anchors and queries left
- * off. Links to other sites aren't followed.
+ * `cli/index.html`), a copy, an image or a file, anchors and queries left off. Links to other
+ * sites aren't followed.
  */
 export function brokenLinks(dist: string): string[] {
-  const pages = (function walk(prefix: string): string[] {
-    return readdirSync(join(dist, prefix), { withFileTypes: true }).flatMap((entry) => {
-      const path = prefix ? `${prefix}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) return walk(path);
-      return entry.name.endsWith(".html") ? [path] : [];
-    });
-  })("");
   const serves = (address: string): boolean => {
     const path = decodeURIComponent(address.split(/[?#]/)[0] ?? "").replace(/^\/+|\/+$/g, "");
     if (path === "") return true;
-    return [path, `${path}.html`, `${path}/index.html`].some((candidate) =>
-      existsSync(join(dist, candidate)),
-    );
+    const file = join(dist, path);
+    return (existsSync(file) && statSync(file).isFile()) || pageAt(dist, path) !== undefined;
   };
   const broken = new Set<string>();
-  for (const page of pages) {
+  for (const page of pagesOf(dist)) {
     const html = readFileSync(join(dist, page), "utf8");
     for (const match of html.matchAll(/\s(?:href|src)="(\/[^"/][^"]*|\/)"/g)) {
       const address = match[1] as string;
@@ -70,6 +96,60 @@ export function brokenLinks(dist: string): string[] {
     }
   }
   return [...broken].sort();
+}
+
+/**
+ * Every place the built site names a page by an address other than the one it is served at, for
+ * the site at `site`: a page whose canonical or `og:url` isn't its own address (`/cli`'s is
+ * `https://docs.mostradev.com/cli`, never `/cli.html`, which only redirects), a sitemap entry
+ * that isn't a page's address, a link to a page's `.html` or trailing-slash form, and a
+ * `robots.txt` that doesn't name the sitemap. The 404 page is served at every missing address
+ * and named by none.
+ */
+export function addressProblems(dist: string, site: string): string[] {
+  const origin = new URL(site).origin;
+  const problems: string[] = [];
+  for (const page of pagesOf(dist)) {
+    if (page === "404.html") continue;
+    const html = readFileSync(join(dist, page), "utf8");
+    const own = new URL(servedAt(page), site).href;
+    const canonical = /<link rel="canonical" href="([^"]*)"/.exec(html)?.[1];
+    if (canonical !== own)
+      problems.push(`${page}: canonical ${canonical ?? "missing"}, not ${own}`);
+    const url = /<meta property="og:url" content="([^"]*)"/.exec(html)?.[1];
+    if (url !== own) problems.push(`${page}: og:url ${url ?? "missing"}, not ${own}`);
+    const links = html.replace(/<link rel="canonical"[^>]*>/, "");
+    for (const match of links.matchAll(/\shref="([^"]*)"/g)) {
+      const href = match[1] as string;
+      const local = href.startsWith(`${origin}/`) ? href.slice(origin.length) : href;
+      if (!local.startsWith("/") || local.startsWith("//")) continue;
+      const path = local.split(/[?#]/)[0] as string;
+      if (path.endsWith(".html") || (path !== "/" && path.endsWith("/"))) {
+        problems.push(`${page}: links to ${href}, not the page's own address`);
+      }
+    }
+  }
+  const sitemaps = readdirSync(dist).filter((file) => /^sitemap-\d+\.xml$/.test(file));
+  if (sitemaps.length === 0) problems.push("no sitemap");
+  for (const sitemap of sitemaps) {
+    for (const match of readFileSync(join(dist, sitemap), "utf8").matchAll(
+      /<loc>([^<]*)<\/loc>/g,
+    )) {
+      const loc = match[1] as string;
+      const address = new URL(loc);
+      const page = address.origin === origin ? pageAt(dist, address.pathname) : undefined;
+      if (page === undefined || new URL(servedAt(page), site).href !== loc) {
+        problems.push(`${sitemap}: ${loc} isn't a page's own address`);
+      }
+    }
+  }
+  const robots = existsSync(join(dist, "robots.txt"))
+    ? readFileSync(join(dist, "robots.txt"), "utf8")
+    : "";
+  if (!robots.split("\n").includes(`Sitemap: ${new URL("sitemap-index.xml", site).href}`)) {
+    problems.push("robots.txt doesn't name the sitemap");
+  }
+  return problems;
 }
 
 /**
@@ -121,7 +201,7 @@ if (import.meta.main) {
   ];
   const missing = topics.filter((path) => {
     const address = path.replace(/^\//, "");
-    return !existsSync(join(DIST, `${address}.html`)) || !existsSync(join(DIST, `${address}.md`));
+    return pageAt(DIST, path) === undefined || !existsSync(join(DIST, `${address}.md`));
   });
   if (missing.length > 0) {
     console.error(
@@ -135,6 +215,7 @@ if (import.meta.main) {
     "llms-small.txt",
     "gallery.json",
     "sitemap-index.xml",
+    "robots.txt",
   ]) {
     if (!existsSync(join(DIST, file))) {
       console.error(`✗ dist/${file} is missing`);
@@ -146,7 +227,14 @@ if (import.meta.main) {
     console.error(`✗ ${broken.length} links lead nowhere:\n  ${broken.slice(0, 20).join("\n  ")}`);
     process.exit(1);
   }
+  const named = addressProblems(DIST, SITE);
+  if (named.length > 0) {
+    console.error(
+      `✗ ${named.length} places name a page by an address it isn't served at:\n  ${named.slice(0, 20).join("\n  ")}`,
+    );
+    process.exit(1);
+  }
   console.log(
-    `✓ ${written} Markdown copies; all ${topics.length} linked addresses and every link on the site resolve in ${relative(APP, DIST)}`,
+    `✓ ${written} Markdown copies; all ${topics.length} linked addresses and every link on the site resolve, and every page is named by its own address, in ${relative(APP, DIST)}`,
   );
 }

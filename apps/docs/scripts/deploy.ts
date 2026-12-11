@@ -56,7 +56,7 @@ export function contentType(path: string): string {
   return TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
 }
 
-/** Every file below `dir`, as the manifest names them (`/cli.html`). */
+/** Every file below `dir`, as the manifest names them (`/cli/index.html`). */
 export function filesOf(dir: string, prefix = ""): string[] {
   return readdirSync(join(dir, prefix), { withFileTypes: true })
     .sort((a, b) => (a.name < b.name ? -1 : 1))
@@ -166,7 +166,9 @@ export async function deploy(options: DeployOptions, fetchImpl: Fetch = fetch): 
     assets: {
       jwt: completion,
       config: {
-        html_handling: "auto-trailing-slash",
+        // `/cli` from `cli/index.html`, the address every page is named by; the Worker redirects
+        // `/cli.html`, `/cli/` and `/cli/index.html` there for good before the assets would (307).
+        html_handling: "drop-trailing-slash",
         not_found_handling: "404-page",
         run_worker_first: true,
       },
