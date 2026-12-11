@@ -1,5 +1,13 @@
 # @mostra/protocol
 
+## 1.0.2
+
+### Patch Changes
+
+- [#405](https://github.com/mostra-dev/mostra/pull/405) [`bf5da6b`](https://github.com/mostra-dev/mostra/commit/bf5da6b57a2159fec0408689b4c647567672af97) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - Older comments no longer appear in the wrong place. A comment's anchor now records its format (`ReviewAnchor.format`, `2`); one without it, and without the tab or section it was made in, is placed only where its words stand once with all their recorded surrounding text, never by its path or its box. Where a comment's words stand in several places and none of their surrounding text agrees, no pin is drawn. A thread whose place isn't found says "Its place wasn't found on this version of the page." Comments made before 0.24.0 may show no pin and say so.
+
+- [#405](https://github.com/mostra-dev/mostra/pull/405) [`17e3ce1`](https://github.com/mostra-dev/mostra/commit/17e3ce1155d932090fe8f5ded4f57b49224ddd44) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - A restart no longer hides a person's own comments and answers from them. A public link through a Cloudflare quick tunnel is set up again after a restart at a new address, as the same person, and the next `mostra share` of the page returns it (`MOSTRA_SHARE_VISITOR_CONTINUED`). A link that ended by a restart or its tunnel and couldn't be set up again is continued by the next public share of the page when it was the page's last link, the only one waiting, its time hasn't run out and someone opened it. A share that would leave an earlier link's person's comments or unsent answers out of sight says so and names the `--viewer` reference that keeps them (`MOSTRA_SHARE_VISITOR_HIDDEN`).
+
 ## 1.0.1
 
 No changes in this release.

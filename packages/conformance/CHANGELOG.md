@@ -1,5 +1,14 @@
 # @mostra/conformance
 
+## 1.0.2
+
+### Patch Changes
+
+- [#405](https://github.com/mostra-dev/mostra/pull/405) [`ebfef5f`](https://github.com/mostra-dev/mostra/commit/ebfef5ff97162be442404a18bdf56d596342f79c) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - The kit's viewer writes its comments' anchors as a page's review layer does since 1.0.2, with `format: 2`: an anchor without it is an older writer's, placed only where its words stand, and the kit's anchor names no words.
+- Updated dependencies [[`bf5da6b`](https://github.com/mostra-dev/mostra/commit/bf5da6b57a2159fec0408689b4c647567672af97), [`17e3ce1`](https://github.com/mostra-dev/mostra/commit/17e3ce1155d932090fe8f5ded4f57b49224ddd44)]:
+  - @mostra/protocol@1.0.2
+  - @mostra/sdk@1.0.2
+
 ## 1.0.1
 
 ### Patch Changes

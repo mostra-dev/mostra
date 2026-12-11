@@ -1,5 +1,16 @@
 # @mostra/runtime
 
+## 1.0.2
+
+### Patch Changes
+
+- [#405](https://github.com/mostra-dev/mostra/pull/405) [`17e3ce1`](https://github.com/mostra-dev/mostra/commit/17e3ce1155d932090fe8f5ded4f57b49224ddd44) Thanks [@dev-mirzabicer](https://github.com/dev-mirzabicer)! - A restart no longer hides a person's own comments and answers from them. A public link through a Cloudflare quick tunnel is set up again after a restart at a new address, as the same person, and the next `mostra share` of the page returns it (`MOSTRA_SHARE_VISITOR_CONTINUED`). A link that ended by a restart or its tunnel and couldn't be set up again is continued by the next public share of the page when it was the page's last link, the only one waiting, its time hasn't run out and someone opened it. A share that would leave an earlier link's person's comments or unsent answers out of sight says so and names the `--viewer` reference that keeps them (`MOSTRA_SHARE_VISITOR_HIDDEN`).
+- Updated dependencies [[`bf5da6b`](https://github.com/mostra-dev/mostra/commit/bf5da6b57a2159fec0408689b4c647567672af97), [`17e3ce1`](https://github.com/mostra-dev/mostra/commit/17e3ce1155d932090fe8f5ded4f57b49224ddd44)]:
+  - @mostra/protocol@1.0.2
+  - @mostra/mcp@1.0.2
+  - @mostra/plugin-mcp-app@1.0.2
+  - @mostra/themes@1.0.2
+
 ## 1.0.1
 
 ### Patch Changes

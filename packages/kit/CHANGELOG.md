@@ -1,5 +1,12 @@
 # @mostra/kit
 
+## 1.0.2
+
+### Patch Changes
+
+- Updated dependencies [[`bf5da6b`](https://github.com/mostra-dev/mostra/commit/bf5da6b57a2159fec0408689b4c647567672af97), [`bf5da6b`](https://github.com/mostra-dev/mostra/commit/bf5da6b57a2159fec0408689b4c647567672af97)]:
+  - @mostra/react@1.0.2
+
 ## 1.0.1
 
 ### Patch Changes
