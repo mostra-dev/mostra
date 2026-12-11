@@ -18,7 +18,7 @@ A page you publish opens on your own computer only: its link starts with `http:/
 
 ## A public tunnel
 
-`mostra share ./plan --public` opens a Cloudflare quick tunnel, with no account needed (`--via funnel` uses Tailscale Funnel instead). The link lasts one hour unless `--ttl` says otherwise, seven days at most. When Mostra restarts, the link moves to a new address as the same person, and the next `mostra share` of the page returns it. Each public link is a visitor of its own: their answers never mix with anyone else's. To give one person the same identity across links, share with the same `--viewer <name>` each time. The tools it drives, `cloudflared` or `tailscale`, are installed on your computer; when one is missing, the command says how to get it.
+`mostra share ./plan --public` opens a Cloudflare quick tunnel, with no account needed (`--via funnel` uses Tailscale Funnel instead). The link lasts one hour unless `--ttl` says otherwise, seven days at most. When Mostra restarts, the link moves to a new address as the same person, and the next `mostra share` of the page gives you that person's link. Each public link is a visitor of its own: their answers never mix with anyone else's. To give one person the same identity across links, share with the same `--viewer <name>` each time. The tools it drives, `cloudflared` or `tailscale`, are installed on your computer; when one is missing, the command says how to get it.
 
 ## Hosted on a server
 

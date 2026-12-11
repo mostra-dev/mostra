@@ -739,17 +739,17 @@ export function createShares(options: SharesOptions): Shares {
       publicVia(params.via) &&
       params.viewer === undefined &&
       (params.respondents ?? []).length === 0;
-    // The link a restart set up again is handed over only to a share that asks for nothing it
-    // lacks: a request naming its scopes or lifetime gets a link made to them (one asking for a
-    // view-only link must never get back a link that can answer).
-    if (
-      unnamed &&
-      params.via === "cloudflare" &&
-      params.scopes === undefined &&
-      params.ttl === undefined
-    ) {
-      const handed = handOver(detail.id, key);
-      if (handed) return handed;
+    // The link a restart set up again is the page's person's (#394, D194 item 8). A share naming
+    // scopes is a link of its own (one asking for a view-only link must never get back a link
+    // that can answer), and so is one when that link has fewer than every scope (review of #405,
+    // finding 7). Otherwise the link is handed over as it is when the share asks nothing else;
+    // asked for a lifetime (`--ttl`, how most shares are made) or another tunnel, the share is
+    // made as asked, as the same person, and the link set up again, whose address nobody was
+    // given, ends.
+    const waiting = unnamed && params.scopes === undefined ? restoredOf(detail.id) : undefined;
+    const theirs = waiting && fullScopes(waiting) ? waiting : undefined;
+    if (theirs && params.via === "cloudflare" && params.ttl === undefined) {
+      return handOver(theirs, key);
     }
     const shareId = ShareId.create();
     const { shell, artifact, plan, hostname } = await setUp(
@@ -764,7 +764,15 @@ export function createShares(options: SharesOptions): Shares {
     const warnings: Diagnostic[] = [];
     const record = (): ReturnType<typeof gateway.mintAt> =>
       ledger.write((db) => {
-        const continued = unnamed ? continuable(db, detail.id, options.now(), current) : undefined;
+        const continued = theirs
+          ? {
+              shareId: theirs.id,
+              viewerId: personOf(db, current(theirs.token_id)),
+              reason: "restart",
+            }
+          : unnamed
+            ? continuable(db, detail.id, options.now(), current)
+            : undefined;
         const viewerId =
           params.viewer !== undefined
             ? interaction.viewerForSpec(db, params.viewer)
@@ -797,7 +805,7 @@ export function createShares(options: SharesOptions): Shares {
           payload: { shareId, via: params.via, hostname, artifactOrigin: artifact.origin() },
         });
         if (key !== undefined) recordResult(db, key, { shareId });
-        if (continued) {
+        if (continued?.viewerId !== undefined) {
           warnings.push(continuedWarning(continued.reason));
         } else if (unnamed) {
           for (const person of hiddenPeople(db, detail.id, options.now(), current)) {
@@ -816,6 +824,7 @@ export function createShares(options: SharesOptions): Shares {
     }
     schedule(shareId, minted.expiresAt);
     log.info("share.started", { shareId, artifactId: detail.id, via: params.via, hostname });
+    if (theirs) await stop(theirs.id, "stopped");
     const started = row(shareId) as ShareRow;
     return { ...toShare(started), url: minted.url, ...(warnings.length > 0 ? { warnings } : {}) };
   };
@@ -823,37 +832,40 @@ export function createShares(options: SharesOptions): Shares {
   const current = (tokenId: string): string => capabilities.current(tokenId);
 
   /**
-   * The page's quick-tunnel share a restart set up again, returned to the next share of the page
-   * once (#394): it is the person's link at its new address. None when there are none, or several
-   * (several people's links: each stays theirs, and `share/list` shows them).
+   * The page's quick-tunnel share a restart set up again and no share has taken yet (#394): it is
+   * the person's link at its new address. None when there are none, or several (several people's
+   * links: each stays theirs, and `share/list` shows them).
    */
-  const handOver = (
-    artifactId: string,
-    key: ReturnType<typeof requestKey>,
-  ): ShareStartResult | undefined => {
+  const restoredOf = (artifactId: string): ShareRow | undefined => {
     const restored = activeRows().filter(
       (found) =>
         found.artifact_id === artifactId &&
         found.via === "cloudflare" &&
         (JSON.parse(found.plan_json) as Plan).restored === true,
     );
-    if (restored.length !== 1) return undefined;
-    const found = restored[0] as ShareRow;
-    // Nor anything less than a request naming no scopes gets: a link set up again from a view-only
-    // one isn't handed to a plain share, whose link may answer (review of #405, finding 7).
+    return restored.length === 1 ? restored[0] : undefined;
+  };
+
+  /**
+   * Whether a share's link allows everything a request naming no scopes gets: a link set up again
+   * from a view-only one isn't handed to a plain share, whose link may answer (review of #405,
+   * finding 7).
+   */
+  const fullScopes = (found: ShareRow): boolean => {
     const scopes = capabilities.grant(capabilities.current(found.token_id))?.scopes ?? [];
-    if (
-      scopes.length !== ALL_SCOPES.length ||
-      !ALL_SCOPES.every((scope) => scopes.includes(scope))
-    ) {
-      return undefined;
-    }
+    return (
+      scopes.length === ALL_SCOPES.length && ALL_SCOPES.every((scope) => scopes.includes(scope))
+    );
+  };
+
+  /** Returns the link a restart set up again to the share that asked for the page, once. */
+  const handOver = (found: ShareRow, key: ReturnType<typeof requestKey>): ShareStartResult => {
     const { restored: _restored, ...plan } = JSON.parse(found.plan_json) as Plan;
     ledger.write((db) => {
       db.run("UPDATE share SET plan_json = ? WHERE id = ?", JSON.stringify(plan), found.id);
       if (key !== undefined) recordResult(db, key, { shareId: found.id });
     });
-    log.info("share.handed_over", { shareId: found.id, artifactId });
+    log.info("share.handed_over", { shareId: found.id, artifactId: found.artifact_id });
     return {
       ...withUrl(toShare(row(found.id) as ShareRow)),
       warnings: [
