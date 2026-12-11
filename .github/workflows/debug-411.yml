@@ -15,9 +15,25 @@ jobs:
   repro:
     runs-on: windows-11-arm
     steps:
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          node-version: 24.22.3
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: The real workspace's Vite, from a demo-shaped folder
+        shell: pwsh
+        run: |
+          Get-Content tests\e2e\node_modules\.bin\vite.CMD
+          Get-Item tests\e2e\node_modules\vite | Format-List FullName, LinkType, Target
+          fsutil reparsepoint query tests\e2e\node_modules\vite
+          $demo = "tests\e2e\.work\demos-x\apps\vite"
+          New-Item -ItemType Directory -Force $demo | Out-Null
+          Push-Location $demo
+          $npx = (Get-Command npx.cmd).Source
+          "npx: $npx"
+          cmd /d /s /c "`"$npx`" --no vite --version"
+          "exit $LASTEXITCODE"
+          cmd /d /s /c "where vite"
+          Pop-Location
       - name: Volumes
         shell: pwsh
         run: |
