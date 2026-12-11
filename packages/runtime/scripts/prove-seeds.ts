@@ -1494,6 +1494,14 @@ const SEEDS: readonly Seed[] = [
     to: "",
     check: integration("share.test.ts", "#394"),
   },
+  {
+    requirement: "MT-12",
+    name: "#394: after a restart, a share asking for its own lifetime is a stranger (1.0.2's outside check)",
+    file: "src/share/index.ts",
+    from: "    const theirs = waiting && fullScopes(waiting) ? waiting : undefined;",
+    to: "    const theirs = waiting && fullScopes(waiting) && params.ttl === undefined ? waiting : undefined;",
+    check: integration("share.test.ts", "asking for its own lifetime"),
+  },
   // MT-09: the defects before the first release (D188). Each item's check goes red on a violation
   // planted where it is enforced (`--only MT-09`, `--name "#183:"` for one item).
   {

@@ -902,6 +902,53 @@ describe("a person keeps their page across a restart (#394, D194 item 4)", () =>
     }
   }, 180_000);
 
+  it("continues the person in a share asking for its own lifetime after a restart (#394, 1.0.2's outside check)", async () => {
+    const gateway = new GatewayHome();
+    await gateway.start({ env: { MOSTRA_TEST_TUNNELS: TUNNELS } });
+    try {
+      const receipt = await gateway.publish("single-tsx", "page.tsx");
+      const shared = await share(gateway, receipt.artifactId, { via: "cloudflare", ttl: "1d" });
+      const visitor = new Browser();
+      const opened = await openLink(visitor, shared.url);
+      expect((await write(visitor, opened, "Phone visitor")).status).toBe(200);
+      await gateway.stop();
+      await gateway.start({ env: { MOSTRA_TEST_TUNNELS: TUNNELS } });
+      let restored: ShareResult | undefined;
+      await eventually(async () => {
+        const all = ok<{ shares: ShareResult[] }>(
+          await gateway.client.call("share/list", { all: true }),
+        ).shares;
+        restored = all.find((one) => one.state === "active" && one.shareId !== shared.shareId);
+        return (
+          all.find((one) => one.shareId === shared.shareId)?.stopReason === "restart" &&
+          restored !== undefined
+        );
+      }, 60_000);
+      // Shared again as people share, with a lifetime (the published 1.0.2 gave a stranger's link
+      // here, and said nothing): a link of that lifetime, as the same person.
+      const next = await share(gateway, receipt.artifactId, { via: "cloudflare", ttl: "2d" });
+      expect(next.shareId).not.toBe(restored?.shareId);
+      expect(((next as Warned).warnings ?? []).map((warning) => warning.code)).toContain(
+        "MOSTRA_SHARE_VISITOR_CONTINUED",
+      );
+      expect(Date.parse(next.expiresAt as string)).toBeGreaterThan(
+        Date.parse(shared.expiresAt as string),
+      );
+      const again = new Browser();
+      expect(await draftThrough(again, await openLink(again, next.url))).toContain("Phone visitor");
+      // The link set up again, whose address no one was given, has ended: one live link each.
+      const all = ok<{ shares: ShareResult[] }>(
+        await gateway.client.call("share/list", { all: true }),
+      ).shares;
+      expect(all.find((one) => one.shareId === restored?.shareId)?.state).toBe("stopped");
+      expect(all.filter((one) => one.state === "active").map((one) => one.shareId)).toEqual([
+        next.shareId,
+      ]);
+    } finally {
+      await gateway.stop();
+    }
+  }, 180_000);
+
   it("never hands a link set up again with fewer scopes to a share asking for none (review of #405, finding 7)", async () => {
     const gateway = new GatewayHome();
     await gateway.start({ env: { MOSTRA_TEST_TUNNELS: TUNNELS } });

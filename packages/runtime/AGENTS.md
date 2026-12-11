@@ -154,7 +154,7 @@ the bundle's entry point (D85); it never runs artifact code (RT-02).
 - **A restart keeps a public link's person (#394, D194 item 4).** A quick tunnel's address dies
   with the instance, so `recover()` sets each such share up again as a new share whose link is
   bound to the person the ended one acted for (`share/people.ts`, `personOf`); the next
-  `share/start` of the page returns it once. A later public share continues an ended link's person
+  `share/start` of the page gives that person back once: the link itself, or, asked for a lifetime, a link of that lifetime bound to them (`theirs` in `start`). A later public share continues an ended link's person
   only under `continuable()`'s five conditions, never by a guess between two people's links, and
   otherwise warns with `MOSTRA_SHARE_VISITOR_HIDDEN` (`hiddenPeople()`).
 - **Orphans are derived, never stored (D109).** A field is an orphan of a view when the view's
