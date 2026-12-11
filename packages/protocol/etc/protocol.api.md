@@ -3902,6 +3902,7 @@ export interface ReviewAnchor {
         readonly label: string;
         readonly index?: number;
     };
+    readonly format?: number;
     readonly frames?: readonly {
         readonly selector: string;
         readonly served: boolean;
@@ -4600,7 +4601,7 @@ export const Share: z.ZodType<Share>;
 export type ShareDiagnosticCode = (typeof shareDiagnosticCodes)[number];
 
 // @public
-export const shareDiagnosticCodes: readonly ["MOSTRA_SHARE_TOOL_MISSING", "MOSTRA_SHARE_TOOL_NOT_READY", "MOSTRA_SHARE_NOT_ENABLED", "MOSTRA_SHARE_PORTS_EXHAUSTED", "MOSTRA_SHARE_TUNNEL_FAILED", "MOSTRA_SHARE_NOT_FOUND", "MOSTRA_SHARE_TTL_INVALID", "MOSTRA_SHARE_LINKS_LOCAL"];
+export const shareDiagnosticCodes: readonly ["MOSTRA_SHARE_TOOL_MISSING", "MOSTRA_SHARE_TOOL_NOT_READY", "MOSTRA_SHARE_NOT_ENABLED", "MOSTRA_SHARE_PORTS_EXHAUSTED", "MOSTRA_SHARE_TUNNEL_FAILED", "MOSTRA_SHARE_NOT_FOUND", "MOSTRA_SHARE_TTL_INVALID", "MOSTRA_SHARE_LINKS_LOCAL", "MOSTRA_SHARE_VISITOR_CONTINUED", "MOSTRA_SHARE_VISITOR_HIDDEN"];
 
 // @public
 export type ShareId = Id<"shr">;

@@ -44,6 +44,13 @@ and, since WP-31 (D168), `useRespondents` and `usePresence` (`src/team-hooks.ts`
   them, and `inline.ts` renders the bar below the page (save state, blockers, Submit and Choose
   through the artifact channel where the view allows it, "Open the full page") and says what the
   frame lacks (MC-03), which the light `inline-sink.ts` lets hooks report without loading it.
+- `src/review/` is the page's side of the review overlay, loaded only when the shell first asks or
+  words are first selected. `text.ts` holds the page's text, read once per change of it (no
+  whitespace, one entry per text node) and shared by every anchor; `anchors.ts` describes and
+  finds places in their layers; `agent.ts` tracks the shell's anchors, looking for one again only
+  when the text changes and re-reading only boxes on scroll, resize, attributes, loads and resizes
+  (#392, D194 item 1). An anchor with no `format`, `context` or `stable` is an older writer's and is
+  placed only by its words (D194 item 2).
 - **Inline, one origin holds every artifact's page.** A chat host gives each page it shows the same
   origin, so an `mcp-app` page keeps its journal, its lock and its local keys under its artifact's
   own names (`inlinePlaces` in `mcp-app.ts`), never the origin's shared ones, and a link marked
@@ -77,6 +84,11 @@ and, since WP-31 (D168), `useRespondents` and `usePresence` (`src/team-hooks.ts`
   producer's error keeps the last good value.
 - **A server reference without a transport fails loudly.** It rejects with
   `MOSTRA_TARGET_UNAVAILABLE`; it never resolves with a made-up result.
+- **The review layer does nothing at rest (D194 item 1).** No timer: the page's text is read at
+  most once per change of it, a miss isn't looked for again until then, and `reviewWork` counts the
+  reads, searches and resolves that `test/browser/track.test.tsx` holds to that. A wrong pin is
+  worse than none: words that stand in several places take none where their surrounding text
+  doesn't agree.
 - **A worker-mode frame's session is its service worker's (D70, D158).** Where the shell and the
   frame are two sites (a Cloudflare share, a host's external base), `/_mostra/session` says
   `mode: "worker"`: every request goes through Mostra's service worker, which adds the session's

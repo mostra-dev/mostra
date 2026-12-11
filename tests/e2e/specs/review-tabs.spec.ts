@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type FrameLocator, type Locator, type Page, test } from "@playwright/test";
 import { PNG } from "pngjs";
-import { linkFor, openInShell, publishOwn, viewerName } from "../support/client.ts";
+import { linkFor, openInShell, publishOwn, republish, viewerName } from "../support/client.ts";
 import { Client, readRun } from "../support/mostra.ts";
 
 const run = readRun();
@@ -239,6 +239,113 @@ test.describe("comments inside tabs, and the selection's Comment button (MT-09, 
         await frame.locator("html").evaluate(() => document.getSelection()?.removeAllRanges());
         await expect(page.locator("[data-mostra-selection-comment]")).toHaveCount(0);
       }
+    } finally {
+      client.close();
+    }
+  });
+});
+
+/** Selects `words` in the frame's element `testId`, as a drag across them would. */
+async function selectIn(frame: FrameLocator, testId: string, words: string): Promise<void> {
+  await frame.getByTestId(testId).evaluate((element, wanted) => {
+    const node = element.firstChild as Text;
+    const at = node.data.indexOf(wanted);
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, at + wanted.length);
+    const selection = document.getSelection() as Selection;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }, words);
+}
+
+/** The box of `words` in the frame's element `testId`, in the shell page's coordinates. */
+async function wordsBox(
+  page: Page,
+  frame: FrameLocator,
+  testId: string,
+  words: string,
+): Promise<{ x: number; y: number; width: number; height: number }> {
+  const frameBox = await page.locator("iframe.mostra-frame").boundingBox();
+  if (!frameBox) throw new Error("no frame");
+  const inner = await frame.getByTestId(testId).evaluate((element, wanted) => {
+    const node = element.firstChild as Text;
+    const at = node.data.indexOf(wanted);
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, at + wanted.length);
+    const box = range.getBoundingClientRect();
+    return { x: box.left, y: box.top, width: box.width, height: box.height };
+  }, words);
+  return { ...inner, x: inner.x + frameBox.x, y: inner.y + frameBox.y };
+}
+
+/** Whether a pin stands at the words: its middle inside their box, a pin's size around it. */
+async function pinAt(
+  page: Page,
+  box: { x: number; y: number; width: number; height: number },
+): Promise<boolean> {
+  const pin = await page.locator("[data-mostra-pin]").first().boundingBox();
+  if (!pin) return false;
+  const x = pin.x + pin.width / 2;
+  const y = pin.y + pin.height / 2;
+  return (
+    x >= box.x - pin.width &&
+    x <= box.x + box.width + pin.width &&
+    y >= box.y - pin.height &&
+    y <= box.y + box.height + pin.height
+  );
+}
+
+test.describe("pins keep their place across versions (MT-12, D194 item 3)", () => {
+  test("a comment in the second tab stays on its words when a tab is added before it and a component above it", async ({
+    page,
+  }, info) => {
+    test.setTimeout(240_000);
+    const client = await Client.connect(run.socket);
+    try {
+      const own = await publishOwn(client, run.home, info, { fixture: "review-stable" });
+      const url = await linkFor(client, own.artifactId, viewerName(info));
+      await page.setViewportSize({ width: 1280, height: 900 });
+      let frame = await openInShell(page, url);
+      await expect(page.locator("html")).toHaveAttribute("data-shell", "ready");
+      const words = "the dates people can make";
+      await choose(frame, "Round 1");
+      await selectIn(frame, "asked", words);
+      const offer = page.locator("[data-mostra-selection-comment]");
+      await expect(offer).toBeVisible();
+      await offer.click();
+      const composer = page.locator("[data-mostra-review-new] textarea");
+      await expect(composer).toBeVisible();
+      await composer.fill("Which dates?");
+      await page.locator("[data-mostra-review-new] [data-mostra-review-post]").click();
+      await expect(page.locator("[data-mostra-thread]", { hasText: "Which dates?" })).toBeVisible();
+      await frame.locator("html").evaluate(() => document.getSelection()?.removeAllRanges());
+      await expect(page.locator("[data-mostra-pin]")).toHaveCount(1);
+      await expect
+        .poll(async () => pinAt(page, await wordsBox(page, frame, "asked", words)))
+        .toBe(true);
+
+      // The next version: a tab before "Round 1", and a component above the paragraph.
+      await republish(client, own, (source) =>
+        source.replace("const ADDED = false;", "const ADDED = true;"),
+      );
+      await page.reload();
+      await expect(page.locator("html")).toHaveAttribute("data-shell", "ready", {
+        timeout: 20_000,
+      });
+      frame = page.frameLocator("iframe.mostra-frame");
+      await expect(frame.getByRole("tab", { name: "Preface" })).toBeVisible();
+      await choose(frame, "Round 1");
+      await expect(frame.getByText("New since the last version.")).toBeVisible();
+      await expect(page.locator("[data-mostra-pin]")).toHaveCount(1);
+      await expect
+        .poll(async () => pinAt(page, await wordsBox(page, frame, "asked", words)))
+        .toBe(true);
+      // Its place was found: the card says nothing of a lost place.
+      await page.locator("[data-mostra-comment-button]").click();
+      await expect(page.locator("[data-mostra-thread]", { hasText: "Which dates?" })).toBeVisible();
+      await expect(page.locator("[data-mostra-thread-lost]")).toHaveCount(0);
     } finally {
       client.close();
     }

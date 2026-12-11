@@ -255,6 +255,8 @@ export function useReview(options: ReviewOptions): Review {
           dpr: window.devicePixelRatio || 1,
         },
         label: REVIEW_WORDS.aPoint,
+        // The anchor format (`ReviewAnchor.format`, D194 item 2): a point's box is its place.
+        format: 2,
       },
       box: { x: x - 12, y: y - 12, width: 24, height: 24 },
     });
@@ -909,6 +911,19 @@ function ThreadCard(props: {
   const { review, thread } = props;
   const [replying, setReplying] = useState(false);
   const where = [props.candidateLabel, thread.anchor.label].filter(Boolean).join(" · ");
+  // The page found no place for it, and there is no tab or section to show (D194 item 2): the
+  // card says so, and offers no way to show it on the page.
+  const anchor = thread.anchor;
+  const lost =
+    props.number !== undefined &&
+    review.state.positions.get(thread.id)?.layer === "none" &&
+    anchor.context === undefined &&
+    (anchor.page === undefined || anchor.page === props.page) &&
+    (anchor.rect !== undefined ||
+      (anchor.selectors ?? []).length > 0 ||
+      anchor.provider !== undefined ||
+      anchor.reviewId !== undefined ||
+      anchor.stable !== undefined);
   return (
     <article
       className="mostra-thread"
@@ -917,7 +932,11 @@ function ThreadCard(props: {
       data-focused={review.focused === thread.id ? "" : undefined}
     >
       <header className="mostra-thread-head">
-        {props.number !== undefined ? (
+        {props.number !== undefined && lost ? (
+          <span className="mostra-pin mostra-pin-static" data-mostra-pin-lost="">
+            {props.number}
+          </span>
+        ) : props.number !== undefined ? (
           <button
             type="button"
             className="mostra-pin mostra-pin-static"
@@ -930,6 +949,11 @@ function ThreadCard(props: {
           <span className="mostra-pin mostra-pin-static mostra-pin-resolved" aria-hidden="true" />
         )}
         <span className="mostra-thread-where">{where || REVIEW_WORDS.aPoint}</span>
+        {lost && (
+          <span className="mostra-thread-page" data-mostra-thread-lost="">
+            {REVIEW_WORDS.notFound(thread.crop.state === "captured" && !thread.crop.withheld)}
+          </span>
+        )}
         {thread.anchor.context !== undefined && (
           <span className="mostra-thread-page" data-mostra-thread-context="">
             {REVIEW_WORDS.inContext(thread.anchor.context)}

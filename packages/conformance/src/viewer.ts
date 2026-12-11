@@ -401,6 +401,9 @@ export class Viewer {
         selectors: [{ type: "CssSelector", value: "h1" }],
         rect: { x: 0, y: 0, width: 320, height: 48 },
         viewport: { width: 1280, height: 800, dpr: 1 },
+        // As a page's review layer writes it since 1.0.2 (`ReviewAnchor.format`, D194 item 6): an
+        // anchor without it is an older writer's, placed only by its words, and this one has none.
+        format: 2,
       },
     });
   }

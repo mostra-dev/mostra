@@ -166,6 +166,13 @@ export interface ReviewAnchor {
     readonly label: string;
     readonly index?: number;
   };
+  /**
+   * The anchor format its writer used (MT-12, D194 item 2): `2` from 1.0.2 on, whose writer
+   * records `context` whenever the place is in a part of the page that can be hidden. Absent: an
+   * older writer, which may not have, so such an anchor is placed only where its words stand once
+   * with all their recorded surrounding text, never by its path or its box.
+   */
+  readonly format?: number;
 }
 
 const ID = z.string().min(1).max(256);
@@ -222,6 +229,8 @@ export const ReviewAnchor: z.ZodType<ReviewAnchor> = z
         index: z.int().min(0).max(1000).exactOptional(),
       })
       .exactOptional(),
+    // Any later format passes through, so a newer writer's anchors aren't refused here.
+    format: z.int().min(1).max(1000).exactOptional(),
   })
   .register(wireRegistry, {
     id: "ReviewAnchor",

@@ -13,6 +13,8 @@ export const shareDiagnosticCodes = [
   "MOSTRA_SHARE_NOT_FOUND",
   "MOSTRA_SHARE_TTL_INVALID",
   "MOSTRA_SHARE_LINKS_LOCAL",
+  "MOSTRA_SHARE_VISITOR_CONTINUED",
+  "MOSTRA_SHARE_VISITOR_HIDDEN",
   // gen:codes
 ] as const;
 
@@ -106,6 +108,28 @@ export const shareDiagnostics: AreaCatalog<ShareDiagnosticCode> = {
       explanation:
         "A link Mostra mints for this home (`publish`, `roster add`, `open --new`) is on this computer's own address (`127.0.0.1`), so it opens only in a browser on this computer. Sent to someone else, it opens nothing. A link also answers only while Mostra runs here: without a login service, Mostra's background process stops after 30 idle minutes, and its links refuse connections until a `mostra` command starts it again.",
       fix: "For people on other computers, share the page, which gives links they can open: `mostra share <artifact> --cloud --respondent ada,ben` (each person's own link on a Mostra server), or `--tailnet` or `--public` for a tunnel. To keep this computer's links answering, run `mostra daemon install`, which keeps Mostra running as a login service.",
+    },
+  },
+  MOSTRA_SHARE_VISITOR_CONTINUED: {
+    severity: "warning",
+    phase: "host",
+    title: "A share continues an earlier link's person",
+    hint: "Give this link to the person who used the page's last link, not someone else: it opens their comments and unsent answers. For someone else, share with --viewer <their name>.",
+    docs: {
+      explanation:
+        "A public link (`--public`) that names no person acts as whoever opens it, and keeps their comments and unsent answers under that identity. When Mostra restarts, a quick tunnel's address ends with it, so Mostra sets each such link up again at a new address, as the same person, and the next `mostra share` of the page returns it. A link that ended at a restart and couldn't be set up again is continued the same way by the next public share of the page, when it is the page's last link, the only one waiting, its time hasn't run out and someone opened it. Mostra reports this so the new link reaches the same person: whoever opens it sees that person's comments and unsent answers.",
+      fix: "Send the link to the person who used the earlier one. To share the page with someone else instead, give them their own identity: `mostra share <page> --public --viewer <their name>`.",
+    },
+  },
+  MOSTRA_SHARE_VISITOR_HIDDEN: {
+    severity: "warning",
+    phase: "host",
+    title: "An earlier link's person is out of sight",
+    hint: "To give that person a link that keeps their comments and unsent answers, share again with --viewer and the reference this warning names.",
+    docs: {
+      explanation:
+        "Each public link that names no person (`--viewer`) is a person of its own, whose comments and unsent answers belong to that link's identity. A new link without `--viewer` is a new person, who sees none of them. Mostra reports this when an earlier public link of the page has ended (it was stopped, it expired, or it couldn't be continued) and its person has comments or unsent answers: nothing is lost, but whoever opens the new link won't see them.",
+      fix: "To give that person their comments and answers back, share the page again with the reference the warning names: `mostra share <page> --public --viewer link:tok_…`. To give one person one identity across links from the start, share with `--viewer <name>` each time.",
     },
   },
   // gen:entries

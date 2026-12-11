@@ -8974,6 +8974,11 @@
             "kind",
             "label"
           ]
+        },
+        "format": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
         }
       },
       "description": "Where a comment points: provider data, data-review-id, W3C selectors, coordinates with viewport, page and candidate."
