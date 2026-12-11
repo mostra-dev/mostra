@@ -2,8 +2,8 @@
  * The docs site's Worker (AX-07, D187): it serves the static build (the `ASSETS` binding, run
  * before the assets for every request) and adds what static hosting can't: a Markdown content type
  * for every page's copy (`/cli.md`) and the copy itself to a client that asks for Markdown first,
- * redirects for moved pages, and the site's security headers. On the preview (`NOINDEX` set) every
- * response says not to index it (D187 item 4).
+ * permanent redirects for moved pages and to each page's one address, and the site's security
+ * headers. On the preview (`NOINDEX` set) every response says not to index it (D187 item 4).
  *
  * Written in the subset of TypeScript Node.js strips to JavaScript, so the deploy job uploads it
  * with Node.js built-ins alone (`scripts/deploy.ts`).
@@ -45,6 +45,22 @@ export function movedTo(pathname: string): string | undefined {
   return undefined;
 }
 
+/**
+ * A page's own address when `pathname` is another form of it: `/cli.html`, `/cli/`,
+ * `/cli/index.html` and `/cli/index` are `/cli`, `/index.html` is `/`. Each page is served and
+ * named at that one address (its canonical, the sitemap, every link), and the assets would only
+ * redirect the other forms temporarily (307), which search engines don't take as the page's
+ * address. The address keeps one leading slash, so a request for `//host/` never becomes a
+ * redirect to another site.
+ */
+export function ownAddress(pathname: string): string | undefined {
+  const path = pathname
+    .replace(/\/+$/, "")
+    .replace(/(?:\/index)?(?:\.html)?$/, "")
+    .replace(/^\/*/, "/");
+  return path === pathname ? undefined : path;
+}
+
 /** Whether a request asks for Markdown before HTML (an agent's `Accept: text/markdown`). */
 export function prefersMarkdown(accept: string | null): boolean {
   if (!accept) return false;
@@ -79,7 +95,8 @@ export function markdownOf(pathname: string): string {
 /** Serves one request. */
 export async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
-  const moved = movedTo(url.pathname);
+  const own = ownAddress(url.pathname) ?? url.pathname;
+  const moved = movedTo(own) ?? (own === url.pathname ? undefined : own);
   if (moved !== undefined) {
     return finish(
       new Response(null, { status: 301, headers: { Location: `${moved}${url.search}` } }),

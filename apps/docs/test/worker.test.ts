@@ -3,7 +3,14 @@
  * over a stand-in for the assets binding.
  */
 import { describe, expect, it } from "vitest";
-import { type Env, handle, markdownOf, movedTo, prefersMarkdown } from "../worker/index.ts";
+import {
+  type Env,
+  handle,
+  markdownOf,
+  movedTo,
+  ownAddress,
+  prefersMarkdown,
+} from "../worker/index.ts";
 
 const FILES: Record<string, { body: string; type: string }> = {
   "/quickstart": { body: "<h1>Quickstart</h1>", type: "text/html; charset=utf-8" },
@@ -65,6 +72,38 @@ describe("the docs Worker", () => {
     expect(moved.headers.get("Location")).toBe("/errors/MOSTRA_CLI_USAGE?x=1");
     expect(movedTo("/guide/index")).toBe("/guide");
     expect(movedTo("/errors/MOSTRA_CLI_USAGE")).toBeUndefined();
+  });
+
+  it("redirects every other form of a page's address to it for good, its query kept", async () => {
+    for (const [from, to] of [
+      ["/quickstart.html", "/quickstart"],
+      ["/quickstart/", "/quickstart"],
+      ["/quickstart/index.html", "/quickstart"],
+      ["/how-to/approval.html?x=1", "/how-to/approval?x=1"],
+      ["/index.html", "/"],
+      ["/index", "/"],
+      ["/guide/index", "/guide"],
+      // A diagnostic's code in lower case reaches its page in one step.
+      ["/errors/mostra_cli_usage.html", "/errors/MOSTRA_CLI_USAGE"],
+    ] as const) {
+      const response = await get(from);
+      expect(response.status, from).toBe(301);
+      expect(response.headers.get("Location"), from).toBe(to);
+    }
+    // The page itself, its copy and the site's files are served where they are.
+    for (const path of ["/", "/quickstart", "/quickstart.md", "/llms.txt"]) {
+      expect((await get(path)).status, path).toBe(200);
+    }
+    expect(ownAddress("/cli.md")).toBeUndefined();
+    expect(ownAddress("/indexes")).toBeUndefined();
+  });
+
+  it("never redirects to another site", async () => {
+    for (const path of ["//example.com/", "//example.com.html", "///example.com/index.html"]) {
+      const response = await get(path);
+      expect(response.status, path).toBe(301);
+      expect(response.headers.get("Location"), path).toBe("/example.com");
+    }
   });
 
   it("sends the site's security headers on every response, a missing page's too", async () => {

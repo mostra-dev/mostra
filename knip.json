@@ -119,6 +119,8 @@
         "scripts/*.ts",
         "worker/index.ts",
         "src/content.config.ts",
+        "src/route-data.ts",
+        "src/pages/*.ts",
         "src/components/*.astro",
         "astro.config.mjs",
         "test/**/*.test.ts"

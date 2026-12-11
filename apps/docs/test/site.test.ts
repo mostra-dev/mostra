@@ -1,15 +1,18 @@
 /**
  * The site as it builds (AX-07, D187): every address a release links to has its page and its
- * Markdown copy, the agents' files are there, the gallery's data names this release, and a
- * diagnostic's link from an earlier release resolves at the same path. Built once, by the real
- * build (`pnpm --filter @mostra/docs site`'s three steps).
+ * Markdown copy, the agents' files are there, the gallery's data names this release, a
+ * diagnostic's link from an earlier release resolves at the same path, and every page is named by
+ * the one address it is served at. Built once, by the real build (`pnpm --filter @mostra/docs
+ * site`'s three steps).
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DEFAULT_DOCS_BASE } from "@mostra/protocol";
 import { beforeAll, describe, expect, it } from "vitest";
 import { APP, ROOT, releaseVersion } from "../scripts/content.ts";
-import { brokenLinks, siteAddresses } from "../scripts/finish.ts";
+import { addressProblems, brokenLinks, servedAt, siteAddresses } from "../scripts/finish.ts";
 
 const DIST = join(APP, "dist");
 const read = (path: string): string => readFileSync(join(DIST, path), "utf8");
@@ -41,14 +44,57 @@ describe("the docs site's build", () => {
     expect(topics.length).toBeGreaterThan(200);
     for (const path of topics) {
       const address = path.replace(/^\//, "");
-      expect(existsSync(join(DIST, `${address}.html`)), `${path}`).toBe(true);
+      expect(existsSync(join(DIST, address, "index.html")), `${path}`).toBe(true);
       expect(existsSync(join(DIST, `${address}.md`)), `${path}.md`).toBe(true);
     }
     // A link the previous release made, at the same path under the new base.
     expect(read("errors/MOSTRA_CLI_USAGE.md")).toMatch(/^# MOSTRA_CLI_USAGE\n/);
-    expect(read("errors/MOSTRA_CLI_USAGE.html")).toContain("MOSTRA_CLI_USAGE");
+    expect(read("errors/MOSTRA_CLI_USAGE/index.html")).toContain("MOSTRA_CLI_USAGE");
     // And every link on the site's own pages leads somewhere it serves.
     expect(brokenLinks(DIST)).toEqual([]);
+  });
+
+  it("names every page by the one address it is served at: canonical, og:url, sitemap, links", () => {
+    expect(addressProblems(DIST, DEFAULT_DOCS_BASE)).toEqual([]);
+    const head = (page: string, pattern: RegExp) => pattern.exec(read(page))?.[1];
+    for (const [page, address] of [
+      ["index.html", "https://docs.mostradev.com/"],
+      ["cli/index.html", "https://docs.mostradev.com/cli"],
+      ["errors/MOSTRA_CLI_USAGE/index.html", "https://docs.mostradev.com/errors/MOSTRA_CLI_USAGE"],
+      ["how-to/approval/index.html", "https://docs.mostradev.com/how-to/approval"],
+    ] as const) {
+      expect(new URL(servedAt(page), DEFAULT_DOCS_BASE).href).toBe(address);
+      expect(head(page, /<link rel="canonical" href="([^"]*)"/), page).toBe(address);
+      expect(head(page, /<meta property="og:url" content="([^"]*)"/), page).toBe(address);
+    }
+    expect(read("sitemap-0.xml")).toContain("<loc>https://docs.mostradev.com/cli</loc>");
+    expect(read("robots.txt")).toContain("Sitemap: https://docs.mostradev.com/sitemap-index.xml\n");
+    // The sidebar links each page by that address too.
+    expect(read("quickstart/index.html")).toContain('href="/how-to/approval"');
+    expect(read("quickstart/index.html")).not.toContain('href="/how-to/approval.html"');
+  });
+
+  it("finds a page named by another form of its address", () => {
+    const dist = mkdtempSync(join(tmpdir(), "docs-addresses-"));
+    mkdirSync(join(dist, "cli"));
+    const page = (canonical: string, link: string) =>
+      `<link rel="canonical" href="${canonical}"/><meta property="og:url" content="${canonical}"/><a href="${link}">`;
+    writeFileSync(join(dist, "index.html"), page("https://docs.mostradev.com/", "/cli"));
+    writeFileSync(
+      join(dist, "cli", "index.html"),
+      page("https://docs.mostradev.com/cli.html", "/index.html"),
+    );
+    writeFileSync(
+      join(dist, "sitemap-0.xml"),
+      "<loc>https://docs.mostradev.com/</loc><loc>https://docs.mostradev.com/cli/</loc>",
+    );
+    expect(addressProblems(dist, "https://docs.mostradev.com")).toEqual([
+      "cli/index.html: canonical https://docs.mostradev.com/cli.html, not https://docs.mostradev.com/cli",
+      "cli/index.html: og:url https://docs.mostradev.com/cli.html, not https://docs.mostradev.com/cli",
+      "cli/index.html: links to /index.html, not the page's own address",
+      "sitemap-0.xml: https://docs.mostradev.com/cli/ isn't a page's own address",
+      "robots.txt doesn't name the sitemap",
+    ]);
   });
 
   it("has a page and a copy at every address the repository's README links to (MT-10)", () => {
@@ -56,7 +102,7 @@ describe("the docs site's build", () => {
     expect(addresses).toContain("/self-hosting");
     for (const path of addresses.filter((one) => one !== "/")) {
       const address = path.replace(/^\//, "");
-      expect(existsSync(join(DIST, `${address}.html`)), path).toBe(true);
+      expect(existsSync(join(DIST, address, "index.html")), path).toBe(true);
       expect(existsSync(join(DIST, `${address}.md`)), `${path}.md`).toBe(true);
     }
   });
@@ -88,7 +134,7 @@ describe("the docs site's build", () => {
       expect(read(`${page}.md`)).toMatch(/^# \S/);
     }
     // Each page names its copy in its head.
-    expect(read("quickstart.html")).toContain(
+    expect(read("quickstart/index.html")).toContain(
       '<link rel="alternate" type="text/markdown" href="/quickstart.md">',
     );
   });
@@ -114,7 +160,7 @@ describe("the docs site's build", () => {
       expect(existsSync(join(DIST, entry.capture.desktop)), entry.id).toBe(true);
       expect(existsSync(join(DIST, entry.capture.mobile)), entry.id).toBe(true);
       expect(entry.makeOneLikeThis).toContain(`@mostra/cli@${gallery.version}`);
-      expect(existsSync(join(DIST, `gallery/${entry.id}.html`)), entry.id).toBe(true);
+      expect(existsSync(join(DIST, "gallery", entry.id, "index.html")), entry.id).toBe(true);
     }
   });
 });
