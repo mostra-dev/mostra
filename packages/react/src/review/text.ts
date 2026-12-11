@@ -26,7 +26,10 @@
 export interface PageText {
   /** Which change of the page's text this is: it moves whenever nodes or their text change. */
   readonly generation: number;
-  /** Every character of the page's text nodes but whitespace, in document order. */
+  /**
+   * Every character of the page's text nodes but whitespace, in document order and in lower case
+   * ({@link comparable}): compare quotes with it through `comparable`.
+   */
   readonly dense: string;
   /** The text nodes read, in document order (none inside `script`, `style` or `noscript`). */
   readonly nodes: readonly Text[];
@@ -40,6 +43,31 @@ const SPACE = /\s/;
 /** Everything but whitespace. */
 export function withoutSpaces(text: string): string {
   return text.replace(/\s+/g, "");
+}
+
+/**
+ * Lower case, character for character: a character whose lower case is longer keeps its own case,
+ * so offsets in the result are offsets in the text.
+ */
+function lowerInPlace(text: string): string {
+  const lower = text.toLowerCase();
+  // Lower case only ever grows a character: the same length means none did.
+  if (lower.length === text.length) return lower;
+  let out = "";
+  for (const char of text) {
+    const one = char.toLowerCase();
+    out += one.length === char.length ? one : char;
+  }
+  return out;
+}
+
+/**
+ * A quote's text as the page's `dense` text is compared: without whitespace, and without case,
+ * since a quote read through `innerText` (anchors before 1.0.2) took CSS's `text-transform`
+ * (`uppercase`) that the page's text nodes don't have (the review of #405, finding 2).
+ */
+export function comparable(text: string): string {
+  return lowerInPlace(withoutSpaces(text));
 }
 
 /** Whether a text node is read: text inside a script, a style or `noscript` isn't the page's. */
@@ -136,7 +164,7 @@ export function readText(doc: Document): PageText {
   starts.push(length);
   const text: PageText = {
     generation,
-    dense: parts.join(""),
+    dense: lowerInPlace(parts.join("")),
     nodes,
     starts: Int32Array.from(starts),
   };

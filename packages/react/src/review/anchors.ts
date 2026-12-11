@@ -22,6 +22,7 @@
  */
 import type { AnchorLayer, AnchorRect, AnchorSelector, ReviewAnchor } from "@mostra/protocol";
 import {
+  comparable,
   denseRange,
   denseSpan,
   type PageText,
@@ -153,18 +154,33 @@ function textOf(element: Element): string {
 const ANCHOR_FORMAT = 2;
 
 /**
- * A quote of the element's text with a little of what surrounds it (W3C TextQuoteSelector): the
- * text just before and after the element itself, read from around it (before 1.0.2 it came from the
- * quote's first place in the page, which may be another element's).
+ * A quote of the element's text with a little of what surrounds it (W3C TextQuoteSelector). Its
+ * words are read from the element's text nodes, as the page's text a reader compares them with is
+ * (`readText`): not through `innerText`, whose `text-transform` and left-out hidden children made
+ * writer and reader disagree (the review of #405, finding 2). Its prefix and suffix are the text
+ * around the quote's own place: before the element, and after the quote where the quote was cut at
+ * `QUOTE_MAX` (finding 6), not after the whole element, which a reader never compares there.
  */
 export function textQuote(element: Element): AnchorSelector | undefined {
-  const exact = textOf(element).slice(0, QUOTE_MAX);
-  if (exact === "") return undefined;
   const doc = element.ownerDocument;
   const root = doc.body ?? doc.documentElement;
+  const pieces: Text[] = [];
+  let count = 0;
+  const walker = textWalker(element);
+  for (let node = walker.nextNode(); node && count <= QUOTE_MAX; node = walker.nextNode()) {
+    pieces.push(node as Text);
+    count += withoutSpaces((node as Text).data).length;
+  }
+  const folded = fold(pieces.map((node) => node.data).join("")).trim();
+  const exact = folded.slice(0, QUOTE_MAX);
+  if (exact === "") return undefined;
   if (element === root || !root.contains(element)) return { type: "TextQuoteSelector", exact };
   const range = doc.createRange();
   range.selectNode(element);
+  if (folded.length > QUOTE_MAX) {
+    const cut = afterFolded(pieces, QUOTE_MAX);
+    if (cut) range.setEnd(cut.node, cut.offset);
+  }
   const { prefix, suffix } = surroundingsOf(root, range);
   return {
     type: "TextQuoteSelector",
@@ -172,6 +188,34 @@ export function textQuote(element: Element): AnchorSelector | undefined {
     ...(prefix !== "" ? { prefix } : {}),
     ...(suffix !== "" ? { suffix } : {}),
   };
+}
+
+/**
+ * The place in `nodes` right after the `length`-th character of their folded, trimmed text: where
+ * a quote cut at that length ends.
+ */
+function afterFolded(
+  nodes: readonly Text[],
+  length: number,
+): { readonly node: Text; readonly offset: number } | undefined {
+  let taken = 0;
+  let started = false;
+  let space = false;
+  for (const node of nodes) {
+    const data = node.data;
+    for (let offset = 0; offset < data.length; offset += 1) {
+      if (/\s/.test(data[offset] as string)) {
+        if (!started || space) continue;
+        space = true;
+      } else {
+        started = true;
+        space = false;
+      }
+      taken += 1;
+      if (taken === length) return { node, offset: offset + 1 };
+    }
+  }
+  return undefined;
 }
 
 /** What an element is, for people: a control's name, a heading, an image's alternative. */
@@ -635,8 +679,8 @@ function quotePlaces(
   words: string,
 ): QuotePlace[] {
   const dense = text.dense;
-  const prefix = quote.prefix === undefined ? "" : withoutSpaces(quote.prefix);
-  const suffix = quote.suffix === undefined ? "" : withoutSpaces(quote.suffix);
+  const prefix = quote.prefix === undefined ? "" : comparable(quote.prefix);
+  const suffix = quote.suffix === undefined ? "" : comparable(quote.suffix);
   const places: QuotePlace[] = [];
   if (words === "") return places;
   reviewWork.searches += 1;
@@ -701,7 +745,7 @@ function selected(doc: Document, selector: string): Element | null {
  */
 function quoteMatches(doc: Document, element: Element, quote: AnchorSelector | undefined): boolean {
   if (quote?.type !== "TextQuoteSelector") return true;
-  const start = withoutSpaces(quote.exact.slice(0, 40));
+  const start = comparable(quote.exact.slice(0, 40));
   if (start === "") return true;
   const text = readText(doc);
   const span = denseSpan(text, element);
@@ -736,7 +780,7 @@ function findQuote(
   strict: boolean,
 ): Element | undefined {
   const text = readText(doc);
-  let places = quotePlaces(text, quote, withoutSpaces(quote.exact));
+  let places = quotePlaces(text, quote, comparable(quote.exact));
   if (strict) {
     const only = places.length === 1 ? onlyWholePlace(places) : undefined;
     return only ? elementStartingAt(text, only) : undefined;
@@ -751,21 +795,26 @@ function findQuote(
         exact: quote.exact,
         ...(quote.prefix !== undefined ? { prefix: quote.prefix } : {}),
       },
-      withoutSpaces(quote.exact.slice(0, 40)),
+      comparable(quote.exact.slice(0, 40)),
     );
   }
-  let best: { element: Element; agreed: number; length: number } | undefined;
+  // A place shown wins over a hidden copy of the same words (a menu for phones, hidden on a
+  // desktop, before the one shown): only when none is shown is the place a hidden one (the review
+  // of #405, finding 4).
+  let best: { element: Element; shown: boolean; agreed: number; length: number } | undefined;
   for (const place of agreeing(places)) {
     const element = elementStartingAt(text, place);
     if (!element) continue;
     const span = denseSpan(text, element);
     const length = span ? span[1] - span[0] : 0;
+    const visible = shown(element);
     if (
       !best ||
-      place.agreed > best.agreed ||
-      (place.agreed === best.agreed && length < best.length)
+      (visible && !best.shown) ||
+      (visible === best.shown &&
+        (place.agreed > best.agreed || (place.agreed === best.agreed && length < best.length)))
     ) {
-      best = { element, agreed: place.agreed, length };
+      best = { element, shown: visible, agreed: place.agreed, length };
     }
   }
   return best?.element;
@@ -828,21 +877,28 @@ export function resolveAnchor(
       }
     }
   }
+  // A layer that names an element now hidden (a section collapsed by a class or `hidden`) gives
+  // no place, and says it is hidden: showing it, an attribute's change, brings it back without
+  // the text changing (the review of #405, finding 3).
+  let hidden = false;
   if (anchor.reviewId !== undefined) {
     const element = doc.querySelector(`[data-review-id=${literal(anchor.reviewId)}]`);
     if (element && shown(element))
       return { element, rect: documentRect(element), layer: "reviewId" };
+    if (element) hidden = true;
   }
   if (anchor.stable) {
     const element = findStable(doc, anchor.stable);
     if (element && shown(element))
       return { element, rect: documentRect(element), layer: "selector" };
+    if (element) hidden = true;
   }
   const css = anchor.selectors?.find((selector) => selector.type === "CssSelector");
   const quote = anchor.selectors?.find((selector) => selector.type === "TextQuoteSelector");
   // An older anchor's path is never its place: its words decide where it is.
   if (!older && css?.type === "CssSelector") {
     const element = selected(doc, css.value);
+    if (element && !shown(element) && quoteMatches(doc, element, quote)) hidden = true;
     if (element && shown(element) && quoteMatches(doc, element, quote)) {
       const box = documentRect(element);
       // A point on a surface still inside it keeps its own box (a canvas's place).
@@ -888,7 +944,7 @@ export function resolveAnchor(
       layer: "rect",
     };
   }
-  return NONE;
+  return hidden ? HIDDEN : NONE;
 }
 
 // ── Selected words ─────────────────────────────────────────────
@@ -1091,7 +1147,7 @@ export function selectionRange(
   const quote = anchor.selectors?.find((selector) => selector.type === "TextQuoteSelector");
   if (quote?.type !== "TextQuoteSelector") return undefined;
   const text = readText(doc);
-  const places = quotePlaces(text, quote, withoutSpaces(quote.exact));
+  const places = quotePlaces(text, quote, comparable(quote.exact));
   if (places.length === 0) return undefined;
   const css = anchor.selectors?.find((selector) => selector.type === "CssSelector");
   // An older anchor's path names nothing: its words alone are its place.

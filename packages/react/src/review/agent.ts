@@ -18,6 +18,7 @@ import {
   describe,
   describeSelection,
   documentRect,
+  olderFormat,
   type Resolved,
   rangeRect,
   rangeShown,
@@ -256,6 +257,10 @@ export async function locate(doc: Document, anchor: ReviewAnchor): Promise<Locat
           layer: answer.layer,
         };
       }
+      // The frame answered that its words, field or part aren't there (or an older anchor's words
+      // aren't, which is never placed by its box): no place, never the box where they stood, as
+      // on the page itself (D190 item 9, D194 item 6; the review of #405, finding 5).
+      if (answer?.layer === "none" && !boxOnly(anchor)) return { layer: "none" };
     }
     // The frame is opaque or its content didn't answer: the anchor's box, if the frame is there.
     if (!anchor.rect) return { layer: "none" };
@@ -267,6 +272,15 @@ export async function locate(doc: Document, anchor: ReviewAnchor): Promise<Locat
   const found = resolveAnchor(doc, anchor, anchorProviders());
   if (!found.rect) return { layer: found.layer };
   return inViewport(view, found);
+}
+
+/**
+ * Whether an anchor's box is a place of its own: only for one that names no words, field or part
+ * of the page, and was written by a release that records the part it is in.
+ */
+function boxOnly(anchor: ReviewAnchor): boolean {
+  const quote = anchor.selectors?.some((selector) => selector.type === "TextQuoteSelector");
+  return !quote && !anchor.stable && !anchor.context && !anchor.selection && !olderFormat(anchor);
 }
 
 /** Waits for the page to render what a change asked for: two frames, so React has committed. */
