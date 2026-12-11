@@ -12,10 +12,10 @@ const WORKER = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf
 
 function site(): string {
   const dir = mkdtempSync(join(tmpdir(), "docs-deploy-"));
-  mkdirSync(join(dir, "errors"));
+  mkdirSync(join(dir, "errors", "MOSTRA_CLI_USAGE"), { recursive: true });
   writeFileSync(join(dir, "index.html"), "<h1>Mostra</h1>");
   writeFileSync(join(dir, "index.md"), "# Mostra");
-  writeFileSync(join(dir, "errors", "MOSTRA_CLI_USAGE.html"), "<h1>code</h1>");
+  writeFileSync(join(dir, "errors", "MOSTRA_CLI_USAGE", "index.html"), "<h1>code</h1>");
   return dir;
 }
 
@@ -84,11 +84,13 @@ describe("deploying the docs site", () => {
     expect(seen[1]?.auth).toBe("Bearer upload-jwt");
     const script = seen[2]?.body as FormData;
     const metadata = JSON.parse(await (script.get("metadata") as Blob).text()) as {
-      assets: { jwt: string; config: { run_worker_first: boolean } };
+      assets: { jwt: string; config: { run_worker_first: boolean; html_handling: string } };
       bindings: { name: string }[];
     };
     expect(metadata.assets.jwt).toBe("completion-jwt");
     expect(metadata.assets.config.run_worker_first).toBe(true);
+    // `/cli` from `cli/index.html`, the build's one folder per page.
+    expect(metadata.assets.config.html_handling).toBe("drop-trailing-slash");
     expect(metadata.bindings.map((binding) => binding.name)).toEqual(["ASSETS"]);
     const code = await (script.get("worker.js") as Blob).text();
     expect(code).toContain("export default");
@@ -121,7 +123,7 @@ describe("deploying the docs site", () => {
   it("hashes each file as Cloudflare's manifest expects, and types what it serves", () => {
     const manifest = manifestOf(site());
     expect(Object.keys(manifest).sort()).toEqual([
-      "/errors/MOSTRA_CLI_USAGE.html",
+      "/errors/MOSTRA_CLI_USAGE/index.html",
       "/index.html",
       "/index.md",
     ]);

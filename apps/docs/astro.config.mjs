@@ -1,8 +1,13 @@
 // Mostra's documentation site (AX-07, D187): Starlight over the content `scripts/content.ts`
-// generates from the repository's own sources, built as one HTML file per page (`/cli` is
-// `cli.html`), with `llms.txt` from starlight-llms-txt and a Markdown copy of every page written
-// by `scripts/finish.ts`. `DOCS_SITE` names the address it is built for: the release's
+// generates from the repository's own sources, built as one folder per page (`/cli` is
+// `cli/index.html`), with `llms.txt` from starlight-llms-txt and a Markdown copy of every page
+// written by `scripts/finish.ts`. `DOCS_SITE` names the address it is built for: the release's
 // `https://docs.mostradev.com`, or the preview's workers.dev address.
+//
+// Each page has one address, without `.html` or a trailing slash (`/cli`): the Worker serves it
+// there (`drop-trailing-slash`) and redirects every other form to it, and its canonical, `og:url`,
+// the sitemap and every link name it. A `file` build would make Starlight name `/cli.html`
+// instead, an address that only redirects. `scripts/finish.ts` fails the build on any other form.
 import starlight from "@astrojs/starlight";
 import { defineConfig, passthroughImageService } from "astro/config";
 import starlightLlmsTxt from "starlight-llms-txt";
@@ -12,7 +17,7 @@ const site = process.env.DOCS_SITE ?? "https://docs.mostradev.com";
 export default defineConfig({
   site,
   trailingSlash: "never",
-  build: { format: "file" },
+  build: { format: "directory" },
   // No image service: the site's pictures are the gallery's captures, served as they are.
   image: { service: passthroughImageService() },
   integrations: [
@@ -31,6 +36,7 @@ export default defineConfig({
       components: {
         Head: "./src/components/Head.astro",
       },
+      routeMiddleware: "./src/route-data.ts",
       lastUpdated: false,
       pagination: true,
       sidebar: [

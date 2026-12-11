@@ -3,8 +3,8 @@
 // scripts/finish.ts at the page's path with `.md`), and `noindex` on the preview (D187 item 4).
 import Default from "@astrojs/starlight/components/Head.astro";
 
-// Built one file per page, a page's own address ends in `.html` here (`/cli.html` for `/cli`).
-const path = Astro.url.pathname.replace(/\.html$/, "").replace(/\/$/, "");
+// Built one folder per page, a page's own address may end in a slash here (`/cli/` for `/cli`).
+const path = Astro.url.pathname.replace(/\/$/, "");
 const markdown = `${path === "" ? "/index" : path}.md`;
 const preview = import.meta.env.DOCS_PREVIEW === "1" || process.env.DOCS_PREVIEW === "1";
 ---
