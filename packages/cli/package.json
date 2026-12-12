@@ -1,11 +1,11 @@
 {
   "name": "@mostra/cli",
   "version": "1.0.3",
-  "description": "The mostra command: author, verify, publish, share and wait on agent artifacts, as a thin client of the Mostra host protocol.",
+  "description": "Mostra's CLI: your AI agent shows you or others interactive pages instead of text, and keeps working once they answer. Prototypes, questions, approvals, live dashboards. Open source.",
   "mcpName": "com.mostradev/mostra",
   "license": "Apache-2.0",
   "author": "The Mostra Authors",
-  "homepage": "https://github.com/mostra-dev/mostra/tree/main/packages/cli#readme",
+  "homepage": "https://mostradev.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mostra-dev/mostra.git",
@@ -72,8 +72,14 @@
   },
   "keywords": [
     "mostra",
-    "agent",
-    "artifact",
+    "ai-agent",
+    "agent-ui",
+    "generative-ui",
+    "human-in-the-loop",
+    "mcp",
+    "claude-code",
+    "codex",
+    "interactive-pages",
     "cli"
   ]
 }
