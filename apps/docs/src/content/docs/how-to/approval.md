@@ -61,3 +61,5 @@ A local link opens only on the machine Mostra runs on. Send the page to a phone 
 ## When the approval should do the work itself
 
 If pressing approve must make something happen at once, even while the agent isn't waiting, put that work in a `"use server"` action the page runs with `useAction`, and keep the trusted Submit as the record: [server code](/guide/server).
+
+**Building Mostra into your own product?** It embeds through the SDK or the Rust crate, and its open-source server runs on your own domain ([Self-hosting](/self-hosting)). To talk it through: [Talk to us, 20 minutes](https://cal.com/mirza-bicer).

@@ -58,3 +58,5 @@ npx -y @mostra/cli results ./offsite
 - [Wait for several people](/how-to/several-people)
 - [A dashboard that updates itself](/how-to/dashboard)
 - The [guide](/guide) your agent reads, and the [CLI reference](/cli)
+
+**Building Mostra into your own product?** It embeds through the SDK or the Rust crate, and its open-source server runs on your own domain ([Self-hosting](/self-hosting)). To talk it through: [Talk to us, 20 minutes](https://cal.com/mirza-bicer).
