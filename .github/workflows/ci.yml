@@ -278,7 +278,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@25f51f6b1bf4e18876107cece836f4f77ac17c8c # v2.90.7
         with:
-          tool: cargo-nextest@0.9.146,cargo-deny@0.20.2
+          tool: cargo-nextest@0.9.148,cargo-deny@0.20.2
       # The runtime the crate's suites spawn needs its Windows helper (D150), and the pipe-owner
       # check a second local user (D150 item 4, WP-W3).
       - name: Build the Windows helper
