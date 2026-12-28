@@ -228,7 +228,7 @@ catalog:
   '@types/ws': 8.18.2
 
   # Lint, format and boundaries
-  '@biomejs/biome': 2.5.15
+  '@biomejs/biome': 2.6.11
   eslint: 10.15.0
   eslint-plugin-react-hooks: 7.1.1
   typescript-eslint: 8.73.0
