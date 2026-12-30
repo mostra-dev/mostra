@@ -180,16 +180,16 @@
     "vaul": "catalog:"
   },
   "peerDependencies": {
-    "@deck.gl/core": "9.4.1",
-    "@deck.gl/layers": "9.4.1",
-    "@deck.gl/mapbox": "9.4.1",
+    "@deck.gl/core": "9.4.3",
+    "@deck.gl/layers": "9.4.3",
+    "@deck.gl/mapbox": "9.4.3",
     "@excalidraw/excalidraw": "0.18.1",
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.2",
-    "@types/three": "0.187.0",
-    "maplibre-gl": "6.19.0",
+    "@types/three": "0.188.0",
+    "maplibre-gl": "6.23.1",
     "react": "^19",
-    "three": "0.187.0",
+    "three": "0.188.0",
     "topojson-client": "3.1.0",
     "world-atlas": "2.0.2"
   },
